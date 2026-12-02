@@ -25,6 +25,24 @@ export const ALLOWED_IMAGE_TYPES = [
 
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
 
+// Cover images + exam logos moved from Supabase Storage to Cloudflare R2
+// (same bucket name and object keys, so the migration is a pure prefix swap).
+// Rewrite at read time so both the DB rows and the local fallback snapshot
+// serve R2 URLs while Supabase REST is 402-restricted. Once the DB itself is
+// rewritten (after the 16 Dec reset) this becomes a no-op for R2 URLs.
+const SUPABASE_COVER_PREFIX =
+  "https://juhffafyorfjtahscups.supabase.co/storage/v1/object/public/arkado-uploads/";
+const R2_PUBLIC_BASE = (
+  process.env.R2_PUBLIC_URL || "https://pub-8b0c45cfa26a4254bfa6ef948d6e03a3.r2.dev"
+).replace(/\/+$/, "") + "/";
+function coverToR2(url: unknown): string {
+  if (typeof url !== "string" || !url) return "";
+  if (url.startsWith(SUPABASE_COVER_PREFIX)) {
+    return R2_PUBLIC_BASE + url.slice(SUPABASE_COVER_PREFIX.length);
+  }
+  return url;
+}
+
 export function isAllowedImageType(mimeType?: string | null, fileName?: string | null): boolean {
   if (mimeType && (mimeType.startsWith("image/") || ALLOWED_IMAGE_TYPES.includes(mimeType.toLowerCase()))) {
     return true;
@@ -353,7 +371,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
             price: p.sale_price !== null && p.sale_price !== undefined ? p.sale_price : (meta.price ?? 99),
             original_price: p.price !== null && p.price !== undefined ? p.price : (meta.original_price ?? 999),
             is_active: p.is_active !== null && p.is_active !== undefined ? p.is_active : (meta.is_active ?? true),
-            cover_image: p.cover_image || meta.cover_image || "",
+            cover_image: coverToR2(p.cover_image || meta.cover_image || ""),
             drive_url: p.drive_url || meta.drive_url || "",
             language: p.language || meta.language || "हिन्दी (Hindi)",
             exam_board: p.exam_name || meta.exam_board || "",
@@ -392,7 +410,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
             ...meta,
             id: g.slug || meta.id || g.id,
             name: g.name || meta.name || "",
-            logo_url: g.logo_url || meta.logo_url || "",
+            logo_url: coverToR2(g.logo_url || meta.logo_url || ""),
             priority: typeof g.priority === "number" ? g.priority : (meta.priority ?? 1),
             is_active: g.is_active !== null && g.is_active !== undefined ? g.is_active : (meta.is_active ?? true),
           };
@@ -600,6 +618,16 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
         const raw = await readFile(p, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
+        // Tertiary fallback reads the local snapshot raw — rewrite its
+        // Supabase-hosted cover/logo URLs to R2 here as well.
+        if (Array.isArray(parsed)) {
+          for (const row of parsed as Record<string, unknown>[]) {
+            if (row && typeof row === "object") {
+              if (key === "courses" && row.cover_image) row.cover_image = coverToR2(row.cover_image);
+              if (key === "categories" && row.logo_url) row.logo_url = coverToR2(row.logo_url);
+            }
+          }
+        }
         if (key === "settings" && parsed && typeof parsed === "object") {
           hydrateSettingsWithEnv(parsed);
         }

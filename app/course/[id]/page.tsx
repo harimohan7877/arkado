@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import CourseDetailClient from "./CourseDetailClient";
 import type { CourseBundle } from "@/lib/courses";
+import { sanitizePublicCourse } from "@/lib/home-data";
 import {
   getSiteUrl,
   fetchSingleCourseServer,
@@ -122,9 +123,9 @@ export default async function CoursePage({ params }: PageProps) {
   let breadcrumbLd: Record<string, unknown> | null = null;
   let priceCourse: CourseBundle | null = null;
   let displayPrice = 0;
+  const id = await resolveId(params);
 
   try {
-    const id = await resolveId(params);
     const course = await fetchSingleCourseServer(id);
     if (course) {
       // Sale-adjusted price: the same price the buy box shows after hydration.
@@ -235,7 +236,13 @@ export default async function CoursePage({ params }: PageProps) {
           </div>
         </div>
       )}
-      <CourseDetailClient params={params} />
+      <CourseDetailClient
+        key={id}
+        params={params}
+        initialCourse={priceCourse && priceCourse.is_active !== false && [priceCourse.id, priceCourse.slug].includes(id)
+          ? sanitizePublicCourse(priceCourse)
+          : null}
+      />
     </>
   );
 }

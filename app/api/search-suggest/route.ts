@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getStoreData } from "@/lib/store-data";
+import { getPublicCatalog } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -16,7 +16,7 @@ export const revalidate = 0;
  */
 export async function GET() {
   try {
-    const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+    const courses = await getPublicCatalog();
     const slim = courses
       .filter((c) => c.is_active)
       .sort((a, b) => (a.priority || 0) - (b.priority || 0))

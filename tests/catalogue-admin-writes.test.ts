@@ -14,7 +14,7 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: db.from } }));
-vi.mock("next/cache", () => ({ revalidatePath: db.revalidate }));
+vi.mock("next/cache", () => ({ revalidatePath: db.revalidate, revalidateTag: vi.fn(), unstable_cache: (read: unknown) => read }));
 
 import { deleteCatalogueCourse, patchStoreSettings, saveCatalogueCourse, setStoreData } from "@/lib/store-data";
 import { applySettingsPatch, diffSettings } from "@/lib/settings-patch";

@@ -1,3 +1,4 @@
+import { commerceEvent } from "@/lib/commerce-events";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStoreData, setStoreData } from "@/lib/store-data";
@@ -226,28 +227,23 @@ export async function POST(req: NextRequest) {
       // (e.g. course_title fails first, terms next). The loop strips the
       // group named in each error and retries until success or nothing
       // strippable remains.
-      const { error: insertErr, strippedGroups } =
+      let insertStatus: number | undefined;
+      const { error: insertErr } =
         await insertMarketplaceOrderWithColumnFallback(
           async (row) => {
-            const { error } = await supabaseAdmin
+            const { error, status } = await supabaseAdmin
               .from("marketplace_orders")
               .insert(row);
+            insertStatus = status;
             return { error };
           },
           basePayload
         );
       if (insertErr) {
-        console.error(
-          "[phonepe-create] marketplace_orders insert FAILED after stripping:",
-          strippedGroups.join(", ") || "none",
-          "—",
-          insertErr.message,
-          "order:",
-          merchantOrderId
-        );
+        commerceEvent("order_write_failed", "persist_order", insertStatus);
       }
-    } catch (dbErr) {
-      console.warn("[phonepe-create] marketplace_orders insert warning:", dbErr);
+    } catch {
+      commerceEvent("order_write_failed", "persist_order");
     }
 
     // Dual-write backup: JSON order store.
@@ -265,7 +261,7 @@ export async function POST(req: NextRequest) {
       );
     } catch { /* verification best-effort */ }
     if (!persisted) {
-      console.error(`[phonepe-create] CRITICAL: order ${merchantOrderId} NOT retrievable after write.`);
+      commerceEvent("checkout_failed", "persist_order", 500);
       return NextResponse.json(
         { success: false, error: "Order save failed. Please try again." },
         { status: 500 }
@@ -281,8 +277,8 @@ export async function POST(req: NextRequest) {
         authoritativeAmount,
         redirectUrl
       );
-    } catch (err: unknown) {
-      console.error("[phonepe-create] PhonePe pay failed:", err);
+    } catch {
+      commerceEvent("checkout_failed", "phonepe", 502);
       return NextResponse.json(
         {
           success: false,
@@ -293,15 +289,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    commerceEvent("checkout_started", "phonepe");
     return NextResponse.json({
       success: true,
       redirectUrl: payResult.redirectUrl,
       merchantOrderId,
       amount: authoritativeAmount,
     });
-  } catch (err: unknown) {
+  } catch {
+    commerceEvent("checkout_failed", "create_order", 500);
     return NextResponse.json(
-      { success: false, error: err instanceof Error ? err.message : "Server error" },
+      { success: false, error: "Could not start checkout. Please try again." },
       { status: 500 }
     );
   }

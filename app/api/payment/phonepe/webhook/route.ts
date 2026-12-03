@@ -1,3 +1,4 @@
+import { commerceEvent } from "@/lib/commerce-events";
 import { NextRequest, NextResponse } from "next/server";
 import { validatePhonePeCallback } from "@/lib/phonepe";
 import { completePhonePeOrder } from "@/lib/order-completion";
@@ -29,11 +30,8 @@ export async function POST(req: NextRequest) {
   let callback;
   try {
     callback = validatePhonePeCallback(authorization, rawBody);
-  } catch (err: unknown) {
-    console.error(
-      "[phonepe-webhook] Callback validation failed:",
-      err instanceof Error ? err.message : err
-    );
+  } catch {
+    commerceEvent("webhook_rejected", "callback", 401);
     return NextResponse.json({ error: "Invalid callback." }, { status: 401 });
   }
 
@@ -47,15 +45,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true });
   }
 
-  console.log("[phonepe-webhook] Callback received:", {
-    type: callback.type,
-    merchantOrderId,
-    state: (payload as { state?: string }).state,
-  });
-
   const result = await completePhonePeOrder(merchantOrderId);
 
   if (!result.ok && result.state === "UNKNOWN") {
+    commerceEvent("webhook_retry", "callback", 500);
     // Transient (e.g. PhonePe status API unreachable) — let PhonePe retry.
     return NextResponse.json(
       { received: true, error: result.error || "Completion pending." },

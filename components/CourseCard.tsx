@@ -90,6 +90,7 @@ export default function CourseCard({
       {/* Cover Link to Main Page */}
       <Link
         href={courseHref}
+        prefetch={false}
         className={`relative w-full ${coverHeightClass} bg-stone-100 overflow-hidden cursor-pointer block`}
         aria-label={`View details for ${course.title}`}
       >
@@ -149,7 +150,8 @@ export default function CourseCard({
         )}
 
         <Link
-          href={`/course/${course.slug || course.id}`}
+          href={courseHref}
+          prefetch={false}
           className={`font-bold ${titleSizeClass} text-stone-900 leading-snug cursor-pointer hover:text-amber-700 transition ${titleLinesClass}`}
         >
           {course.title}

@@ -132,7 +132,8 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
                 alt="Arkado"
                 width={180}
                 height={56}
-                priority
+                loading="eager"
+                fetchPriority="low"
                 unoptimized
                 className="object-contain w-full h-full"
               />

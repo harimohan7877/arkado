@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStoreData, setStoreData } from "@/lib/store-data";
+import { getPublicCatalog, getStoreData, setStoreData } from "@/lib/store-data";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import {
   buildFeaturedCourses,
@@ -32,30 +32,73 @@ interface CategoryRecord {
   }[];
 }
 
+function toCourseCard(course: Record<string, unknown>) {
+  const {
+    id, slug, title, exam_id, category_id, cover_image, badge, price,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items,
+  } = course;
+  return {
+    id, slug, title, exam_id, category_id, cover_image, badge, price,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items,
+  };
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const exam = searchParams.get("exam");
+  const category = searchParams.get("category");
+  const related = searchParams.get("related");
   const slider = searchParams.get("slider");
   const featured = searchParams.get("featured");
   const newArrivals = searchParams.get("new_arrivals");
   const includeInactive = searchParams.get("all") === "true";
-  const isAdmin = await verifyAdminSession(req);
+  const isAdmin = includeInactive && await verifyAdminSession(req);
+  if (includeInactive && !isAdmin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+  }
 
   try {
-    const customCourses = await getStoreData<any[]>("courses", "data/courses.json", []);
+    const customCourses = includeInactive
+      ? await getStoreData<any[]>("courses", "data/courses.json", [])
+      : await getPublicCatalog();
     const allMergedCourses: any[] = [...customCourses];
-
-    // Read featured configuration from admin panel
-    const featuredConfig = await getStoreData<{ featured_exams?: any[]; new_arrivals?: any[] }>("featured_exams", "data/featured_exams.json", {
-      featured_exams: [],
-      new_arrivals: [],
-    });
 
     const cacheHeaders = {
       "Cache-Control": includeInactive
         ? "no-store, no-cache, must-revalidate"
         : "public, s-maxage=3600, stale-while-revalidate=86400",
     };
+
+    if (related && !includeInactive) {
+      const current = allMergedCourses.find((course) => course.id === related || course.slug === related);
+      const recommendations = allMergedCourses
+        .filter((course) => course.is_active && course.id !== current?.id && course.exam_id !== related)
+        .sort((a, b) => (a.priority || 0) - (b.priority || 0))
+        .slice(0, 5)
+        .map(toCourseCard);
+      return NextResponse.json(recommendations, { headers: cacheHeaders });
+    }
+
+    if (category && !includeInactive) {
+      const categories = await getStoreData<CategoryRecord[]>("categories", "data/categories.json", []);
+      const group = categories.find((entry) => entry.id === category);
+      const exams = new Set(group?.boards?.flatMap((board) => board.exams?.map((item) => item.id) ?? []));
+      const cards = allMergedCourses
+        .filter((course) => course.is_active && (
+          course.category_id === category || exams.has(course.exam_id)
+        ))
+        .sort((a, b) => (a.priority || 0) - (b.priority || 0))
+        .map(toCourseCard);
+      return NextResponse.json(cards, { headers: cacheHeaders });
+    }
+
+    // Read featured configuration from admin panel
+    const featuredConfig = featured === "true" || newArrivals === "true"
+      ? await getStoreData<{ featured_exams?: any[]; new_arrivals?: any[] }>("featured_exams", "data/featured_exams.json", {
+          featured_exams: [],
+          new_arrivals: [],
+        })
+      : {};
 
     if (featured === "true") {
       return NextResponse.json(

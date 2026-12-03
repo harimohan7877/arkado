@@ -10,7 +10,7 @@
  * Everything here runs on the server only. Never import from client components.
  */
 
-import { getStoreData } from "@/lib/store-data";
+import { getPublicCatalog, getStoreData } from "@/lib/store-data";
 import { DEFAULT_SETTINGS } from "@/lib/default-settings";
 
 interface FeaturedStore {
@@ -31,7 +31,7 @@ export function sanitizePublicCourses(courses: any[], isAdmin: boolean): any[] {
 }
 
 async function loadAllCourses(): Promise<any[]> {
-  return getStoreData<any[]>("courses", "data/courses.json", []);
+  return getPublicCatalog();
 }
 
 async function loadFeaturedConfig(): Promise<FeaturedStore> {
@@ -175,6 +175,21 @@ export function buildPublicCourses(
   return sanitizePublicCourses(sorted, isAdmin);
 }
 
+// CourseCards and the search hero only need a card summary. Full syllabi and
+// CBT links are rendered on the individual kit page.
+function summarizeHomeCourse(course: any) {
+  const {
+    id, exam_id, category_id, slug, title, short_description, subjects, badge,
+    original_price, price, discount_percent, pages_count, format, language,
+    cover_image, sample_pdf_url, bundle_items,
+  } = course;
+  return {
+    id, exam_id, category_id, slug, title, short_description, subjects, badge,
+    original_price, price, discount_percent, pages_count, format, language,
+    cover_image, sample_pdf_url, bundle_items,
+  };
+}
+
 /** Public category list — same lightweight formatting as /api/categories?scope=public. */
 export async function getPublicCategories(): Promise<any[]> {
   const categories = await getStoreData<any[]>("categories", "data/categories.json", []);
@@ -240,5 +255,11 @@ export async function getHomeData(): Promise<HomeData> {
     Promise.resolve(buildNewArrivalCourses(allCourses, featuredConfig)),
   ]);
 
-  return { courses, featured, newArrivals, categories, settings };
+  return {
+    courses: courses.map(summarizeHomeCourse),
+    featured: featured.map(summarizeHomeCourse),
+    newArrivals: newArrivals.map(summarizeHomeCourse),
+    categories,
+    settings,
+  };
 }

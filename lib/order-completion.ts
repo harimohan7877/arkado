@@ -1,3 +1,4 @@
+import { commerceEvent } from "@/lib/commerce-events";
 /**
  * PhonePe order completion — the single place that turns a proven PhonePe
  * payment into a delivered order.
@@ -36,6 +37,7 @@ import {
 import { notifyAdminNewOrder } from "@/lib/notify";
 
 export interface CompletionResult {
+  unavailable?: boolean;
   ok: boolean;
   state: "COMPLETED" | "FAILED" | "PENDING" | "UNKNOWN";
   orderId: string;
@@ -57,18 +59,24 @@ function writeOrders(data: unknown[]) {
 /** Load the order by merchant order id — Supabase first, JSON backup. */
 async function loadOrder(
   merchantOrderId: string
-): Promise<{ order: NormalizedOrder; fromSupabase: boolean } | null> {
+): Promise<{ order: NormalizedOrder; fromSupabase: boolean } | { unavailable: boolean }> {
+  let unavailable = false;
   try {
-    const { data: rows } = await supabaseAdmin
+    const { data: rows, error, status } = await supabaseAdmin
       .from("marketplace_orders")
       .select("*")
       .eq("razorpay_order_id", merchantOrderId);
+    if (error) {
+      unavailable = true;
+      commerceEvent("order_lookup_failed", "order_lookup", status);
+    }
     if (Array.isArray(rows) && rows.length > 0) {
       const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
       return { order: normalizeGatewayRows(rows, courses), fromSupabase: true };
     }
-  } catch (err) {
-    console.warn("[order-completion] Supabase order lookup failed:", err);
+  } catch {
+    unavailable = true;
+    commerceEvent("order_lookup_failed", "order_lookup");
   }
 
   try {
@@ -80,11 +88,12 @@ async function loadOrder(
     if (found) {
       return { order: found as NormalizedOrder, fromSupabase: false };
     }
-  } catch (err) {
-    console.warn("[order-completion] JSON order lookup failed:", err);
+  } catch {
+    unavailable = true;
+    commerceEvent("order_lookup_failed", "order_lookup");
   }
 
-  return null;
+  return { unavailable };
 }
 
 /** Write payment/delivery fields to both stores (best-effort per store). */
@@ -105,8 +114,8 @@ async function syncOrderState(
       };
       await writeOrders(orders);
     }
-  } catch (err) {
-    console.warn("[order-completion] JSON state sync failed:", err);
+  } catch {
+    commerceEvent("order_write_failed", "order_update");
   }
 
   try {
@@ -114,13 +123,13 @@ async function syncOrderState(
     // is named razorpay_payment_id (legacy). Sending it would fail the
     // whole update, so strip it for the Supabase write.
     const { transaction_id: _jsonOnlyTxnId, ...sbPatch } = patch;
-    const { error } = await supabaseAdmin
+    const { error, status } = await supabaseAdmin
       .from("marketplace_orders")
       .update(sbPatch)
       .or(buildOrderQueryFilter(orderId));
-    if (error) console.warn("[order-completion] Supabase state sync failed:", error.message);
-  } catch (err) {
-    console.warn("[order-completion] Supabase state sync exception:", err);
+    if (error) commerceEvent("order_write_failed", "order_update", status);
+  } catch {
+    commerceEvent("order_write_failed", "order_update");
   }
 }
 
@@ -197,12 +206,13 @@ async function deliverPaidOrder(
   const claim = await claimDelivery(orderId, fromSupabase);
   if (!claim.claimed) {
     if (claim.error) {
+      commerceEvent("delivery_claim_failed", "claim");
       return { pendingLink: true, deliveredItems: [], claimError: claim.error };
     }
     // Lost the race — another runner owns delivery (or finished it).
     // Reload and report the current state; send NOTHING here.
     const fresh = await loadOrder(orderId);
-    if (fresh) {
+    if ("order" in fresh) {
       const freshDel = String(
         fresh.order.delivery_status || fresh.order.status || "pending"
       ).toLowerCase();
@@ -234,8 +244,7 @@ async function deliverPaidOrder(
   const missingKitTitles = findMissingKitTitles(order, courses);
   if (kits.length > 0 && missingKitTitles.length > 0) {
     console.warn(
-      "[order-completion] Partial bundle — holding for missing kits:",
-      missingKitTitles.join(", ")
+      "[order-completion] Partial bundle — holding for missing kits"
     );
     await syncOrderState(String(order.order_id || order.id || ""), {
       payment_status: "paid",
@@ -243,7 +252,7 @@ async function deliverPaidOrder(
     });
     const mailed = await sendPendingLinkEmail(order);
     if (!mailed.ok) {
-      console.error("[order-completion] pending-link email failed:", mailed.error);
+      commerceEvent("delivery_email_failed", "pending_link_email", mailed.status);
     }
     return { pendingLink: true, deliveredItems: [] };
   }
@@ -253,7 +262,7 @@ async function deliverPaidOrder(
     if (!delivery.ok) {
       // Payment is proven — a failed email must NOT un-pay the order.
       // Mark it pending_link so the admin sees it and can re-send.
-      console.error("[order-completion] deliverOrder failed:", delivery.error);
+      commerceEvent("delivery_email_failed", "smtp", delivery.status);
       await syncOrderState(String(order.order_id || order.id || ""), {
         payment_status: "paid",
         delivery_status: "pending_link",
@@ -270,7 +279,7 @@ async function deliverPaidOrder(
   });
   const mailed = await sendPendingLinkEmail(order);
   if (!mailed.ok) {
-    console.error("[order-completion] pending-link email failed:", mailed.error);
+    commerceEvent("delivery_email_failed", "pending_link_email", mailed.status);
   }
   return { pendingLink: true, deliveredItems: [] };
 }
@@ -279,12 +288,13 @@ export async function completePhonePeOrder(
   merchantOrderId: string
 ): Promise<CompletionResult> {
   const loaded = await loadOrder(merchantOrderId);
-  if (!loaded) {
+  if (!("order" in loaded)) {
     return {
       ok: false,
       state: "UNKNOWN",
       orderId: merchantOrderId,
-      error: "Order not found.",
+      error: loaded.unavailable ? "Order lookup is temporarily unavailable. Please try again." : "Order not found.",
+      ...(loaded.unavailable ? { unavailable: true } : {}),
     };
   }
 
@@ -334,8 +344,8 @@ export async function completePhonePeOrder(
   let status;
   try {
     status = await getPhonePeOrderStatus(merchantOrderId);
-  } catch (err) {
-    console.error("[order-completion] PhonePe status check failed:", err);
+  } catch {
+    commerceEvent("payment_check_failed", "phonepe");
     return {
       ok: false,
       state: "UNKNOWN",
@@ -353,6 +363,7 @@ export async function completePhonePeOrder(
     return { ok: true, state: "PENDING", orderId };
   }
 
+  commerceEvent("payment_checked", "phonepe");
   // COMPLETED — record the payment, then deliver.
   // transaction_id is for the JSON store (admin reads it from there);
   // Supabase keeps the legacy razorpay_payment_id column (stripped
@@ -377,7 +388,7 @@ export async function completePhonePeOrder(
     amount: Number(order.amount) || 0,
     delivery_mode: String(order.delivery_mode || "both"),
     transaction_id: status.transactionId,
-  }).catch((err) => console.error("[order-completion] admin notify failed:", err));
+  }).catch(() => commerceEvent("delivery_email_failed", "smtp"));
 
   const done = await deliverPaidOrder(
     {

@@ -57,11 +57,13 @@ export default function SearchBar({
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const suggestionsId = useId();
 
-  // Fetch courses and categories once for instant client-side search
+  // Load the suggestion index when the visitor interacts with search.
   useEffect(() => {
+    if (!isOpen) return;
     if (CACHED_COURSES && CACHED_CATEGORIES) {
       setCourses(CACHED_COURSES);
       setCategories(CACHED_CATEGORIES);
+      setDataReady(true);
       return;
     }
 
@@ -83,7 +85,7 @@ export default function SearchBar({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isOpen]);
 
   // Click outside to close dropdown
   useEffect(() => {

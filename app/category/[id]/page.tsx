@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { cache } from "react";
+import { getPublicCategories } from "@/lib/home-data";
+import type { Category } from "@/lib/store-types";
 import CategoryDetailClient from "./CategoryDetailClient";
 import {
   getSiteUrl,
-  fetchCategoriesServer,
   absoluteImageUrl,
   toMetaDescription,
 } from "@/lib/seo";
@@ -16,14 +18,25 @@ async function resolveId(params: PageProps["params"]): Promise<string> {
   return resolved.id;
 }
 
+export const revalidate = 3600;
+
+// Generate category pages on demand and share their rendered HTML across visits.
+export function generateStaticParams() {
+  return [];
+}
+
+const getCategory = cache(async (id: string): Promise<Category | null> => {
+  const categories = await getPublicCategories() as Category[];
+  return categories.find((category) => category.id === id) ?? null;
+});
+
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   try {
     const id = await resolveId(params);
-    const categories = await fetchCategoriesServer();
-    const category = categories.find((c) => c.id === id);
+    const category = await getCategory(id);
     if (!category) return {};
 
     const title = `${category.name} Notes & Study Material`;
@@ -58,5 +71,7 @@ export async function generateMetadata({
 }
 
 export default async function CategoryPage({ params }: PageProps) {
-  return <CategoryDetailClient params={params} />;
+  const id = await resolveId(params);
+  const category = await getCategory(id).catch(() => null);
+  return <CategoryDetailClient key={id} params={{ id }} initialCategory={category} />;
 }

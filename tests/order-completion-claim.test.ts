@@ -13,7 +13,7 @@ import type { NormalizedOrder, DeliveryResult } from "@/lib/deliver-order";
  */
 
 // ---- Types for the fake Supabase client ----
-type QueryResult = { data: unknown; error: { message: string } | null };
+type QueryResult = { data: unknown; error: { message: string } | null; status?: number };
 
 interface FakeUpdateChain {
   or: () => FakeUpdateChain;
@@ -34,12 +34,17 @@ const { db, makeFakeSupabase, deliverOrderMock, sendPendingLinkEmailMock } =
     function makeFakeSupabase(opts: {
       orderRows: Array<Record<string, unknown>>;
       claimError?: string;
+      lookupStatus?: number;
     }): { client: FakeSupabaseClient } {
       let claimed = false;
       let delivered = false;
       const query = {
         select: () => ({
-          eq: async (): Promise<QueryResult> => ({
+          eq: async (): Promise<QueryResult> => opts.lookupStatus ? {
+            data: null,
+            status: opts.lookupStatus,
+            error: { message: "private error payload" },
+          } : ({
             data: opts.orderRows.map((r) => ({
               ...r,
               delivery_status: delivered ? "delivered" : r.delivery_status,
@@ -246,6 +251,40 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
     expect(r2.state).toBe("COMPLETED");
     expect(deliverOrderMock).toHaveBeenCalledTimes(1);
     expect(sendPendingLinkEmailMock).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an unavailable order lookup from a missing order and scrubs the error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      db.fake = makeFakeSupabase({ orderRows: [], lookupStatus: 402 });
+      const result = await completePhonePeOrder(orderId);
+      expect(result).toMatchObject({ ok: false, state: "UNKNOWN", unavailable: true });
+      expect(result.error).toContain("temporarily unavailable");
+      expect(log).toHaveBeenCalledWith(JSON.stringify({
+        component: "arkado_commerce",
+        event: "order_lookup_failed",
+        stage: "order_lookup",
+        httpStatus: 402,
+      }));
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private error payload");
+      expect(deliverOrderMock).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("moves a paid order to the existing recovery result when SMTP fails", async () => {
+    db.fake = makeFakeSupabase({ orderRows: [orderRow] });
+    deliverOrderMock.mockResolvedValueOnce({ ok: false, status: 502, error: "private SMTP details" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const result = await completePhonePeOrder(orderId);
+      expect(result).toMatchObject({ ok: true, state: "COMPLETED", pendingLink: true });
+      expect(JSON.stringify(log.mock.calls)).toContain("delivery_email_failed");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private SMTP details");
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("claim DB error returns UNKNOWN and sends nothing", async () => {

@@ -1,3 +1,4 @@
+import { commerceEvent } from "@/lib/commerce-events";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import { getStoreData, setStoreData } from "@/lib/store-data";
@@ -183,6 +184,7 @@ export async function POST(
     });
 
     if (!delivery.ok) {
+      if (delivery.status >= 500) commerceEvent("delivery_email_failed", "smtp", delivery.status);
       return NextResponse.json(
         { success: false, error: delivery.error },
         { status: delivery.status }
@@ -198,7 +200,7 @@ export async function POST(
       order: delivery.order,
     });
   } catch (err: unknown) {
-    console.error("[send-link] Error:", err);
+    commerceEvent("delivery_email_failed", "smtp", 500);
     return NextResponse.json(
       {
         success: false,

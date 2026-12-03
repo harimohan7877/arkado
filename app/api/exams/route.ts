@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getStoreData } from "@/lib/store-data";
+import { getPublicCatalog, getStoreData } from "@/lib/store-data";
 import { applySaleServer, fetchSalePctServer } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +10,9 @@ const normalizeQuery = (value: string) => value.normalize("NFKC").toLowerCase().
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const category = searchParams.get("category");
+  const id = searchParams.get("id");
   const q = normalizeQuery(searchParams.get("q") || "");
-  const includeInactive = searchParams.get("include_inactive") === "true" || searchParams.get("all") === "true";
+  const includeInactive = !id && (searchParams.get("include_inactive") === "true" || searchParams.get("all") === "true");
 
   try {
     const categories = await getStoreData<any[]>("categories", "data/categories.json", []);
@@ -58,6 +59,12 @@ export async function GET(req: Request) {
       }
     }
 
+    if (id) {
+      return NextResponse.json(exams.filter((exam) => exam.id === id), {
+        headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
+      });
+    }
+
     if (q) {
       exams = exams.filter((e) =>
         [e.name, e.short_name, e.board].some((value) => typeof value === "string" && normalizeQuery(value).includes(q))
@@ -69,7 +76,7 @@ export async function GET(req: Request) {
     // (actual mins are ₹49–₹149). Computed server-side so the badge stays
     // true as prices change; null when an exam has no priced course.
     try {
-      const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+      const courses = await getPublicCatalog();
       const pct = await fetchSalePctServer();
       const minByExam = new Map<string, number>();
       for (const c of courses) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, isSectionEnabled, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
@@ -18,6 +18,9 @@ import { SearchIcon, CloseIcon, SparklesIcon, CheckIcon } from "@/components/ico
 // Lazy load heavy modals and drawers (only loaded when interacted with)
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
+
+const INITIAL_CATALOG_SIZE = 8;
+const CATALOG_PAGE_SIZE = 24;
 
 interface HomeClientProps {
   /** All active public courses (server-fetched). */
@@ -45,12 +48,12 @@ export default function HomeClient({
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const [selectedCourseForSample, setSelectedCourseForSample] = useState<Course | null>(null);
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
-  const [showAllProducts, setShowAllProducts] = useState(false);
+  const [visibleCatalogSize, setVisibleCatalogSize] = useState(INITIAL_CATALOG_SIZE);
 
-  // Reset the "show all" expansion whenever the user searches or switches category
-  useEffect(() => {
-    setShowAllProducts(false);
-  }, [searchQuery, selectedCategory]);
+  const selectCategory = (category: string) => {
+    setSelectedCategory(category);
+    setVisibleCatalogSize(INITIAL_CATALOG_SIZE);
+  };
 
   const filteredCourses = useMemo(() => {
     const cats = Array.isArray(categories) ? categories : [];
@@ -66,7 +69,7 @@ export default function HomeClient({
       const matchesSearch =
         !q ||
         course.title.toLowerCase().includes(q) ||
-        course.short_description.toLowerCase().includes(q) ||
+        (course.short_description || "").toLowerCase().includes(q) ||
         (Array.isArray(course.subjects) && course.subjects.some((s) => s.toLowerCase().includes(q)));
       return matchesCategory && matchesSearch;
     });
@@ -86,6 +89,10 @@ export default function HomeClient({
   };
 
   const sections = settings?.homepage?.sections;
+  const sampleId = settings?.homepage?.discovery_hero?.sample_course?.trim();
+  const heroSample = sampleId
+    ? allCourses.find((course) => course.id === sampleId || course.slug === sampleId)
+    : undefined;
 
   const featuredTitle = sections?.featured_bundles?.title || settings?.homepage?.featured_section_title || "Featured Bundles";
   const hotDealsTitle = sections?.hot_deals?.title || settings?.homepage?.hot_deals_title || "Today's Hot Deals";
@@ -108,7 +115,7 @@ export default function HomeClient({
 
     switch (sectionKey) {
       case "hero":
-        content = <SearchHero />;
+        content = <SearchHero settings={settings} categories={categories} sampleCourse={heroSample} />;
         break;
 
       case "trust_strip":
@@ -187,7 +194,7 @@ export default function HomeClient({
             <CategoriesSection
               categories={categories}
               selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
+              onSelectCategory={selectCategory}
               title={categoriesTitle}
               initialSettings={settings}
             />
@@ -207,14 +214,7 @@ export default function HomeClient({
             ? "lg:grid-cols-3"
             : "lg:grid-cols-5";
 
-        // Keep the homepage short: in the default view show 8 bundles,
-        // expandable via "Show All". Search / category filters always show all matches.
-        const ALL_PRODUCTS_PREVIEW_COUNT = 8;
-        const isDefaultProductView = !searchQuery.trim() && selectedCategory === "all";
-        const visibleProducts =
-          isDefaultProductView && !showAllProducts
-            ? filteredCourses.slice(0, ALL_PRODUCTS_PREVIEW_COUNT)
-            : filteredCourses;
+        const visibleProducts = filteredCourses.slice(0, visibleCatalogSize);
         const hiddenCount = filteredCourses.length - visibleProducts.length;
 
         content = (
@@ -237,7 +237,7 @@ export default function HomeClient({
                 <p className="text-xs text-stone-500 mt-1">Try different keywords or category.</p>
                 <button
                   onClick={() => {
-                    setSelectedCategory("all");
+                    selectCategory("all");
                     setSearchQuery("");
                   }}
                   className="btn-primary mt-4"
@@ -266,17 +266,17 @@ export default function HomeClient({
                 {hiddenCount > 0 && (
                   <div className="text-center mt-5">
                     <button
-                      onClick={() => setShowAllProducts(true)}
+                      onClick={() => setVisibleCatalogSize((size) => size + CATALOG_PAGE_SIZE)}
                       className="px-6 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
                     >
-                      Show All {filteredCourses.length} Bundles →
+                      Show {Math.min(hiddenCount, CATALOG_PAGE_SIZE)} More Bundles →
                     </button>
                   </div>
                 )}
-                {isDefaultProductView && showAllProducts && (
+                {visibleProducts.length > INITIAL_CATALOG_SIZE && (
                   <div className="text-center mt-5">
                     <button
-                      onClick={() => setShowAllProducts(false)}
+                      onClick={() => setVisibleCatalogSize(INITIAL_CATALOG_SIZE)}
                       className="px-6 py-2.5 rounded-full bg-white border border-stone-300 hover:border-stone-400 text-stone-700 text-xs font-bold transition cursor-pointer"
                     >
                       ↑ Show Less

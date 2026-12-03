@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import SearchBar from "@/components/SearchBar";
 import { ClockIcon, FileTextIcon } from "@/components/icons";
 import { categoryIconFor } from "@/lib/category-icons";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
-import { fetchWithCache, useCategories, useSettings } from "@/lib/store-hooks";
-import type { Course } from "@/lib/store-types";
+import type { Category, Course, Settings } from "@/lib/store-types";
 
 const action = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-center text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98]";
 
@@ -29,27 +27,19 @@ function isPublicSample(url?: string) {
   }
 }
 
-export default function SearchHero() {
-  const { settings } = useSettings();
-  const { categories } = useCategories();
+export default function SearchHero({
+  settings,
+  categories,
+  sampleCourse,
+}: {
+  settings: Settings | null;
+  categories: Category[];
+  sampleCourse?: Course;
+}) {
   const config = settings?.homepage?.discovery_hero;
-  const sampleId = config?.sample_course?.trim() || "";
-  const [sampleResult, setSampleResult] = useState<{ id: string; course?: Course }>();
-
-  useEffect(() => {
-    if (!sampleId) return;
-    let active = true;
-    fetchWithCache<Course[]>(`/api/courses?exam=${encodeURIComponent(sampleId)}`).then((courses) => {
-      if (!active || !Array.isArray(courses)) return;
-      const course = courses.find((item) =>
-        (item.id === sampleId || item.slug === sampleId) && isPublicSample(item.sample_pdf_url)
-      );
-      setSampleResult({ id: sampleId, course });
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [sampleId]);
-
-  const sample = sampleId === sampleResult?.id ? sampleResult.course : undefined;
+  const sample = sampleCourse && isPublicSample(sampleCourse.sample_pdf_url)
+    ? sampleCourse
+    : undefined;
   const defaultLabels = new Map<string, string>(DEFAULT_SHORTCUTS);
   const selectedIds = config?.shortcut_ids?.split(",").map((id) => id.trim()).filter(Boolean);
   const preferredIds = selectedIds?.length ? selectedIds : DEFAULT_SHORTCUTS.map(([id]) => id);
@@ -90,7 +80,7 @@ export default function SearchHero() {
                 const label = defaultLabels.get(id) || name.match(/\(([^()]+)\)\s*$/)?.[1] || name;
                 return (
                   <li key={id}>
-                    <Link href={`/category/${encodeURIComponent(id)}`}
+                    <Link href={`/category/${encodeURIComponent(id)}`} prefetch={false}
                       className="flex min-h-11 items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-semibold text-stone-800 hover:border-amber-700 focus-visible:outline-2 focus-visible:outline-amber-700">
                       <Icon size={16} className="shrink-0 text-amber-700" />
                       <span>{label}</span>

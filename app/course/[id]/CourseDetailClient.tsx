@@ -2,6 +2,7 @@
 
 import { use, useState, useEffect } from "react";
 import Image from "next/image";
+import { preload } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { getCourseBySlug, CourseBundle } from "@/lib/courses";
@@ -13,6 +14,15 @@ import { fetchWithCache } from "@/lib/store-hooks";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
 import { useCart } from "@/components/CartProvider";
+
+function KitCover({ src, title, onError }: { src: string; title: string; onError: () => void }) {
+  // The cover sits above the fold in the desktop sidebar. On phone the
+  // title comes first, so the image can load as it approaches the viewport.
+  preload(src, { as: "image", fetchPriority: "high", media: "(min-width: 1024px)" });
+  return (
+    <Image src={src} alt={title} fill loading="lazy" unoptimized onError={onError} className="object-cover" />
+  );
+}
 
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
@@ -55,14 +65,15 @@ function resolveDemoHref(url: string): string {
 
 interface PageProps {
   params: Promise<{ id: string }> | { id: string };
+  initialCourse?: CourseBundle | null;
 }
 
-export default function CourseDetailClient({ params }: PageProps) {
+export default function CourseDetailClient({ params, initialCourse }: PageProps) {
   const resolvedParams = "then" in params ? use(params) : params;
   const courseId = resolvedParams.id;
 
-  const [course, setCourse] = useState<CourseBundle | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [course, setCourse] = useState<CourseBundle | null>(initialCourse ?? null);
+  const [loading, setLoading] = useState(!initialCourse);
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const [settings, setSettings] = useState<any>(null);
@@ -85,7 +96,7 @@ export default function CourseDetailClient({ params }: PageProps) {
       .catch(() => {});
 
     // Fetch related active courses for recommendations
-    fetchWithCache<CourseBundle[]>("/api/courses")
+    fetchWithCache<CourseBundle[]>(`/api/courses?related=${encodeURIComponent(initialCourse?.id || courseId)}`)
       .then((data) => {
         if (Array.isArray(data)) {
           setRelatedCourses(
@@ -109,7 +120,7 @@ export default function CourseDetailClient({ params }: PageProps) {
         }
       })
       .catch(() => {});
-  }, [courseId]);
+  }, [courseId, initialCourse]);
 
   useEffect(() => {
     async function loadCourseOrExam() {
@@ -247,10 +258,26 @@ export default function CourseDetailClient({ params }: PageProps) {
       }
     }
 
-    if (courseId) {
-      loadCourseOrExam();
+    if (!initialCourse) {
+      if (courseId) loadCourseOrExam();
+      return;
     }
-  }, [courseId]);
+    let active = true;
+    const examId = initialCourse.exam_id;
+    if (!examId) return;
+    Promise.all([
+      fetchWithCache<CourseBundle[]>(`/api/courses?exam=${encodeURIComponent(examId)}`),
+      fetchWithCache<{ id: string; slug?: string; name: string }[]>(
+        `/api/exams?id=${encodeURIComponent(examId)}`
+      ),
+    ]).then(([kits, exams]) => {
+      if (!active) return;
+      if (Array.isArray(kits)) setExamKits(kits);
+      const exam = Array.isArray(exams) ? exams[0] : undefined;
+      if (exam) setMatchedExam(exam);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [courseId, initialCourse]);
 
   if (loading) {
     return (
@@ -736,29 +763,6 @@ export default function CourseDetailClient({ params }: PageProps) {
       <Navbar cartCount={cart.length} onCartClick={openCart} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full flex-1">
-        {/* SIBLING KITS PROMINENT BANNER (If this exam has multiple kits) */}
-        {examKits.length > 1 && (
-          <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">📚</span>
-              <div>
-                <h4 className="text-xs sm:text-sm font-extrabold text-stone-900">
-                  {matchedExam?.name || "इस परीक्षा"} की अन्य विषयवार पुस्तकें व सलेक्शन किट्स भी उपलब्ध हैं!
-                </h4>
-                <p className="text-[11px] text-stone-600">
-                  सभी {examKits.length} पुस्तकें (जैसे: 1000 MCQs, थ्योरी व सम्पूर्ण बंडल) एक साथ देखें
-                </p>
-              </div>
-            </div>
-            <Link
-              href={`/course/${matchedExam?.slug || matchedExam?.id || (course as any).exam_id}`}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs shrink-0"
-            >
-              सभी {examKits.length} बुक्स देखें →
-            </Link>
-          </div>
-        )}
-
         <nav className="flex items-center gap-2 text-xs text-neutral-500 mb-6 flex-wrap">
           <Link href="/" className="hover:text-neutral-900 transition font-medium">
             Home
@@ -918,13 +922,10 @@ export default function CourseDetailClient({ params }: PageProps) {
             <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-lg space-y-6">
               <div className="relative w-full h-52 rounded-2xl overflow-hidden bg-gradient-to-br from-amber-700 via-stone-800 to-stone-900 border border-neutral-200 flex items-center justify-center p-4">
                 {course.cover_image && !coverImageFailed ? (
-                  <Image
+                  <KitCover
                     src={course.cover_image}
-                    alt={course.title}
-                    fill
-                    unoptimized
+                    title={course.title}
                     onError={() => setCoverImageFailed(true)}
-                    className="object-cover"
                   />
                 ) : (
                   <div className="text-center text-white space-y-2">
@@ -1000,6 +1001,29 @@ export default function CourseDetailClient({ params }: PageProps) {
         </div>
 
         {/* SIBLING KITS FOR THIS SAME EXAM */}
+        {/* Sibling navigation follows the kit grid so late results cannot shift the title or cover */}
+        {examKits.length > 1 && (
+          <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">📚</span>
+              <div>
+                <h4 className="text-xs sm:text-sm font-extrabold text-stone-900">
+                  {matchedExam?.name || "इस परीक्षा"} की अन्य विषयवार पुस्तकें व सलेक्शन किट्स भी उपलब्ध हैं!
+                </h4>
+                <p className="text-[11px] text-stone-600">
+                  सभी {examKits.length} पुस्तकें (जैसे: 1000 MCQs, थ्योरी व सम्पूर्ण बंडल) एक साथ देखें
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/course/${matchedExam?.slug || matchedExam?.id || (course as any).exam_id}`}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs shrink-0"
+            >
+              सभी {examKits.length} बुक्स देखें →
+            </Link>
+          </div>
+        )}
+
         {examKits.filter((k) => k.id !== course.id && k.slug !== course.slug).length > 0 && (
           <section className="mt-14 pt-10 border-t border-stone-200 space-y-5">
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1056,7 +1080,7 @@ export default function CourseDetailClient({ params }: PageProps) {
                 href="/exams"
                 className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1"
               >
-                View All Exams ({relatedCourses.length + 1}) →
+                View All Exams →
               </Link>
             </div>
 

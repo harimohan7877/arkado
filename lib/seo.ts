@@ -3,7 +3,7 @@ import type { CourseBundle } from "@/lib/courses";
 import type { Category, Exam } from "@/lib/store-types";
 import { supabaseAdmin } from "@/lib/supabase";
 import { examSlug, findExamBySlug } from "@/lib/exam-slug";
-import { getStoreData } from "@/lib/store-data";
+import { coverToR2, getPublicCatalog, getStoreData } from "@/lib/store-data";
 import {
   DEFAULT_SETTINGS,
   getFestivalOffer,
@@ -65,7 +65,7 @@ export const fetchSingleCourseServer = cache(
           price: p.sale_price ?? m.price ?? 99,
           original_price: p.price ?? m.original_price ?? 999,
           is_active: p.is_active ?? m.is_active ?? true,
-          cover_image: p.cover_image || m.cover_image || "",
+          cover_image: coverToR2(p.cover_image || m.cover_image),
           drive_url: p.drive_url || m.drive_url || "",
           language: p.language || m.language || "हिन्दी (Hindi)",
           exam_board: p.exam_name || m.exam_board || "",
@@ -77,8 +77,8 @@ export const fetchSingleCourseServer = cache(
     } catch {}
     // Fallback: slug aliases need the full catalog scan. (Exam ids are
     // deliberately NOT resolved here — see findCourseById.)
-    const courses = await fetchCoursesServer();
-    return findCourseById(courses, id);
+    const courses = await getPublicCatalog() as CourseBundle[];
+    return findCourseById(courses.filter((course) => course.is_active !== false), id);
   }
 );
 

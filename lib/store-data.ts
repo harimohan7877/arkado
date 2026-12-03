@@ -1,7 +1,8 @@
+import { commerceEvent } from "@/lib/commerce-events";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
 import { join, dirname } from "path";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { r2Upload } from "@/lib/r2";
 import { SUPABASE_COLUMN_MAP } from "@/lib/constants";
@@ -35,12 +36,21 @@ const SUPABASE_COVER_PREFIX =
 const R2_PUBLIC_BASE = (
   process.env.R2_PUBLIC_URL || "https://pub-8b0c45cfa26a4254bfa6ef948d6e03a3.r2.dev"
 ).replace(/\/+$/, "") + "/";
-function coverToR2(url: unknown): string {
+// These four migrated object keys return 404. Serve the matching Arkado artwork
+// from the deployment until the original R2 objects are restored.
+const LOCAL_COVER_REPLACEMENTS = new Map([
+  ["images/bundles/rajasthan-cet-2026-bundle.png", "/images/bundles/rajasthan-cet-12-2026-complete-selection-kit.jpg"],
+  ["images/bundles/rajasthan-cet-grad-2026-bundle.png", "/images/bundles/rajasthan-cet-grad-2026-complete-selection-kit.jpg"],
+  ["categories/img_1789710097234_m0h70.jpg", "/images/categories/rajasthan_category_logo.jpg"],
+  ["categories/img_1789710087235_e96n4.jpg", "/images/categories/ssc_category_logo.jpg"],
+]);
+
+export function coverToR2(url: unknown): string {
   if (typeof url !== "string" || !url) return "";
-  if (url.startsWith(SUPABASE_COVER_PREFIX)) {
-    return R2_PUBLIC_BASE + url.slice(SUPABASE_COVER_PREFIX.length);
-  }
-  return url;
+  const prefix = [SUPABASE_COVER_PREFIX, R2_PUBLIC_BASE].find((base) => url.startsWith(base));
+  if (!prefix) return url;
+  const key = url.slice(prefix.length);
+  return LOCAL_COVER_REPLACEMENTS.get(key) ?? R2_PUBLIC_BASE + key;
 }
 
 export function isAllowedImageType(mimeType?: string | null, fileName?: string | null): boolean {
@@ -324,14 +334,105 @@ export function hydrateSettingsWithEnv(settings: Record<string, any>) {
   }
 }
 
-export async function getStoreData<T>(key: string, localFilePath: string, defaultValue: T): Promise<T> {
-  const cached = SERVER_STORE_CACHE[key];
+const PUBLIC_CATALOG_TAG = "arkado-public-catalog";
+const PUBLIC_CATALOG_PAGE_SIZE = 100;
+const PUBLIC_CATALOG_RETRY_DELAY_MS = 60_000;
+const PUBLIC_PRODUCT_COLUMNS =
+  "id,title,description,sale_price,price,is_active,cover_image,language,exam_name,group_name,type,pages";
+
+function mapMarketplaceProduct(p: Record<string, any>) {
+  let meta: Record<string, any> = {};
+  if (p.description) {
+    try {
+      if (p.description.startsWith("{") || p.description.startsWith("[")) {
+        meta = JSON.parse(p.description);
+      }
+    } catch {}
+  }
+  return {
+    ...meta,
+    id: p.id || meta.id,
+    title: p.title || meta.title || "",
+    price: p.sale_price !== null && p.sale_price !== undefined ? p.sale_price : (meta.price ?? 99),
+    original_price: p.price !== null && p.price !== undefined ? p.price : (meta.original_price ?? 999),
+    is_active: p.is_active !== null && p.is_active !== undefined ? p.is_active : (meta.is_active ?? true),
+    cover_image: coverToR2(p.cover_image || meta.cover_image || ""),
+    drive_url: p.drive_url || meta.drive_url || "",
+    language: p.language || meta.language || "हिन्दी (Hindi)",
+    exam_board: p.exam_name || meta.exam_board || "",
+    category: p.group_name || meta.category || "",
+    badge: p.type || meta.badge || "",
+    pages_count: p.pages ? `${p.pages}+ Pages` : (meta.pages_count || ""),
+  };
+}
+
+function publicCourse(course: Record<string, any>) {
+  const { drive_url, promo_video_status, promo_video_url, ...safe } = course;
+  return safe;
+}
+
+// Cache bounded pages individually. The complete legacy response can exceed
+// Next.js's per-entry cache limit. Cache only successful public reads.
+const readPublicCatalogPage = unstable_cache(
+  async (offset: number) => {
+    const { data, error, status } = await supabaseAdmin
+      .from("marketplace_products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + PUBLIC_CATALOG_PAGE_SIZE - 1);
+    if (error) {
+      commerceEvent("catalog_read_failed", "public_catalog", status);
+      throw error;
+    }
+    return (data ?? []).map((row) => publicCourse(mapMarketplaceProduct(row)));
+  },
+  ["arkado-public-catalog-v2"],
+  { revalidate: 300, tags: [PUBLIC_CATALOG_TAG] },
+);
+
+let publicCatalogRead: Promise<Record<string, any>[]> | undefined;
+let publicCatalogRetryAt = 0;
+
+export function getPublicCatalog(): Promise<Record<string, any>[]> {
+  if (!publicCatalogRead) {
+    publicCatalogRead = (async () => {
+      if (Date.now() >= publicCatalogRetryAt) {
+        try {
+          const courses = [];
+          for (let offset = 0; ; offset += PUBLIC_CATALOG_PAGE_SIZE) {
+            const page = await readPublicCatalogPage(offset);
+            courses.push(...page);
+            if (page.length < PUBLIC_CATALOG_PAGE_SIZE) break;
+          }
+          if (courses.length) return courses;
+        } catch {
+          publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
+        }
+      }
+      const fallback = await getStoreData<Record<string, any>[]>(
+        "courses", "data/courses.json", [], { skipPrimaryCourseRead: true },
+      );
+      return fallback.map(publicCourse);
+    })().finally(() => { publicCatalogRead = undefined; });
+  }
+  return publicCatalogRead;
+}
+
+export async function getStoreData<T>(
+  key: string,
+  localFilePath: string,
+  defaultValue: T,
+  options?: { skipPrimaryCourseRead?: boolean },
+): Promise<T> {
+  const cacheKey = options?.skipPrimaryCourseRead ? "public_courses_fallback" : key;
+  const cached = SERVER_STORE_CACHE[cacheKey];
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.data as T;
   }
 
   // 1. PRIMARY DUAL-READ: Supabase Relational Tables (Direct SQL queries, indexed, sub-millisecond)
-  if (key === "courses") {
+  if (key === "courses" && !options?.skipPrimaryCourseRead) {
     try {
       // Supabase caps server-side max rows at 1000 per request — paginate
       // with .range() so catalogs larger than 1000 products are fully read.
@@ -341,12 +442,16 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
         const PAGE = 1000;
         let from = 0;
         for (;;) {
-          const { data, error } = await supabaseAdmin
+          const { data, error, status } = await supabaseAdmin
             .from("marketplace_products")
             .select("*")
             .order("created_at", { ascending: true })
             .range(from, from + PAGE - 1);
-          if (error) { pErr = error; break; }
+          if (error) {
+            commerceEvent("catalog_read_failed", "primary_catalog", status);
+            pErr = error;
+            break;
+          }
           if (!data || data.length === 0) break;
           products.push(...data);
           if (data.length < PAGE) break;
@@ -355,33 +460,9 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
       }
 
       if (!pErr && Array.isArray(products) && products.length > 0) {
-        const courses = products.map((p) => {
-          let meta: Record<string, any> = {};
-          if (p.description) {
-            try {
-              if (p.description.startsWith("{") || p.description.startsWith("[")) {
-                meta = JSON.parse(p.description);
-              }
-            } catch {}
-          }
-          return {
-            ...meta,
-            id: p.id || meta.id,
-            title: p.title || meta.title || "",
-            price: p.sale_price !== null && p.sale_price !== undefined ? p.sale_price : (meta.price ?? 99),
-            original_price: p.price !== null && p.price !== undefined ? p.price : (meta.original_price ?? 999),
-            is_active: p.is_active !== null && p.is_active !== undefined ? p.is_active : (meta.is_active ?? true),
-            cover_image: coverToR2(p.cover_image || meta.cover_image || ""),
-            drive_url: p.drive_url || meta.drive_url || "",
-            language: p.language || meta.language || "हिन्दी (Hindi)",
-            exam_board: p.exam_name || meta.exam_board || "",
-            category: p.group_name || meta.category || "",
-            badge: p.type || meta.badge || "",
-            pages_count: p.pages ? `${p.pages}+ Pages` : (meta.pages_count || ""),
-          };
-        });
+        const courses = products.map(mapMarketplaceProduct);
 
-        SERVER_STORE_CACHE[key] = { data: courses, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: courses, timestamp: Date.now() };
         return courses as unknown as T;
       }
     } catch (err) {
@@ -416,7 +497,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
           };
         });
 
-        SERVER_STORE_CACHE[key] = { data: categories, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: categories, timestamp: Date.now() };
         return categories as unknown as T;
       }
     } catch (err) {
@@ -553,7 +634,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
           }
         } catch { /* backup merge is best-effort */ }
 
-        SERVER_STORE_CACHE[key] = { data: orders, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: orders, timestamp: Date.now() };
         return orders as unknown as T;
       }
     } catch (err) {
@@ -575,12 +656,12 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
       if (key === "categories" && adminRow.claude_key && (adminRow.claude_key.startsWith("[") || adminRow.claude_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.claude_key);
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        SERVER_STORE_CACHE[key] = { data: parsed, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
         return parsed as T;
       }
       if (key === "featured_exams" && adminRow.openai_key && (adminRow.openai_key.startsWith("[") || adminRow.openai_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.openai_key);
-        SERVER_STORE_CACHE[key] = { data: parsed, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
         return parsed as T;
       }
       if (key === "orders") {
@@ -588,7 +669,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
           try {
             const parsed = JSON.parse(adminRow.openai_key);
             const ordersList = Array.isArray(parsed) ? parsed : (parsed.orders || []);
-            SERVER_STORE_CACHE[key] = { data: ordersList, timestamp: Date.now() };
+            SERVER_STORE_CACHE[cacheKey] = { data: ordersList, timestamp: Date.now() };
             return ordersList as T;
           } catch {}
         }
@@ -596,13 +677,16 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
       if (key === "courses" && adminRow.openrouter_key && (adminRow.openrouter_key.startsWith("[") || adminRow.openrouter_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.openrouter_key);
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        SERVER_STORE_CACHE[key] = { data: parsed, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        if (Array.isArray(parsed)) {
+          for (const row of parsed) if (row?.cover_image) row.cover_image = coverToR2(row.cover_image);
+        }
         return parsed as T;
       }
       if (key === "settings" && adminRow.gemini_key && adminRow.gemini_key.startsWith("{")) {
         const parsed = JSON.parse(adminRow.gemini_key);
         hydrateSettingsWithEnv(parsed);
-        SERVER_STORE_CACHE[key] = { data: parsed, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
         return parsed as T;
       }
     }
@@ -631,7 +715,7 @@ export async function getStoreData<T>(key: string, localFilePath: string, defaul
         if (key === "settings" && parsed && typeof parsed === "object") {
           hydrateSettingsWithEnv(parsed);
         }
-        SERVER_STORE_CACHE[key] = { data: parsed, timestamp: Date.now() };
+        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
         return parsed as T;
       }
     } catch {}
@@ -695,7 +779,10 @@ function toMarketplaceCourse(course: StoredCourse) {
 }
 
 function invalidateCatalogue() {
+  revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
   delete SERVER_STORE_CACHE.courses;
+  delete SERVER_STORE_CACHE.public_courses_fallback;
+  publicCatalogRetryAt = 0;
   delete SERVER_STORE_CACHE.featured_exams;
   for (const path of ["/api/courses", "/api/search-suggest", "/exams", "/sitemap.xml", "/"]) {
     revalidatePath(path);
@@ -836,12 +923,18 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
   // 3. On-demand Edge CDN & Next.js cache purge (Bust-on-write pattern)
   try {
     if (key === "courses" || key === "featured_exams") {
+      if (key === "courses") {
+        delete SERVER_STORE_CACHE.public_courses_fallback;
+        publicCatalogRetryAt = 0;
+        revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
+      }
       revalidatePath("/api/courses");
       revalidatePath("/api/search-suggest");
       revalidatePath("/exams");
       revalidatePath("/");
     } else if (key === "categories") {
       revalidatePath("/api/categories");
+      revalidatePath("/category/[id]", "page");
       revalidatePath("/api/exams");
       revalidatePath("/");
     } else if (key === "settings") {

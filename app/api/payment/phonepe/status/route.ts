@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     const notFound = (result.error || "").includes("not found");
     return NextResponse.json(
       { success: false, error: result.error || "Could not check the order." },
-      { status: notFound ? 404 : 502 }
+      { status: result.unavailable ? 503 : notFound ? 404 : 502 }
     );
   }
 

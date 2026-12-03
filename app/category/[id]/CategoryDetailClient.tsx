@@ -19,14 +19,15 @@ const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false
 
 interface CategoryPageProps {
   params: Promise<{ id: string }> | { id: string };
+  initialCategory?: Category | null;
 }
 
-export default function CategoryDetailClient({ params }: CategoryPageProps) {
+export default function CategoryDetailClient({ params, initialCategory }: CategoryPageProps) {
   // Unwrap Next.js 15 params promise safely
   const resolvedParams = "then" in params ? use(params) : params;
   const categoryId = resolvedParams.id;
 
-  const [category, setCategory] = useState<Category | null>(null);
+  const [category, setCategory] = useState<Category | null>(initialCategory ?? null);
   const [exams, setExams] = useState<Exam[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,37 +43,32 @@ export default function CategoryDetailClient({ params }: CategoryPageProps) {
   const [failedExamImages, setFailedExamImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    let active = true;
     const loadCategoryData = async () => {
       setLoading(true);
       try {
-        // 1. Fetch category metadata
-        const allCats = await fetchWithCache<Category[]>("/api/categories?scope=public").catch(() => []);
-        if (Array.isArray(allCats)) {
-          const matched = allCats.find((c) => c.id === categoryId);
-          if (matched) setCategory(matched);
-        }
+        const query = encodeURIComponent(categoryId);
+        const [allCats, examsData, categoryCourses] = await Promise.all([
+          initialCategory ? Promise.resolve([initialCategory]) : fetchWithCache<Category[]>("/api/categories?scope=public").catch(() => []),
+          fetchWithCache<{ exams: Exam[] } | Exam[]>(`/api/exams?category=${query}&limit=200`).catch(() => []),
+          fetchWithCache<Course[]>(`/api/courses?category=${query}`).catch(() => []),
+        ]);
+        if (!active) return;
 
-        // 2. Fetch exams in this category (only active exams)
-        const examsData = await fetchWithCache<any>(`/api/exams?category=${categoryId}&limit=200`).catch(() => []);
-        const list = (Array.isArray(examsData) ? examsData : examsData.exams || []).filter(
-          (e: Exam) => e.is_active !== false
-        );
-        setExams(list);
-
-        // 3. Fetch courses
-        const allCourses = await fetchWithCache<Course[]>("/api/courses").catch(() => []);
-        if (Array.isArray(allCourses)) {
-          setCourses(allCourses);
-        }
+        setCategory(allCats.find((item) => item.id === categoryId) ?? null);
+        setExams((Array.isArray(examsData) ? examsData : examsData.exams || [])
+          .filter((exam) => exam.is_active !== false));
+        setCourses(categoryCourses);
       } catch (err) {
         console.error("Error loading category page:", err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     if (categoryId) loadCategoryData();
-  }, [categoryId]);
+    return () => { active = false; };
+  }, [categoryId, initialCategory]);
 
   // Filtered exams (strictly active only)
   const filteredExams = useMemo(() => {
@@ -106,7 +102,7 @@ export default function CategoryDetailClient({ params }: CategoryPageProps) {
     setIsSampleModalOpen(true);
   };
 
-  if (loading) {
+  if (loading && !category) {
     return (
       <div className="min-h-screen flex flex-col bg-stone-50">
         <Navbar />
@@ -209,7 +205,7 @@ export default function CategoryDetailClient({ params }: CategoryPageProps) {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] font-bold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
-                      {exams.length} Exams Listed
+                      {loading ? category.exam_count ?? category.exam_ids.length : exams.length} Exams Listed
                     </span>
                     {activeCount > 0 && (
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
@@ -292,7 +288,9 @@ export default function CategoryDetailClient({ params }: CategoryPageProps) {
           </div>
 
           {/* EXAMS GRID */}
-          {filteredExams.length === 0 ? (
+          {loading ? (
+            <p className="text-sm text-stone-600 py-4" role="status">Loading exams…</p>
+          ) : filteredExams.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-stone-100 text-stone-400 mx-auto flex items-center justify-center">
                 <SearchIcon size={20} />

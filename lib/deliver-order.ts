@@ -1,3 +1,4 @@
+import { commerceEvent } from "@/lib/commerce-events";
 /**
  * Shared order-delivery service — sends the Drive-link email and marks the
  * order delivered in BOTH stores (data/orders.json + Supabase
@@ -471,26 +472,22 @@ https://www.arkado.store
     subject,
     text: textContent,
     html: htmlContent,
-  });
+  }).catch(() => null);
+
+  if (!info) return { ok: false, error: "Could not send the email.", status: 502 };
 
   // Delivery diagnostics — a green UI message alone doesn't prove delivery.
   // Nodemailer resolves even when the SMTP server rejects the recipient
   // (typo'd address, closed account), so check `rejected` explicitly.
-  console.log("[deliver-order] sendMail result:", {
-    orderId,
-    to: recipientEmail,
-    messageId: info.messageId,
-    accepted: info.accepted,
-    rejected: info.rejected,
-  });
-
   if (info.rejected && info.rejected.length > 0) {
     return {
       ok: false,
-      error: `Mail server ne email reject kar diya: ${info.rejected.join(", ")} — address check karo.`,
+      error: "Mail server ne email reject kar diya. Address check karo.",
       status: 502,
     };
   }
+
+  if (!isResend) commerceEvent("delivery_email_accepted", "smtp");
 
   // Update order status in memory & JSON (skipped in resend mode —
   // the order is already paid/delivered; re-sending must not rewrite
@@ -518,7 +515,7 @@ https://www.arkado.store
     // Sync to Supabase marketplace_orders
     try {
       const filter = buildOrderQueryFilter(orderId);
-      const { error: sbErr } = await supabaseAdmin
+      const { error: sbErr, status } = await supabaseAdmin
         .from("marketplace_orders")
         .update({
           payment_status: "paid",
@@ -527,10 +524,10 @@ https://www.arkado.store
         .or(filter);
 
       if (sbErr) {
-        console.warn("[deliver-order] Supabase sync warning:", sbErr.message);
+        commerceEvent("order_write_failed", "order_update", status);
       }
-    } catch (dbErr) {
-      console.warn("[deliver-order] Supabase sync exception:", dbErr);
+    } catch {
+      commerceEvent("order_write_failed", "order_update");
     }
   }
 
@@ -680,20 +677,14 @@ https://www.arkado.store
     subject,
     text: textContent,
     html: htmlContent,
-  });
+  }).catch(() => null);
 
-  console.log("[deliver-order] pending-link email result:", {
-    orderId,
-    to: recipientEmail,
-    messageId: info.messageId,
-    accepted: info.accepted,
-    rejected: info.rejected,
-  });
+  if (!info) return { ok: false, error: "Could not send the email.", status: 502 };
 
   if (info.rejected && info.rejected.length > 0) {
     return {
       ok: false,
-      error: `Mail server ne email reject kar diya: ${info.rejected.join(", ")} — address check karo.`,
+      error: "Mail server ne email reject kar diya. Address check karo.",
       status: 502,
     };
   }

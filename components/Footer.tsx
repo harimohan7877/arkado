@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Settings } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
 import { DEFAULT_SETTINGS, getSectionVisibility } from "@/lib/default-settings";
+import { getSocialProfile, getWhatsAppChannel } from "@/lib/public-social-links";
 import {
   PhoneIcon,
   MailIcon,
@@ -44,8 +45,9 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
   const footerTagline = brand.footer_tagline || "All-India exam preparation — deep-level analysis & pattern-based notes.";
 
   const whatsappUrl = social.whatsapp_url || DEFAULT_SETTINGS.social.whatsapp_url;
-  const instagramUrl = social.instagram_url || "https://instagram.com/";
-  const facebookUrl = social.facebook_url || "https://facebook.com/";
+  const instagramUrl = getSocialProfile(social.instagram_url, "instagram.com");
+  const facebookUrl = getSocialProfile(social.facebook_url, "facebook.com");
+  const whatsappChannel = getWhatsAppChannel(social.whatsapp_channel_url);
   const gmailUrl = social.gmail_url || "mailto:hello@arkado.store";
 
   return (
@@ -74,7 +76,7 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6">
             {[
               { icon: <ShieldIcon size={16} />, label: "Secure Direct Payment" },
-              { icon: <ZapIcon size={16} />, label: "Instant Access" },
+              { icon: <ZapIcon size={16} />, label: "Digital Delivery" },
               { icon: <FileTextIcon size={16} />, label: "Premium Analysis Notes" },
               { icon: <CheckCircleIcon size={16} />, label: "All-India Coverage" },
             ].map((it) => (
@@ -109,11 +111,11 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
             </p>
             <div className="flex items-center gap-2 pt-1">
               {[
-                { name: "WhatsApp", url: whatsappUrl, path: "M12 2a10 10 0 0 0-8.7 15l-1.3 4.8 5-1.3A10 10 0 1 0 12 2z" },
+                { name: "WhatsApp Support", url: whatsappUrl, path: "M12 2a10 10 0 0 0-8.7 15l-1.3 4.8 5-1.3A10 10 0 1 0 12 2z" },
                 { name: "Instagram", url: instagramUrl, path: "M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M17.5 6.5h.01" },
                 { name: "Facebook", url: facebookUrl, path: "M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" },
                 { name: "Gmail", url: gmailUrl, path: "m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7 M2 4h20v16H2z" },
-              ].map((s) => (
+              ].filter((s) => s.url).map((s) => (
                 <a
                   key={s.name}
                   href={s.url}
@@ -128,6 +130,11 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
                 </a>
               ))}
             </div>
+            {whatsappChannel && (
+              <a href={whatsappChannel} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-amber-200 underline">
+                Follow Arkado Exam Updates on WhatsApp
+              </a>
+            )}
           </div>
 
           {/* Quick links */}
@@ -238,7 +245,7 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
             <span className="opacity-50">|</span>
             <span className="flex items-center gap-1">
               <ZapIcon size={12} className="text-amber-500" />
-              <span>Instant PDF Access</span>
+              <span>Digital Study Material</span>
             </span>
           </div>
         </div>

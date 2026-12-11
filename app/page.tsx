@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   const title = "Arkado — SSC, UPSC, Railway & State Exam Notes, MCQs and Mock Tests";
   const description = toMetaDescription(
-    "All-India competitive exam study material: pattern-decoded notes, 1000+ MCQ books and mock tests for SSC, UPSC, Railway, Police, Teaching & State exams. Pay via UPI, instant delivery."
+    "All-India competitive exam study material: pattern-decoded notes, MCQ books and mock tests for SSC, UPSC, Railway, Police, Teaching and State exams."
   );
   return {
     title,

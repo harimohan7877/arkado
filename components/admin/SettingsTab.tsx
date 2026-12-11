@@ -739,13 +739,24 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                 />
               </div>
               <div>
-                <label className={labelCls}>WhatsApp Link (wa.me)</label>
+                <label className={labelCls}>WhatsApp Support Link (wa.me)</label>
                 <input
                   type="text"
                   value={settings.social?.whatsapp_url || ""}
                   onChange={(e) => handleNestedChange("social", "whatsapp_url", e.target.value)}
                   className={`${inputCls} font-mono text-xs`}
                   placeholder="https://wa.me/917852004401"
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-whatsapp-channel" className={labelCls}>WhatsApp Updates Channel</label>
+                <input
+                  id="admin-whatsapp-channel"
+                  type="url"
+                  value={settings.social?.whatsapp_channel_url || ""}
+                  onChange={(e) => handleNestedChange("social", "whatsapp_channel_url", e.target.value)}
+                  className={`${inputCls} font-mono text-xs`}
+                  placeholder="https://www.whatsapp.com/channel/…"
                 />
               </div>
             </div>

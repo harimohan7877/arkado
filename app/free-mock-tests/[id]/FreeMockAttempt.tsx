@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { scoreFreeMock, type FreeMock } from "@/lib/free-mocks/scoring";
+import { getWhatsAppChannel } from "@/lib/public-social-links";
+import { useSettings } from "@/lib/store-hooks";
 
 const primary = "inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white transition hover:bg-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98]";
 const secondary = "inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 transition hover:border-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98] disabled:opacity-50";
@@ -190,6 +192,7 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
               <button type="button" className={secondary} onClick={start}>Retake test</button>
             </div>
           </section>
+          <ExamUpdatesLink />
           <section aria-labelledby="mock-review-title">
             <h2 id="mock-review-title" className="text-xl font-bold">Answers and explanations</h2>
             <ol className="mt-3 space-y-2">
@@ -214,5 +217,17 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
         </div>
       )}
     </main>
+  );
+}
+
+function ExamUpdatesLink() {
+  const { settings } = useSettings();
+  const href = getWhatsAppChannel(settings?.social?.whatsapp_channel_url);
+  if (!href) return null;
+
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={secondary}>
+      Follow Arkado Exam Updates on WhatsApp
+    </a>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import CourseDetailClient from "./CourseDetailClient";
+import KitQuickActions from "@/components/KitQuickActions";
+import { reviewedKitMockPath } from "@/lib/free-mocks/library";
 import type { CourseBundle } from "@/lib/courses";
 import { sanitizePublicCourse } from "@/lib/home-data";
 import {
@@ -58,7 +60,7 @@ export async function generateMetadata({
 
       const examTitle = `${exam.name} — Study Material, Notes & MCQs | Arkado`;
       const examDescription = toMetaDescription(
-        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise 1000+ MCQ books, selection kits and mock tests. Pay via UPI, instant delivery on WhatsApp & Gmail.`
+        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests.`
       );
       const examUrl = `${siteUrl}/course/${exam.slug || exam.id}`;
       const examImage = absoluteImageUrl(exam.logo_url);
@@ -207,6 +209,12 @@ export default async function CoursePage({ params }: PageProps) {
     breadcrumbLd = null;
   }
 
+  const initialCourse: CourseBundle | null =
+    priceCourse && priceCourse.is_active !== false && [priceCourse.id, priceCourse.slug].includes(id)
+      ? sanitizePublicCourse(priceCourse)
+      : null;
+  const mockHref = initialCourse ? reviewedKitMockPath({ ...initialCourse }) : null;
+
   return (
     <>
       {jsonLd && (
@@ -234,14 +242,17 @@ export default async function CoursePage({ params }: PageProps) {
               )}
             </p>
           </div>
+          {initialCourse && mockHref && (
+            <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:px-8">
+              <KitQuickActions course={initialCourse} mockHref={mockHref} />
+            </div>
+          )}
         </div>
       )}
       <CourseDetailClient
         key={id}
         params={params}
-        initialCourse={priceCourse && priceCourse.is_active !== false && [priceCourse.id, priceCourse.slug].includes(id)
-          ? sanitizePublicCourse(priceCourse)
-          : null}
+        initialCourse={initialCourse}
       />
     </>
   );

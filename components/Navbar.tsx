@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Category, Settings } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
@@ -29,7 +29,14 @@ interface NavbarProps {
   settings?: Settings | null;
 }
 
+const subscribeToHydration = () => () => {};
+const browserSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export default function Navbar({ cartCount = 0, onCartClick, categories: categoriesProp, settings: settingsProp }: NavbarProps) {
+  // The saved cart is browser-only. Match the server during hydration,
+  // then show its real count as soon as React switches to the browser snapshot.
+  const showCartCount = useSyncExternalStore(subscribeToHydration, browserSnapshot, serverSnapshot) && cartCount > 0;
   const [categories, setCategories] = useState<Category[]>(() =>
     Array.isArray(categoriesProp) ? categoriesProp : []
   );
@@ -197,12 +204,12 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
             <button
               onClick={onCartClick}
               className="relative flex flex-col items-center px-2 sm:px-3 py-1 rounded-md hover:bg-stone-100 text-stone-700 transition cursor-pointer"
-              aria-label="View cart"
+              aria-label={showCartCount ? `View cart (${cartCount} ${cartCount === 1 ? "item" : "items"})` : "View cart"}
             >
               <div className="relative">
                 <CartIcon size={20} />
-                {cartCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-600 text-white font-black text-[9px] flex items-center justify-center">
+                {showCartCount && (
+                  <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-600 text-white font-black text-[9px] flex items-center justify-center">
                     {cartCount}
                   </span>
                 )}
@@ -280,6 +287,10 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
               className="h-11 px-3 flex items-center text-sm font-semibold text-stone-700 hover:text-amber-700 transition"
             >
               All Exams
+            </Link>
+            <Link href="/free-mock-tests" prefetch={false}
+              className="h-11 px-3 flex items-center text-sm font-semibold text-stone-700 hover:text-amber-700 transition">
+              Free Mock Tests
             </Link>
             {showNewArrivals && (
               <Link
@@ -397,6 +408,10 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
                 className="block px-3 py-2.5 rounded-md font-semibold text-stone-700 hover:bg-stone-100"
               >
                 All Categories
+              </Link>
+              <Link href="/free-mock-tests" prefetch={false} onClick={() => setShowMobileMenu(false)}
+                className="block rounded-md px-3 py-2.5 font-semibold text-stone-700 hover:bg-stone-100">
+                Free Mock Tests
               </Link>
               <Link href="/track-order" onClick={() => setShowMobileMenu(false)}
                 className="block rounded-md px-3 py-2.5 font-semibold text-stone-700 hover:bg-stone-100">

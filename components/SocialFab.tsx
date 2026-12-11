@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Settings } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
+import { getSocialProfile } from "@/lib/public-social-links";
 import {
   WhatsappIcon,
   CloseIcon,
@@ -67,8 +68,8 @@ export default function SocialFab({
 
   const social = settings?.social;
   const whatsappUrl = social?.whatsapp_url || `https://wa.me/${getCleanWhatsAppNumber(settings)}`;
-  const instagramUrl = social?.instagram_url || DEFAULT_SETTINGS.social.instagram_url;
-  const facebookUrl = social?.facebook_url || DEFAULT_SETTINGS.social.facebook_url;
+  const instagramUrl = getSocialProfile(social?.instagram_url, "instagram.com");
+  const facebookUrl = getSocialProfile(social?.facebook_url, "facebook.com");
   const gmailUrl = social?.gmail_url || `mailto:${settings?.contact?.email || settings?.gmail_support_email || DEFAULT_SETTINGS.contact.email}`;
 
   const channels = [
@@ -142,7 +143,7 @@ export default function SocialFab({
           </div>
 
           <div className="space-y-1.5">
-            {channels.map((ch) => (
+            {channels.filter((ch) => ch.url).map((ch) => (
               <a
                 key={ch.key}
                 href={ch.url}

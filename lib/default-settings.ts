@@ -8,10 +8,10 @@ import { BundleCardStyle } from "./store-types";
 
 export const DEFAULT_SECTION_ORDER = [
   "hero",
+  "categories",
   "trust_strip",
   "featured_bundles",
   "promo_banner",
-  "categories",
   "all_products",
   "hot_deals",
   "new_arrivals",
@@ -19,6 +19,11 @@ export const DEFAULT_SECTION_ORDER = [
 ] as const;
 
 export type SectionKey = (typeof DEFAULT_SECTION_ORDER)[number];
+
+const LEGACY_SECTION_ORDER: SectionKey[] = [
+  "hero", "trust_strip", "featured_bundles", "promo_banner", "categories",
+  "all_products", "hot_deals", "new_arrivals", "faq",
+];
 
 export const DEFAULT_BUNDLE_CARD_STYLE: Required<BundleCardStyle> = {
   mobile_cover_height: 150,
@@ -97,17 +102,7 @@ export const DEFAULT_SETTINGS = {
     categories_section_title: "Browse Top Categories",
     products_section_title: "All Exam Bundles",
     faq_section_title: "Common Questions",
-    section_order: [
-      "hero",
-      "trust_strip",
-      "featured_bundles",
-      "promo_banner",
-      "categories",
-      "all_products",
-      "hot_deals",
-      "new_arrivals",
-      "faq",
-    ],
+    section_order: [...DEFAULT_SECTION_ORDER],
     sections: {
       hero: { enabled: true, show_on_mobile: true, show_on_desktop: true, title: "RSMSSB CET & Rajasthan Exam Bundles" },
       trust_strip: { enabled: true, show_on_mobile: true, show_on_desktop: true, title: "Why Choose Arkado" },
@@ -229,6 +224,10 @@ export function isFestivalSaleLive(offer: Pick<FestivalOffer, "sale_ends_at">, n
 export function getOrderedSectionKeys(settings?: any): SectionKey[] {
   const configured: string[] = settings?.homepage?.section_order || [];
   const validKeys = DEFAULT_SECTION_ORDER as readonly string[];
+  if (configured.length === LEGACY_SECTION_ORDER.length &&
+      LEGACY_SECTION_ORDER.every((key, index) => configured[index] === key)) {
+    return [...DEFAULT_SECTION_ORDER];
+  }
 
   const ordered: SectionKey[] = [];
   for (const k of configured) {
@@ -257,6 +256,15 @@ export function getSectionVisibility(
   isVisible: boolean;
   className: string;
 } {
+  // The Hot Deals shelf uses the same products as Featured. Show it only
+  // when shoppers actually have a live storewide discount.
+  if (sectionKey === "hot_deals") {
+    const offer = getFestivalOffer(settings);
+    if (!offer.enabled || offer.discount_percent <= 0 || !isFestivalSaleLive(offer)) {
+      return { isVisible: false, className: "hidden" };
+    }
+  }
+
   if (!settings?.homepage) return { isVisible: true, className: "" };
 
   const config = settings.homepage?.sections?.[sectionKey];

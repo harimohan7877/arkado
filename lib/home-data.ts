@@ -12,6 +12,8 @@
 
 import { getPublicCatalog, getStoreData } from "@/lib/store-data";
 import { DEFAULT_SETTINGS } from "@/lib/default-settings";
+import { withCurrentDeliveryCopy } from "@/lib/storefront-copy";
+import type { Settings } from "@/lib/store-types";
 
 interface FeaturedStore {
   featured_exams?: any[];
@@ -219,12 +221,12 @@ export async function getPublicCategories(): Promise<any[]> {
 }
 
 /** Public settings with defaults fallback. */
-export async function getPublicSettings(): Promise<any> {
+export async function getPublicSettings(): Promise<Settings> {
   try {
-    const data = await getStoreData("settings", "data/settings.json", DEFAULT_SETTINGS);
-    return data || DEFAULT_SETTINGS;
+    const data = await getStoreData<Settings>("settings", "data/settings.json", DEFAULT_SETTINGS as unknown as Settings);
+    return withCurrentDeliveryCopy(data || DEFAULT_SETTINGS as unknown as Settings);
   } catch {
-    return DEFAULT_SETTINGS;
+    return withCurrentDeliveryCopy(DEFAULT_SETTINGS as unknown as Settings);
   }
 }
 

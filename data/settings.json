@@ -29,10 +29,10 @@
     "faq_section_title": "Common Questions",
     "section_order": [
       "hero",
+      "categories",
       "trust_strip",
       "featured_bundles",
       "promo_banner",
-      "categories",
       "all_products",
       "hot_deals",
       "new_arrivals",
@@ -108,13 +108,13 @@
         "3000-5000+ Topic MCQs",
         "Free Sample PDF",
         "Printable A4 Format",
-        "Instant Delivery"
+        "Digital Delivery"
       ]
     },
     "trust_features": [
       {
-        "title": "Instant Download",
-        "desc": "Get your files right away",
+        "title": "Digital Delivery",
+        "desc": "Access files from your order",
         "icon": "download"
       },
       {
@@ -141,7 +141,7 @@
     "faqs": [
       {
         "question": "How do I get my notes after payment?",
-        "answer": "Pay securely with PhonePe (UPI, card or netbanking). Your download links appear instantly on screen and on your email — if a link is not ready yet, it will be sent within 1 hour on your email and WhatsApp."
+        "answer": "After PhonePe confirms payment, check your order page and email for your files. If a file is being prepared, check your order status for updates. WhatsApp is available for order support."
       },
       {
         "question": "Can I print the PDFs?",
@@ -242,17 +242,17 @@
     "highlights": [
       "Topic-weightage analysis from last 5+ years of exam shifts",
       "PYQ-tagged MCQs with step-by-step reasoning",
-      "Instant digital delivery — typically 5-15 minutes",
-      "Direct UPI payment (PhonePe / Paytm) — 0% extra fees",
+      "Digital files sent by email",
+      "Secure online payment via PhonePe",
       "WhatsApp expert support — 7852004401",
       "Printable A4 PDFs — print at any cyber cafe"
     ]
   },
   "course_page": {
-    "instant_delivery_badge": "One-time payment • Instant WhatsApp & Gmail PDF access",
+    "instant_delivery_badge": "One-time payment • Delivery by email",
     "guarantees": [
       "Direct Google Drive PDF Download",
-      "Instant WhatsApp or Gmail Delivery",
+      "Order files sent by email",
       "100% Secure PhonePe Payment"
     ]
   }

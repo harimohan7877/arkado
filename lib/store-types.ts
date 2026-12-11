@@ -71,6 +71,8 @@ export interface Course {
   drive_url: string;
   demo_html_mock_enabled?: boolean;
   demo_html_mock_url?: string;
+  /** Exact public demo URL approved for this kit after content review. */
+  verified_demo_html_mock_url?: string;
   /** For synthetic bundle-* items: IDs of the individual kits/courses in the bundle */
   bundle_items?: string[];
   promo_video_status?: "pending" | "done"; // promo video ban gaya ya nahi (admin tracking)
@@ -330,6 +332,7 @@ export interface Settings {
   };
   social?: {
     whatsapp_url?: string;
+    whatsapp_channel_url?: string;
     instagram_url?: string;
     facebook_url?: string;
     gmail_url?: string;

@@ -239,7 +239,7 @@ export default function CourseCard({
           {style.show_instant_access && (
             <div className="flex items-center justify-center gap-1 text-[8px] sm:text-[10px] font-semibold text-emerald-700 truncate">
               <ZapIcon size={10} className="shrink-0" />
-              <span className="truncate">Instant Access</span>
+              <span className="truncate">Digital Delivery</span>
             </div>
           )}
         </div>

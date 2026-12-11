@@ -45,7 +45,7 @@ export default function SearchHero({
   const preferredIds = selectedIds?.length ? selectedIds : DEFAULT_SHORTCUTS.map(([id]) => id);
   const categoryById = new Map(categories.map((category) => [category.id, category]));
   const activeShortcuts = [...new Set(preferredIds)]
-    .filter((id) => categoryById.has(id))
+    .filter((id) => categoryById.has(id) && categoryById.get(id)?.is_active !== false)
     .slice(0, 6);
 
   return (
@@ -72,7 +72,10 @@ export default function SearchHero({
           </div>
 
           <nav aria-label="Popular exam categories" className="mt-5">
-            <h2 className="mb-2 text-sm font-bold text-hero-ink">Popular exam categories</h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 md:max-w-2xl">
+              <h2 className="text-sm font-bold text-hero-ink">Popular exam categories</h2>
+              <Link href="/exams" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-amber-900 underline">View all categories</Link>
+            </div>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:max-w-2xl">
               {activeShortcuts.map((id) => {
                 const Icon = categoryIconFor(id);
@@ -101,7 +104,7 @@ export default function SearchHero({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-4">
             <h2 className="text-base font-bold text-stone-950">{config?.preview_title?.trim() || "CBT preview"}</h2>
             <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-sm font-semibold text-amber-950">
-              <ClockIcon size={16} /> 20 timed questions
+              <ClockIcon size={16} /> 20-question practice set
             </span>
           </div>
           <div className="px-5 py-4">

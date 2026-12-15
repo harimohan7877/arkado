@@ -3,7 +3,8 @@
 import { kitCbt } from "@/lib/free-mocks/papers";
 import {studentCopy} from "@/lib/student-ui";
 import {useSettings} from "@/lib/store-hooks";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { CourseBundle } from "@/lib/courses";
@@ -38,6 +39,30 @@ export default function CourseCard({
   const demo = paper?.href ?? subjectDemo;
   const examLabel = getExamLabel(course.exam_id);
   const courseHref = `/course/${course.slug || course.id}`;
+
+  const router = useRouter();
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const prefetched = useRef("");
+  const cancelWarmup = () => clearTimeout(hoverTimer.current);
+  useEffect(() => cancelWarmup, [courseHref]);
+
+  // Only prefetch on deliberate interest, never for the whole visible grid.
+  function warmKit() {
+    const network = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (network?.saveData || network?.effectiveType?.includes("2g")) return;
+    if (prefetched.current === courseHref) return;
+    prefetched.current = courseHref;
+    router.prefetch(courseHref);
+  }
+
+  const intent = {
+    onMouseEnter: () => { hoverTimer.current = setTimeout(warmKit, 200); },
+    onMouseLeave: cancelWarmup,
+    onPointerDown: warmKit,
+    onFocus: warmKit,
+  };
 
   const style = {
     ...DEFAULT_BUNDLE_CARD_STYLE,
@@ -98,6 +123,7 @@ export default function CourseCard({
       {/* Cover Link to Main Page */}
       <Link
         href={courseHref}
+        {...intent}
         prefetch={false}
         className={`relative w-full ${coverHeightClass} bg-stone-100 overflow-hidden cursor-pointer block`}
         aria-label={`View details for ${course.title}`}
@@ -152,6 +178,7 @@ export default function CourseCard({
 
         <Link
           href={courseHref}
+          {...intent}
           prefetch={false}
           title={course.title}
           aria-label={course.title}

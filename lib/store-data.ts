@@ -364,6 +364,48 @@ function publicCourse(course: Record<string, any>) {
   return safe;
 }
 
+// A cold product render must not wait through SDK retries or a catalog download.
+const PRODUCT_READ_MS = 1500;
+let snapshotIndex: Promise<Map<string, Record<string, unknown>>> | undefined;
+
+async function snapshotProduct(id: string) {
+  snapshotIndex ??= readFile(join(process.cwd(), "data/courses.json"), "utf8").then(raw => {
+    const index = new Map<string, Record<string, unknown>>();
+    for (const row of JSON.parse(raw)) {
+      if (!row.is_active) continue;
+      const item = publicCourse({ ...row, cover_image: coverToR2(row.cover_image) });
+      for (const key of [row.id, row.slug]) {
+        if (key) index.set(String(key).toLowerCase(), item);
+      }
+    }
+    return index;
+  }).catch(() => {
+    snapshotIndex = undefined;
+    return new Map<string, Record<string, unknown>>();
+  });
+  return (await snapshotIndex).get(id.trim().toLowerCase());
+}
+
+export async function readPublicProduct(id: string) {
+  try {
+    const { data, error } = await supabaseAdmin.from("marketplace_products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .eq("id", id)
+      .abortSignal(AbortSignal.timeout(PRODUCT_READ_MS))
+      .maybeSingle()
+      .retry(false);
+    if (!error) {
+      // A successful miss can be a slug alias. Never revive a hidden product.
+      if (!data) return null;
+      const course = mapMarketplaceProduct(data);
+      return course.is_active ? publicCourse(course) : undefined;
+    }
+  } catch {
+    // Transport failure. Use only the bundled storefront copy.
+  }
+  return snapshotProduct(id);
+}
+
 // Cache bounded pages individually. The complete legacy response can exceed
 // Next.js's per-entry cache limit. Cache only successful public reads.
 const readPublicCatalogPage = unstable_cache(
@@ -759,8 +801,9 @@ const readCachedStorefrontSettings = unstable_cache(
     const { data, error } = await supabaseAdmin.from("admin_settings")
       .select("gemini_key")
       .limit(1)
-      .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
-      .maybeSingle();
+      .abortSignal(AbortSignal.timeout(PRODUCT_READ_MS))
+      .maybeSingle()
+      .retry(false);
     if (error) throw error;
     if (!data?.gemini_key) return null;
     const settings: unknown = JSON.parse(data.gemini_key);

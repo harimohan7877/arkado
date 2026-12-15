@@ -113,12 +113,14 @@ export default async function CoursePage({ params }: PageProps) {
   const id = await resolveId(params);
 
   try {
-    const course = await fetchSingleCourseServer(id);
+    const [course, salePct] = await Promise.all([
+      fetchSingleCourseServer(id),
+      fetchSalePctServer(),
+    ]);
     if (course) {
       // Sale-adjusted price: the same price the buy box shows after hydration.
       // The strip below and the JSON-LD offer both use it, so the visible
       // price and the structured data never disagree.
-      const salePct = await fetchSalePctServer();
       initialSalePct=salePct;
       displayPrice = applySaleServer(course.price, salePct);
       priceCourse = course;

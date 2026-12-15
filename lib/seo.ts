@@ -1,9 +1,8 @@
 import { cache } from "react";
 import type { CourseBundle } from "@/lib/courses";
 import type { Category, Exam } from "@/lib/store-types";
-import { supabaseAdmin } from "@/lib/supabase";
 import { examSlug, findExamBySlug } from "@/lib/exam-slug";
-import { coverToR2, getPublicCatalog, getStoreData } from "@/lib/store-data";
+import { readPublicProduct, getPublicCatalog, getStoreData, readStorefrontSettings } from "@/lib/store-data";
 import {
   DEFAULT_SETTINGS,
   getFestivalOffer,
@@ -38,40 +37,8 @@ export async function fetchCoursesServer(): Promise<CourseBundle[]> {
  */
 export const fetchSingleCourseServer = cache(
   async (id: string): Promise<CourseBundle | undefined> => {
-    try {
-      const { data: p, error } = await supabaseAdmin
-        .from("marketplace_products")
-        .select(
-          "id,title,description,sale_price,price,is_active,cover_image,drive_url,language,exam_name,group_name,type,pages"
-        )
-        .eq("id", id)
-        .maybeSingle();
-      if (!error && p) {
-        if(p.is_active===false) return undefined;
-        let meta: Record<string, unknown> = {};
-        try {
-          if (typeof p.description === "string" && /^[{\[]/.test(p.description.trim())) {
-            meta = JSON.parse(p.description) as Record<string, unknown>;
-          }
-        } catch {}
-        const m = meta as Record<string, string | number | boolean | undefined>;
-        return {
-          ...meta,
-          id: p.id || m.id,
-          title: p.title || m.title || "",
-          price: p.sale_price ?? m.price ?? 99,
-          original_price: p.price ?? m.original_price ?? 999,
-          is_active: p.is_active ?? m.is_active ?? true,
-          cover_image: coverToR2(p.cover_image || m.cover_image),
-          drive_url: p.drive_url || m.drive_url || "",
-          language: p.language || m.language || "हिन्दी (Hindi)",
-          exam_board: p.exam_name || m.exam_board || "",
-          category: p.group_name || m.category || "",
-          badge: p.type || m.badge || "",
-          pages_count: p.pages ? `${p.pages}+ Pages` : m.pages_count || "",
-        } as unknown as CourseBundle;
-      }
-    } catch {}
+    const product = await readPublicProduct(id);
+    if (product !== null) return product as CourseBundle | undefined;
     // Fallback: slug aliases need the full catalog scan. (Exam ids are
     // deliberately NOT resolved here — see findCourseById.)
     const courses = await getPublicCatalog() as CourseBundle[];
@@ -163,7 +130,7 @@ export function toMetaDescription(text: string, maxLen = 155): string {
  */
 export async function fetchSalePctServer(): Promise<number> {
   try {
-    const settings = await getStoreData("settings", "data/settings.json", DEFAULT_SETTINGS);
+    const settings = await readStorefrontSettings(DEFAULT_SETTINGS);
     const offer = getFestivalOffer(settings);
     if (!offer.enabled || !isFestivalSaleLive(offer)) return 0;
     const pct = Number((offer as { discount_percent?: unknown }).discount_percent) || 0;

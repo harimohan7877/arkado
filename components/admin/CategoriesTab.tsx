@@ -298,9 +298,7 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
-        headers: {
-          Authorization: getAuthHeaders().Authorization || "99502521387877489932hhh@@@",
-        },
+        credentials: "same-origin",
         body: formData,
       });
 
@@ -673,12 +671,9 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
       formData.append("file", file);
       formData.append("folder", "bundles");
 
-      const authHeaders = typeof getAuthHeaders === "function" ? getAuthHeaders() : {};
       const res = await fetch("/api/admin/upload", {
         method: "POST",
-        headers: {
-          Authorization: authHeaders.Authorization || "99502521387877489932hhh@@@",
-        },
+        credentials: "same-origin",
         body: formData,
       });
 

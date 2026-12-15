@@ -1,7 +1,10 @@
+import { prefixInitial } from "@/lib/discovery";
 import { NextResponse } from "next/server";
 import { getPublicCatalog } from "@/lib/store-data";
-import { matchesText, searchTerms, suggestQuery } from "@/lib/discovery";
-import { FREE_MOCKS } from "@/lib/free-mocks";
+import { searchTerms, suggestQuery } from "@/lib/discovery";
+import { directory, searchMocks } from "@/lib/search-directory";
+import { prefixCache } from "@/lib/search-prefix";
+import { searchSource } from "@/lib/search-source";
 import { summarizeHomeCourse } from "@/lib/home-data";
 
 import { getSearchIndex } from "@/lib/search-index";
@@ -13,12 +16,10 @@ export async function GET(request: Request) {
   const terms = searchTerms(params.get("q") ?? "");
   const page = Math.max(1, Math.min(10000, Math.floor(Number(params.get("page"))) || 1));
   const size = params.get("view") === "grid" ? 24 : 5;
-  const mocks = FREE_MOCKS.filter(
-    (m) => terms.length && matchesText(m.name + " " + m.group + " " + m.id, terms)
-  ).map(({ id, name }) => ({ id, name }));
+  const view = params.get("view");
   try {
-    const index = getSearchIndex(await getPublicCatalog());
-    if (params.get("view") === "shelf") {
+    if (view === "shelf") {
+      const index = getSearchIndex(await getPublicCatalog());
       const exam = params.get("exam");
       const ids = [...new Set(params.getAll("recent").slice(0, 4))];
       const items = index.shelf(exam, ids);
@@ -30,20 +31,89 @@ export async function GET(request: Request) {
         { headers: { "Cache-Control": "private, no-store" } }
       );
     }
-    const courses = index.find(terms);
-    const start = (page - 1) * size;
-    return NextResponse.json(
-      {
-        kits: courses.slice(start, start + size).map(summarizeHomeCourse),
+    const isPrefix =
+      view === "prefix" && page === 1 && terms.length === 1 && prefixInitial.test(terms[0]);
+    const cache = isPrefix ? await prefixCache(terms[0]) : undefined;
+    const headers = { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=60" };
+    if (cache?.hit) return NextResponse.json(cache.hit, { headers });
+    const {
+      values: [catalog, tree, registry],
+      degraded,
+    } = await searchSource();
+    const index = getSearchIndex(catalog);
+    function result(words: string[]) {
+      const courses = index.find(words);
+      const { mocks, mockTotal } = searchMocks(words, registry);
+      const { categories, exams } = directory(
+        tree,
+        words,
+        index.prices,
+        view === "directory" ? 20 : 5
+      );
+      const start = (page - 1) * size;
+      const kits = courses.slice(start, start + size).map((c) => {
+        if (view === "grid") return summarizeHomeCourse(c);
+        const {
+          id,
+          slug,
+          title,
+          price,
+          original_price,
+          discount_percent,
+          cover_image,
+          badge,
+          format,
+          short_description,
+        } = c;
+        return {
+          id,
+          slug,
+          title,
+          price,
+          original_price,
+          discount_percent,
+          cover_image,
+          badge,
+          format,
+          short_description: short_description?.slice(0, 120),
+          exam_id: String(c.exam_id ?? ""),
+        };
+      });
+      return {
+        kits,
         total: courses.length,
         mocks,
-        suggestion: courses.length || mocks.length ? "" : suggestQuery(terms),
-      },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
-    );
+        mockTotal,
+        categories,
+        exams,
+        suggestion:
+          courses.length || mocks.length || exams.length || categories.length
+            ? ""
+            : suggestQuery(words),
+      };
+    }
+    const data = result(terms);
+    // At most four common continuations. Other pairs use the normal query.
+    const prefixes: Record<string, ReturnType<typeof result>> = {};
+    if (isPrefix) {
+      for (const q of index.continuations(terms[0])) prefixes[q] = result([q]);
+    }
+    const response = isPrefix ? { ...data, prefixes } : data;
+    if (!degraded) cache?.publish?.(response);
+    return NextResponse.json(degraded ? { ...response, degraded } : response, {
+      headers: degraded ? { "Cache-Control": "public, s-maxage=15" } : headers,
+    });
   } catch {
     return NextResponse.json(
-      { mocks, kits: [], total: 0, suggestion: "", failed: true },
+      {
+        ...searchMocks(terms),
+        exams: [],
+        categories: [],
+        kits: [],
+        total: 0,
+        suggestion: "",
+        failed: true,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }

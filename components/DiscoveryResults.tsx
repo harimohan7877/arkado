@@ -1,71 +1,80 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Course } from "@/lib/store-types";
+import { searchKey, localSearch, rememberSearch, empty, type Results } from "@/lib/search-client";
 
 import { useSettings } from "@/lib/store-hooks";
 import { studentCopy } from "@/lib/student-ui";
 
-type Results = {
-  kits: Course[];
-  mocks: { id: string; name: string }[];
-  total: number;
-  suggestion: string;
-  failed?: boolean;
-};
-const empty: Results = { kits: [], mocks: [], total: 0, suggestion: "" };
-
-export function useDiscovery(query: string, page = 0, enabled = true) {
-  const key =
-    enabled && (query.trim() || page)
-      ? "/api/search-suggest?q=" +
-        encodeURIComponent(query.trim().slice(0, 100)) +
-        (page ? "&view=grid&page=" + page : "")
-      : "";
+export function useDiscovery(query: string, page = 0, enabled = true, directory = false) {
+  const key = enabled ? searchKey(query, page, directory) : "";
   const [state, setState] = useState<{ key: string; data: Results }>();
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    const timer = setTimeout(
-      async () => {
-        const deadline = new AbortController();
-        const cancel = () => deadline.abort();
-        controller.signal.addEventListener("abort", cancel, { once: true });
-        const timeout = setTimeout(cancel, 10_000);
-        try {
-          const response = await fetch(key, { signal: deadline.signal });
-          if (!response.ok) throw new Error();
-          const data = await response.json();
-          if (!Array.isArray(data.kits)) throw new Error();
-          if (!controller.signal.aborted) setState({ key, data });
-        } catch {
-          if (!controller.signal.aborted) setState({ key, data: { ...empty, failed: true } });
-        } finally {
-          clearTimeout(timeout);
-          controller.signal.removeEventListener("abort", cancel);
-        }
-      },
-      page ? 0 : 260
-    );
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    void localSearch(key).then((hit) => {
+      if (closed) return;
+      if (hit) {
+        setState({ key, data: hit });
+        return;
+      }
+      timer = setTimeout(
+        async () => {
+          timeout = setTimeout(() => controller.abort(), 8000);
+          try {
+            const response = await fetch(key, { signal: controller.signal });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (!Array.isArray(data.kits) || !Array.isArray(data.exams)) throw new Error();
+            if (!closed) {
+              rememberSearch(key, data);
+              setState({ key, data });
+            }
+          } catch {
+            if (!closed) setState({ key, data: { ...empty, failed: true } });
+          } finally {
+            clearTimeout(timeout);
+          }
+        },
+        page ? 0 : 260
+      );
+    });
     return () => {
+      closed = true;
       clearTimeout(timer);
+      clearTimeout(timeout);
       controller.abort();
     };
-  }, [key, page]);
+  }, [key, page, attempt]);
   return {
-    ...(state?.key === key ? state.data : empty),
+    ...(key && state?.key === key ? state.data : empty),
+    query,
     loading: Boolean(key && state?.key !== key),
+    retry: () => {
+      setState(undefined);
+      retry((a) => a + 1);
+    },
   };
 }
 
-export function MockLinks({ data, close }: { data: Results; close?: () => void }) {
+export function MockLinks({
+  data,
+  close,
+}: {
+  data: Results & { query: string };
+  close?: () => void;
+}) {
   const copy = studentCopy(useSettings().settings);
   return (
     <>
       {data.mocks.map((m) => (
         <Link
           key={m.id}
-          href={"/free-mock-tests/" + m.id}
+          href={m.href}
           prefetch={false}
           onClick={close}
           className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-100"
@@ -74,6 +83,16 @@ export function MockLinks({ data, close }: { data: Results; close?: () => void }
           <span className="shrink-0 text-xs text-amber-900">{copy.free_cbt} →</span>
         </Link>
       ))}
+      {data.mockTotal > data.mocks.length && (
+        <Link
+          className="block p-3 text-sm font-bold text-amber-900"
+          prefetch={false}
+          onClick={close}
+          href={"/free-mock-tests?q=" + encodeURIComponent(data.query)}
+        >
+          View all matching tests ({data.mockTotal}) →
+        </Link>
+      )}
       {data.suggestion && (
         <Link
           href={"/search?q=" + encodeURIComponent(data.suggestion)}
@@ -88,8 +107,15 @@ export function MockLinks({ data, close }: { data: Results; close?: () => void }
   );
 }
 
-export function DirectoryMatches({ query, showEmpty }: { query: string; showEmpty: boolean }) {
-  const data = useDiscovery(query);
+export function DirectoryMatches({
+  query,
+  showEmpty,
+  data,
+}: {
+  query: string;
+  showEmpty: boolean;
+  data: ReturnType<typeof useDiscovery>;
+}) {
   if (data.loading) return <p role="status">Searching kits and free tests…</p>;
   return (
     <div className="grid gap-2">

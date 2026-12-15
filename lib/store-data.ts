@@ -442,6 +442,7 @@ let publicCatalogRetryAt = 0;
 let warmCatalog: {rows:Record<string,any>[]; until:number}|undefined;
 let catalogGeneration=0;
 function clearWarmCatalog(){
+  revalidateTag("arkado-search-prefix", {expire: 0});
   warmCatalog=undefined;
   publicCatalogRead=undefined;
   catalogGeneration++;
@@ -832,11 +833,12 @@ export async function readStorefrontSettings<T>(defaults: T): Promise<T> {
 }
 
 function invalidateStorefrontSettings() {
+  revalidateTag("arkado-search-prefix", {expire: 0});
   settingsGeneration++;
   storefrontSettingsRead = undefined;
   settingsRetryAt = 0;
   revalidateTag(PUBLIC_SETTINGS_TAG, { expire: 0 });
-  for (const path of ["/api/settings", "/free-mock-tests", "/"]) revalidatePath(path);
+  for (const path of ["/api/settings", "/api/search-suggest", "/free-mock-tests", "/"]) revalidatePath(path);
 }
 
 /** Compare the saved version so two editors can safely patch different settings. */
@@ -1056,6 +1058,9 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
       revalidatePath("/exams");
       revalidatePath("/");
     } else if (key === "categories") {
+      revalidatePath("/api/search-suggest");
+      revalidateTag("arkado-search-prefix", {expire: 0});
+      revalidateTag("arkado-search-tree", {expire: 0});
       revalidatePath("/api/categories");
       revalidatePath("/category/[id]", "page");
       revalidatePath("/api/exams");

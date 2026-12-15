@@ -1,10 +1,9 @@
 "use client";
 
-import { useId, useState, useEffect, useRef, useMemo } from "react";
+import { useId, useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Course, Category, Exam } from "@/lib/store-types";
-import { fetchWithCache } from "@/lib/store-hooks";
 import { examSlug } from "@/lib/exam-slug";
 import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import { SearchIcon, CloseIcon, ChevronRightIcon, ArrowRightIcon, SparklesIcon } from "@/components/icons";
@@ -42,29 +41,14 @@ export default function SearchBar({
   const { pct: salePct, isLive: saleLive } = useSiteSale();
   const [query, setQuery] = useState(initialQuery);
   const [isOpen, setIsOpen] = useState(false);
-  const [categories,setCategories]=useState<Category[]>([]);
-  const discovery=useDiscovery(query,0,isOpen);
-  const matchedCourses=discovery.kits;
-  const dataReady=!discovery.loading;
-  // Exam-level matches (ticket 04): from /api/exams?q=, debounced.
-  const [examResults, setExamResults] = useState<Exam[]>([]);
-  const [examSearching, setExamSearching] = useState(false);
-  const examSearchSeq = useRef(0);
+  const discovery = useDiscovery(query, 0, isOpen);
+  const {kits: matchedCourses, exams: examResults, categories: matchedCategories} = discovery;
+  const dataReady = !discovery.loading;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const suggestionsId = useId();
-
-  // Load the suggestion index when the visitor interacts with search.
-  useEffect(() => {
-    if (!isOpen) return;
-    let active=true;
-    fetchWithCache<Category[]>("/api/categories?scope=public").then(data=>{
-      if(active && Array.isArray(data)) setCategories(data);
-    }).catch(()=>{});
-    return ()=>{active=false};
-  },[isOpen]);
 
   // Click outside to close dropdown
   useEffect(() => {
@@ -104,57 +88,6 @@ export default function SearchBar({
   };
 
   const trimmedQuery = query.trim().toLowerCase();
-
-  // Exam-level search (ticket 04): debounced /api/exams?q= lookup so typed
-  // exam names (e.g. "SSC MTS") surface as hub links, not just courses.
-  // Stale responses are ignored; zero is never reported while a search is
-  // still pending (the empty state waits on examSearching). Query-change
-  // resets live here (adjusting state during render) so the effect below
-  // only schedules the fetch — never show stale results for a new query.
-  const [prevQuery, setPrevQuery] = useState(query);
-  if (prevQuery !== query) {
-    setPrevQuery(query);
-    setExamResults([]);
-    setExamSearching(query.trim() !== "");
-  }
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) return;
-    const seq = ++examSearchSeq.current;
-    const timer = window.setTimeout(() => {
-      fetchWithCache<Exam[]>(`/api/exams?q=${encodeURIComponent(q)}`)
-        .then((data) => {
-          if (examSearchSeq.current !== seq) return; // stale — ignore
-          setExamResults((Array.isArray(data) ? data : []).slice(0, 5));
-          setExamSearching(false);
-        })
-        .catch(() => {
-          if (examSearchSeq.current !== seq) return; // stale — ignore
-          setExamResults([]);
-          setExamSearching(false);
-        });
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      examSearchSeq.current++;
-    };
-  }, [query]);
-
-  // Matched Categories
-  const matchedCategories = useMemo(() => {
-    if (!trimmedQuery) return [];
-    return categories
-      .filter((cat) => {
-        if (!cat.is_active) return false;
-        const nameMatch = cat.name?.toLowerCase().includes(trimmedQuery);
-        const nameHiMatch = cat.name_hi?.toLowerCase().includes(trimmedQuery);
-        const stateMatch = cat.state_or_group?.toLowerCase().includes(trimmedQuery);
-        const idMatch = cat.id?.toLowerCase().includes(trimmedQuery);
-        return Boolean(nameMatch || nameHiMatch || stateMatch || idMatch);
-      })
-      .slice(0, 3);
-  }, [categories, trimmedQuery]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -208,7 +141,7 @@ export default function SearchBar({
         {/* Search Input Field (Zero inner outline/border) */}
         <input
           ref={inputRef}
-          name="q"
+          name="q" maxLength={100}
           type="text"
           value={query}
           autoFocus={autoFocus}
@@ -256,8 +189,8 @@ export default function SearchBar({
 
       {/* Instant Predictive Auto-Suggest Dropdown */}
       <span role="status" className="sr-only">
-        {isOpen && trimmedQuery && (examSearching || !dataReady ? "Searching" :
-          `${examResults.length + matchedCategories.length + matchedCourses.length} suggestions`)}
+        {isOpen && trimmedQuery && (!dataReady ? "Searching" :
+          `${examResults.length + matchedCategories.length + matchedCourses.length + discovery.mocks.length} suggestions`)}
       </span>
       {isOpen && (
         <div ref={suggestionsRef} id={suggestionsId} role="region" aria-label="Search suggestions"
@@ -312,7 +245,7 @@ export default function SearchBar({
                               </span>
                             </div>
                             <span className="text-[10px] font-bold text-stone-400 group-hover:text-amber-700 flex items-center gap-0.5 shrink-0 ml-2">
-                              <span>{exam.min_price != null && exam.min_price > 0 ? `₹${exam.min_price} se shuru` : "देखें"}</span>
+                              <span>{exam.min_price != null && exam.min_price > 0 ? `₹${applySale(exam.min_price,salePct)} se shuru` : "देखें"}</span>
                               <ChevronRightIcon size={12} />
                             </span>
                           </button>
@@ -458,7 +391,7 @@ export default function SearchBar({
                     </button>
                   </div>
                 </div>
-              ) : !dataReady || examSearching ? (
+              ) : !dataReady ? (
                 /* Still loading — never report zero before data arrives */
                 <div className="p-6 text-center space-y-2">
                   <div className="w-6 h-6 border-2 border-stone-300 border-t-amber-600 rounded-full animate-spin mx-auto" />

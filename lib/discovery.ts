@@ -21,21 +21,21 @@ const aliases: Record<string, string> = {
   railways: "railway",
   math: "maths",
 };
-export function normalizeSearch(value: string) {
+export function normalizeSearch(value: string, expandAliases = true) {
   return value
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim()
     .split(" ")
-    .map((word) => (Object.hasOwn(aliases, word) ? aliases[word] : word))
+    .map((word) => (expandAliases && Object.hasOwn(aliases, word) ? aliases[word] : word))
     .join(" ");
 }
 export function searchTerms(value: string) {
   return normalizeSearch(value.slice(0, 100)).split(" ").filter(Boolean);
 }
 export function matchesText(text: string, terms: string[]) {
-  const normalized = normalizeSearch(text);
+  const normalized = indexedText(text);
   return matchesNormalized(normalized, terms);
 }
 export const exactWords = new Set(["ssc", "rrb", "ntpc", "upsc", "cet", "cgl", "ibps"]);
@@ -59,7 +59,14 @@ export function kitText(c: Partial<Course>) {
       : /\bibps\b/i.test(text)
         ? " banking"
         : "";
-  return normalizeSearch(text + extra);
+  return indexedText(text + extra);
+}
+// Preserve original Hindi words for partial queries such as गण before गणित.
+export function indexedText(text: string) {
+  const normalized = normalizeSearch(text);
+  if (!/[\u0900-\u097f]/u.test(text)) return normalized;
+  const original = normalizeSearch(text, false);
+  return normalized === original ? normalized : normalized + " " + original;
 }
 export function matchesKit(c: Partial<Course>, terms: string[]) {
   return matchesNormalized(kitText(c), terms);
@@ -102,3 +109,6 @@ export function suggestQuery(terms: string[]) {
     .join(" ");
   return corrected === terms.join(" ") ? "" : corrected;
 }
+
+// Limit persistent shards to English, digits and Devanagari initials.
+export const prefixInitial = /^[a-z0-9अ-हक़-य़०-९]$/u;

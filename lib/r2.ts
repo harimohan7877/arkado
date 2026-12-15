@@ -73,11 +73,11 @@ export async function r2Upload(
 }
 
 /** Download an object from R2 as a Buffer, or null when missing / not configured. */
-export async function r2Get(key: string): Promise<Buffer | null> {
+export async function r2Get(key: string, abortSignal?: AbortSignal): Promise<Buffer | null> {
   const s3 = getClient();
   if (!s3) return null;
   try {
-    const res = await s3.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: key }));
+    const res = await s3.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: key }), {abortSignal});
     if (!res.Body) return null;
     const bytes = await res.Body.transformToByteArray();
     return Buffer.from(bytes);

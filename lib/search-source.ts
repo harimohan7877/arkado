@@ -1,0 +1,108 @@
+import { unstable_cache } from "next/cache";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getPublicCatalog, getStoreData, coverToR2 } from "./store-data";
+import { getPublicSettings } from "./home-data";
+import type { Tree } from "./search-directory";
+import type { Course } from "./store-types";
+
+// Reuse one refresh per warm worker, even for different queries.
+// Never put a partial read into the shared commerce catalog.
+let snapshot: Promise<Partial<Course>[]> | undefined;
+let tree: Promise<Tree[]> | undefined;
+function localKits() {
+  return (snapshot ??= readFile(join(process.cwd(), "data/courses.json"), "utf8").then((raw) =>
+    (JSON.parse(raw) as Course[])
+      .filter((c) => c.is_active)
+      .map((c) => ({ ...c, cover_image: coverToR2(c.cover_image) }))
+  ));
+}
+function localTree() {
+  return (tree ??= readFile(join(process.cwd(), "data/categories.json"), "utf8").then((raw) =>
+    (JSON.parse(raw) as Tree[]).map((c) => ({ ...c, logo_url: coverToR2(c.logo_url) }))
+  ));
+}
+
+async function bounded<T>(read: Promise<T>, fallback: () => Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback()), 750);
+  });
+  try {
+    return await Promise.race([read, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Cache only a public projection, never the admin tree or paid links.
+const readDirectory = unstable_cache(
+  async () => {
+    const rows = await getStoreData<Tree[]>("categories", "data/categories.json", []);
+    if (!rows?.length) throw new Error("Directory unavailable");
+    return rows
+      .filter((c) => c.is_active)
+      .map(({ id, name, name_hi, logo_url, icon, state_or_group, is_active, boards }) => ({
+        id,
+        name,
+        name_hi,
+        logo_url,
+        icon,
+        state_or_group,
+        is_active,
+        boards: (boards ?? [])
+          .filter((b) => b.is_active)
+          .map(({ name, short_name, is_active, exams }) => ({
+            name,
+            short_name,
+            is_active,
+            exams: (exams ?? [])
+              .filter((e) => e.is_active)
+              .map(({ id, name, short_name, slug, meta_title, is_active }) => ({
+                id,
+                name,
+                short_name,
+                slug,
+                meta_title,
+                is_active,
+              })),
+          })),
+      })) as Tree[];
+  },
+  ["search-public-tree-v1"],
+  { revalidate: 300, tags: ["arkado-search-tree"] }
+);
+
+let treePending: Promise<Tree[]> | undefined;
+function searchTree(mark: () => void) {
+  treePending ??= readDirectory().finally(() => {
+    treePending = undefined;
+  });
+  return bounded(treePending, localTreeWithFlag).catch(localTreeWithFlag);
+  function localTreeWithFlag() {
+    mark();
+    return localTree();
+  }
+}
+
+export async function searchSource() {
+  let degraded = false;
+  const mark = () => {
+    degraded = true;
+  };
+  const values = await Promise.all([
+    bounded<Partial<Course>[]>(getPublicCatalog(), () => {
+      mark();
+      return localKits();
+    }),
+    searchTree(mark),
+    bounded(
+      getPublicSettings().then((s) => s.paper_cbts),
+      async () => {
+        mark();
+        return undefined;
+      }
+    ),
+  ]);
+  return { values, degraded };
+}

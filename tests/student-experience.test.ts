@@ -15,6 +15,7 @@ import { restoreAttempt } from "@/lib/study-progress";
 import { finalItemPrice } from "@/lib/sale-pricing";
 
 vi.mock("@/lib/store-data", () => ({
+  coverToR2: (url:string)=>url,
   getPublicCatalog: vi.fn(),
   getStoreData: vi.fn(),
   saveCatalogueCourse: vi.fn(),

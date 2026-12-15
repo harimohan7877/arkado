@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/CartNavbar";
-import { DirectoryMatches } from "@/components/DiscoveryResults";
+import { DirectoryMatches, useDiscovery } from "@/components/DiscoveryResults";
 import Footer from "@/components/Footer";
 import { Category, Exam } from "@/lib/store-types";
 import { examSlug } from "@/lib/exam-slug";
@@ -13,18 +13,15 @@ import { fetchWithCache } from "@/lib/store-hooks";
 import { SearchIcon, CloseIcon, GridIcon, ChevronDownIcon, ChevronRightIcon, ArrowRightIcon } from "@/components/icons";
 
 export default function ExamsClient() {
-  const router = useRouter();
+  const {pct} = useSiteSale();
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoriesReload, setCategoriesReload] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
-  // Exam-level search (ticket 04): results from /api/exams?q=, shown above
-  // the categories. null = no exam search has run for the current query.
-  const [examResults, setExamResults] = useState<Exam[] | null>(null);
-  const [examSearching, setExamSearching] = useState(false);
-  const [examSearchError, setExamSearchError] = useState<string | null>(null);
-  const examSearchSeq = useRef(0);
+  const discovery = useDiscovery(searchQuery, 0, true, true);
+  const {exams:examResults,loading:examSearching}=discovery;
+  const examSearchError = discovery.failed ? "Could not search exams right now." : null;
   const urlSyncTimer = useRef<number | undefined>(undefined);
   const [expandedCatId, setExpandedCatId] = useState<string | null>(null);
   const [categoryExams, setCategoryExams] = useState<Record<string, Exam[]>>({});
@@ -60,76 +57,9 @@ export default function ExamsClient() {
     const q = searchQuery.trim();
     window.clearTimeout(urlSyncTimer.current);
     urlSyncTimer.current = window.setTimeout(() => {
-      router.replace(q ? `/exams?q=${encodeURIComponent(q)}` : "/exams", { scroll: false });
+      window.history.replaceState(null, "", q ? `/exams?q=${encodeURIComponent(q)}` : "/exams");
     }, 400);
     return () => window.clearTimeout(urlSyncTimer.current);
-  }, [searchQuery, router]);
-
-  // Rank exact name/short-name matches first; normalize case + spaces.
-  // No invented aliases — matching uses the live name/short_name/board.
-  const rankExams = (exams: Exam[], q: string): Exam[] => {
-    const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-    const nq = normalize(q);
-    const score = (e: Exam) => {
-      const name = normalize(e.name || "");
-      const short = normalize(e.short_name || "");
-      const board = normalize(e.board || "");
-      if (name === nq || short === nq) return 0;
-      if (name.startsWith(nq) || short.startsWith(nq)) return 1;
-      if (name.includes(nq) || short.includes(nq)) return 2;
-      if (board.includes(nq)) return 3;
-      return 4;
-    };
-    return [...exams].sort((a, b) => score(a) - score(b));
-  };
-
-  const searchExams = (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed) {
-      setExamResults(null);
-      setExamSearching(false);
-      setExamSearchError(null);
-      return;
-    }
-    setExamSearching(true);
-    setExamSearchError(null);
-    const seq = ++examSearchSeq.current;
-    fetchWithCache<Exam[]>(`/api/exams?q=${encodeURIComponent(trimmed)}`)
-      .then((data) => {
-        if (examSearchSeq.current !== seq) return; // stale response — ignore
-        const exams = Array.isArray(data) ? data : [];
-        setExamResults(rankExams(exams, trimmed).slice(0, 20));
-        setExamSearching(false);
-      })
-      .catch((err) => {
-        if (examSearchSeq.current !== seq) return; // stale response — ignore
-        console.error("Failed to search exams:", err);
-        setExamSearchError("Could not search exams right now. Showing categories below.");
-        setExamSearching(false);
-      });
-  };
-
-  // Debounced exam search while typing (300ms); submit searches at once.
-  // Query-change resets live here (adjusting state during render, the
-  // React-recommended pattern) so the debounced effect only schedules the
-  // fetch — no stale results, no false zero while a search is pending.
-  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
-  if (prevSearchQuery !== searchQuery) {
-    setPrevSearchQuery(searchQuery);
-    setExamResults(null);
-    setExamSearching(searchQuery.trim() !== "");
-    setExamSearchError(null);
-  }
-
-  useEffect(() => {
-    const q = searchQuery.trim();
-    if (!q) return;
-    const timer = window.setTimeout(() => searchExams(q), 300);
-    return () => {
-      window.clearTimeout(timer);
-      examSearchSeq.current++;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
   const fetchExamsForCategory = async (catId: string) => {
@@ -204,7 +134,7 @@ export default function ExamsClient() {
               role="search"
               onSubmit={(e) => {
                 e.preventDefault();
-                searchExams(searchQuery);
+                discovery.retry();
               }}
               className="pt-2 max-w-3xl"
             >
@@ -278,7 +208,7 @@ export default function ExamsClient() {
                   <span>{examSearchError}</span>
                   <button
                     type="button"
-                    onClick={() => searchExams(searchQuery)}
+                    onClick={() => discovery.retry()}
                     className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold cursor-pointer shrink-0"
                   >
                     Retry
@@ -293,7 +223,7 @@ export default function ExamsClient() {
                     {examResults.map((exam) => (
                       <Link
                         key={exam.id}
-                        href={`/exams/${examSlug(exam)}`}
+                        prefetch={false} href={`/exams/${examSlug(exam)}`}
                         className="group flex items-center gap-3 p-3 rounded-xl border border-stone-200 hover:border-amber-500 hover:bg-amber-50/50 transition cursor-pointer"
                       >
                         <div className="flex-1 min-w-0">
@@ -307,7 +237,7 @@ export default function ExamsClient() {
                         <div className="shrink-0 flex flex-col items-end gap-1">
                           {exam.min_price != null && exam.min_price > 0 && (
                             <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full whitespace-nowrap">
-                              ₹{exam.min_price} se shuru
+                              ₹{applySale(exam.min_price,pct)} se shuru
                             </span>
                           )}
                           <span className="text-[11px] font-bold text-stone-400 group-hover:text-amber-700">
@@ -319,7 +249,7 @@ export default function ExamsClient() {
                   </div>
                 </div>
               ) : null}
-              <DirectoryMatches query={searchQuery} showEmpty={!loading && !examSearching && !examSearchError && examResults?.length===0 && !filteredCategories.length}/>
+              <DirectoryMatches data={discovery} query={searchQuery} showEmpty={!loading && !examSearching && !examSearchError && examResults?.length===0 && !filteredCategories.length}/>
             </div>
           )}
 

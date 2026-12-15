@@ -13,7 +13,8 @@ export default function AdminLoginForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const redirect = searchParams.get("redirect") || "/ranjeet/admin";
+  const target = searchParams.get("redirect");
+  const redirect = target?.startsWith("/ranjeet/admin?") ? target : "/ranjeet/admin";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,7 +35,8 @@ export default function AdminLoginForm() {
         router.push(redirect);
         router.refresh();
       } else {
-        setError("अमान्य पासकोड (Invalid Passcode)। कृपया सही एडमिन पासवर्ड दर्ज करें।");
+        setError(res.status===429 ? "बहुत ज़्यादा प्रयास हुए हैं। कुछ देर बाद कोशिश करें।" : res.status===401 ?
+          "अमान्य पासकोड (Invalid Passcode)। कृपया सही एडमिन पासवर्ड दर्ज करें।" : "लॉगिन सेवा अभी उपलब्ध नहीं है।");
         setLoading(false);
       }
     } catch {

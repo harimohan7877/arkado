@@ -18,9 +18,7 @@ interface SearchBarProps {
   trendingSearches?: string[];
 }
 
-// Module-level cache to prevent duplicate fetches across multiple SearchBar instances
-let CACHED_COURSES: Course[] | null = null;
-let CACHED_CATEGORIES: Category[] | null = null;
+import { useDiscovery, MockLinks } from "./DiscoveryResults";
 
 const DEFAULT_TRENDING = [
   "CET 2026",
@@ -44,9 +42,10 @@ export default function SearchBar({
   const { pct: salePct, isLive: saleLive } = useSiteSale();
   const [query, setQuery] = useState(initialQuery);
   const [isOpen, setIsOpen] = useState(false);
-  const [courses, setCourses] = useState<Course[]>(CACHED_COURSES || []);
-  const [categories, setCategories] = useState<Category[]>(CACHED_CATEGORIES || []);
-  const [dataReady, setDataReady] = useState(Boolean(CACHED_COURSES && CACHED_CATEGORIES));
+  const [categories,setCategories]=useState<Category[]>([]);
+  const discovery=useDiscovery(query,0,isOpen);
+  const matchedCourses=discovery.kits;
+  const dataReady=!discovery.loading;
   // Exam-level matches (ticket 04): from /api/exams?q=, debounced.
   const [examResults, setExamResults] = useState<Exam[]>([]);
   const [examSearching, setExamSearching] = useState(false);
@@ -60,32 +59,12 @@ export default function SearchBar({
   // Load the suggestion index when the visitor interacts with search.
   useEffect(() => {
     if (!isOpen) return;
-    if (CACHED_COURSES && CACHED_CATEGORIES) {
-      setCourses(CACHED_COURSES);
-      setCategories(CACHED_CATEGORIES);
-      setDataReady(true);
-      return;
-    }
-
-    let isMounted = true;
-    Promise.all([
-      fetchWithCache<Course[]>("/api/search-suggest").catch(() => []),
-      fetchWithCache<Category[]>("/api/categories?scope=public").catch(() => []),
-    ]).then(([coursesData, categoriesData]) => {
-      if (!isMounted) return;
-      const validCourses = Array.isArray(coursesData) ? coursesData : [];
-      const validCategories = Array.isArray(categoriesData) ? categoriesData : [];
-      CACHED_COURSES = validCourses;
-      CACHED_CATEGORIES = validCategories;
-      setCourses(validCourses);
-      setCategories(validCategories);
-      setDataReady(true);
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen]);
+    let active=true;
+    fetchWithCache<Category[]>("/api/categories?scope=public").then(data=>{
+      if(active && Array.isArray(data)) setCategories(data);
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[isOpen]);
 
   // Click outside to close dropdown
   useEffect(() => {
@@ -177,22 +156,6 @@ export default function SearchBar({
       .slice(0, 3);
   }, [categories, trimmedQuery]);
 
-  // Matched Courses
-  const matchedCourses = useMemo(() => {
-    if (!trimmedQuery) return [];
-    return courses
-      .filter((c) => {
-        const titleMatch = c.title?.toLowerCase().includes(trimmedQuery);
-        const descMatch = c.short_description?.toLowerCase().includes(trimmedQuery);
-        const slugMatch = c.slug?.toLowerCase().includes(trimmedQuery);
-        const badgeMatch = c.badge?.toLowerCase().includes(trimmedQuery);
-        const subjectsMatch = c.subjects?.some((sub) => sub.toLowerCase().includes(trimmedQuery));
-        const highlightsMatch = c.highlights?.some((h) => h.toLowerCase().includes(trimmedQuery));
-        return Boolean(titleMatch || descMatch || slugMatch || badgeMatch || subjectsMatch || highlightsMatch);
-      })
-      .slice(0, 5);
-  }, [courses, trimmedQuery]);
-
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
@@ -226,7 +189,7 @@ export default function SearchBar({
     router.push(`/search?q=${encodeURIComponent(term)}`);
   };
 
-  const hasMatches = matchedCategories.length > 0 || matchedCourses.length > 0 || examResults.length > 0;
+  const hasMatches = discovery.failed || discovery.suggestion || discovery.mocks.length > 0 || matchedCategories.length > 0 || matchedCourses.length > 0 || examResults.length > 0;
 
   return (
     <div ref={containerRef} onKeyDown={handleKeyDown} className={`relative w-full ${className}`}>
@@ -325,6 +288,7 @@ export default function SearchBar({
               {/* STATE 2: Has Results */}
               {hasMatches ? (
                 <div className="divide-y divide-stone-100">
+                  <MockLinks data={discovery} close={()=>{setIsOpen(false);onSelectResult?.()}}/>
                   {/* Matching Exams — canonical exam hubs, above categories */}
                   {examResults.length > 0 && (
                     <div className="p-3 bg-amber-50/50">
@@ -454,7 +418,7 @@ export default function SearchBar({
                                 {c.title}
                               </h5>
                               <p className="text-[10px] text-stone-500 line-clamp-1">
-                                {c.short_description || "Deep-level analysis notes with topic MCQs"}
+                                {c.short_description || c.format}
                               </p>
                               <div className="flex items-baseline gap-1.5 mt-0.5">
                                 <span className="text-xs font-black text-stone-900">₹{applySale(c.price, salePct)}</span>

@@ -14,7 +14,9 @@ export const revalidate = 0;
 interface CategoryRecord {
   id: string;
   name: string;
+  is_active?: boolean;
   boards?: {
+    is_active?: boolean;
     name: string;
     short_name?: string;
     exams?: {
@@ -35,11 +37,11 @@ interface CategoryRecord {
 function toCourseCard(course: Record<string, unknown>) {
   const {
     id, slug, title, exam_id, category_id, cover_image, badge, price,
-    original_price, discount_percent, pages_count, format, is_active, bundle_items,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   } = course;
   return {
     id, slug, title, exam_id, category_id, cover_image, badge, price,
-    original_price, discount_percent, pages_count, format, is_active, bundle_items,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   };
 }
 
@@ -72,7 +74,7 @@ export async function GET(req: NextRequest) {
     if (related && !includeInactive) {
       const current = allMergedCourses.find((course) => course.id === related || course.slug === related);
       const recommendations = allMergedCourses
-        .filter((course) => course.is_active && course.id !== current?.id && course.exam_id !== related)
+        .filter((course) => course.is_active && course.id !== current?.id && String(course.exam_id) !== String(current?.exam_id))
         .sort((a, b) => (a.priority || 0) - (b.priority || 0))
         .slice(0, 5)
         .map(toCourseCard);
@@ -82,10 +84,12 @@ export async function GET(req: NextRequest) {
     if (category && !includeInactive) {
       const categories = await getStoreData<CategoryRecord[]>("categories", "data/categories.json", []);
       const group = categories.find((entry) => entry.id === category);
-      const exams = new Set(group?.boards?.flatMap((board) => board.exams?.map((item) => item.id) ?? []));
+      if (!group?.is_active) return NextResponse.json([], { headers: cacheHeaders });
+      const exams = new Set(group.boards?.filter(b=>b.is_active).flatMap((board) =>
+        board.exams?.filter(e=>e.is_active).map(item=>String(item.id)) ?? []));
       const cards = allMergedCourses
         .filter((course) => course.is_active && (
-          course.category_id === category || exams.has(course.exam_id)
+          exams.has(String(course.exam_id)) || ((!group.boards?.length || !course.exam_id) && course.category_id === category)
         ))
         .sort((a, b) => (a.priority || 0) - (b.priority || 0))
         .map(toCourseCard);
@@ -123,7 +127,7 @@ export async function GET(req: NextRequest) {
 
     if (exam) {
       const filtered = allMergedCourses.filter(
-        (c) => (includeInactive || c.is_active) && (c.exam_id === exam || c.id === exam || c.slug === exam)
+        (c) => (includeInactive || c.is_active) && (String(c.exam_id) === exam || c.id === exam || c.slug === exam)
       );
       return NextResponse.json(sanitizePublicCourses(filtered, isAdmin), { headers: cacheHeaders });
     }

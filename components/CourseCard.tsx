@@ -1,5 +1,8 @@
 "use client";
 
+import {reviewedKitMockPath} from "@/lib/free-mocks/library";
+import {studentCopy} from "@/lib/student-ui";
+import {useSettings} from "@/lib/store-hooks";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -7,7 +10,7 @@ import { CourseBundle } from "@/lib/courses";
 import { BundleCardStyle } from "@/lib/store-types";
 import { DEFAULT_BUNDLE_CARD_STYLE } from "@/lib/default-settings";
 import { getExamLabel } from "@/lib/exam-labels";
-import { applySale, useSiteSale } from "@/lib/sale-pricing";
+import { finalItemPrice, useSiteSale } from "@/lib/sale-pricing";
 import {
   FileTextIcon,
   ZapIcon,
@@ -29,6 +32,9 @@ export default function CourseCard({
   cardStyle,
 }: CourseCardProps) {
   const [imgError, setImgError] = useState(false);
+  const {settings}=useSettings();
+  const copy=studentCopy(settings);
+  const demo=reviewedKitMockPath({...course});
   const examLabel = getExamLabel(course.exam_id);
   const courseHref = `/course/${course.slug || course.id}`;
 
@@ -55,14 +61,14 @@ export default function CourseCard({
     style.mobile_title_size === "xs"
       ? "text-xs sm:text-sm"
       : style.mobile_title_size === "sm"
-      ? "text-xs sm:text-sm font-bold"
+      ? "text-sm sm:text-base font-bold"
       : "text-sm sm:text-base font-bold";
 
   const titleLinesClass =
     style.mobile_title_lines === 1 ? "line-clamp-1 sm:line-clamp-2" : "line-clamp-2";
 
   const mobileBtnText = style.button_text_mobile || (style.mobile_grid_cols === 3 ? "Buy" : style.button_text || "Buy");
-  const desktopBtnText = style.button_text || "Grab This Deal";
+  const desktopBtnText = style.button_text === "Grab This Deal" ? copy.buy : style.button_text || copy.buy;
 
   const isNumericStr = (s?: string) => Boolean(s && /^\d+$/.test(String(s).trim()));
   const validExam = !isNumericStr(examLabel) ? examLabel : "";
@@ -72,9 +78,10 @@ export default function CourseCard({
 
   // Site-wide sale: every product price drops automatically while the sale is live
   const { pct: salePct, isLive: saleLive } = useSiteSale();
-  const salePrice = applySale(course.price, salePct);
+  const salePrice = finalItemPrice(course, salePct);
+  const [exam, subject] = course.title.split(/\s+:\s+/, 2);
   const strikePrice = saleLive ? course.price : course.original_price;
-  const badgeText = saleLive ? `${salePct}% OFF` : `${course.discount_percent}% OFF`;
+  const badgeText = strikePrice > salePrice ? Math.round((1 - salePrice / strikePrice) * 100) + "% OFF" : "";
 
   return (
     <article
@@ -94,13 +101,6 @@ export default function CourseCard({
         className={`relative w-full ${coverHeightClass} bg-stone-100 overflow-hidden cursor-pointer block`}
         aria-label={`View details for ${course.title}`}
       >
-        {/* Discount ribbon */}
-        {style.show_discount_badge && (
-          <span className="discount-ribbon z-10 text-[9px] sm:text-[10px] px-1.5 py-0.5">
-            {badgeText}
-          </span>
-        )}
-
         {/* Book cover - fills full frame cleanly or shows styled fallback */}
         {course.cover_image && !imgError ? (
           <div className="relative w-full h-full overflow-hidden transition-transform duration-300 group-hover:scale-105">
@@ -152,31 +152,34 @@ export default function CourseCard({
         <Link
           href={courseHref}
           prefetch={false}
-          className={`font-bold ${titleSizeClass} text-stone-900 leading-snug cursor-pointer hover:text-amber-700 transition ${titleLinesClass}`}
+          title={course.title}
+          aria-label={course.title}
+          className={`font-bold ${titleSizeClass} text-stone-900 leading-snug cursor-pointer hover:text-amber-700 transition`}
         >
-          {course.title}
+          {subject && <span className="mb-1 line-clamp-2 text-xs font-semibold text-stone-600">{exam}</span>}
+          <span className={titleLinesClass}>{subject?.replace(/ Practice Book$/i, "") || course.title}</span>
         </Link>
 
         {style.show_pages_format && (
-          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-stone-500 font-medium truncate">
+          <div className="flex flex-wrap items-center gap-1 text-xs text-stone-600 font-medium">
             <FileTextIcon size={11} className="shrink-0" />
-            <span className="truncate">{course.pages_count}</span>
-            <span className="text-stone-300">•</span>
-            <span className="font-semibold text-emerald-700 truncate">{course.format}</span>
+            <span>{course.pages_count}</span>
+
+            <span className="font-semibold text-emerald-800">{course.format}</span>
           </div>
         )}
 
         <div className="mt-auto pt-1 sm:pt-2 space-y-1 sm:space-y-1.5">
+          {style.show_discount_badge && strikePrice>salePrice && <span className="inline-block rounded bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700">{badgeText}</span>}
+          {demo && <a className="flex min-h-11 items-center justify-center rounded-lg border border-amber-800 text-xs font-bold text-amber-900" href={demo} target="_blank" rel="noopener noreferrer">{copy.try_demo} ↗</a>}
           {/* Inline Price + Button mode */}
           {style.button_layout === "inline_price" ? (
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <div className="flex items-baseline gap-1 shrink-0">
-                <span className="text-xs sm:text-base font-black text-stone-900">
+                <span className="text-base font-black text-stone-900">
                   ₹{salePrice}
                 </span>
-                <span className="text-[9px] sm:text-xs text-stone-400 line-through">
-                  ₹{strikePrice}
-                </span>
+                {strikePrice > salePrice && <del className="text-xs text-stone-600">₹{strikePrice}</del>}
               </div>
               <button
                 type="button"
@@ -184,7 +187,7 @@ export default function CourseCard({
                 aria-label={`Buy ${course.title}`}
                 data-track="buy_now"
                 data-product={course.id}
-                className="bg-amber-700 hover:bg-amber-800 text-white font-bold px-2 py-1 rounded-md text-[10px] sm:text-xs transition flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+                className="min-h-11 bg-amber-700 hover:bg-amber-800 text-white font-bold px-2 py-1 rounded-md text-[10px] sm:text-xs transition flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
               >
                 {style.show_button_icon && <ShoppingBagIcon size={11} />}
                 <span className="truncate">{mobileBtnText}</span>
@@ -193,12 +196,10 @@ export default function CourseCard({
           ) : (
             <>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xs sm:text-base font-black text-stone-900">
+                <span className="text-base font-black text-stone-900">
                   ₹{salePrice}
                 </span>
-                <span className="text-[9px] sm:text-xs text-stone-400 line-through">
-                  ₹{strikePrice}
-                </span>
+                {strikePrice > salePrice && <del className="text-xs text-stone-600">₹{strikePrice}</del>}
               </div>
 
               {style.button_layout !== "hidden" && (
@@ -213,8 +214,8 @@ export default function CourseCard({
                   }}
                   className={`w-full min-h-11 sm:min-h-0 bg-amber-700 hover:bg-amber-800 text-white font-bold transition active:scale-95 flex items-center justify-center gap-1 px-1.5 sm:px-3 cursor-pointer ${
                     style.button_layout === "compact_pill"
-                      ? "rounded-full py-1 text-[10px] sm:py-1.5 sm:text-xs"
-                      : "rounded-lg py-1 text-[10px] sm:py-1.5 sm:text-xs"
+                      ? "rounded-full py-1 text-xs sm:py-1.5 sm:text-xs"
+                      : "rounded-lg py-1 text-xs sm:py-1.5 sm:text-xs"
                   }`}
                 >
                   {(style.show_button_icon || style.button_layout === "icon_only_mobile") && (
@@ -237,9 +238,9 @@ export default function CourseCard({
           )}
 
           {style.show_instant_access && (
-            <div className="flex items-center justify-center gap-1 text-[8px] sm:text-[10px] font-semibold text-emerald-700 truncate">
+            <div className="flex items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-800">
               <ZapIcon size={10} className="shrink-0" />
-              <span className="truncate">Digital Delivery</span>
+              <span className="truncate">{copy.digital}</span>
             </div>
           )}
         </div>

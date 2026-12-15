@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import {MobileNavigation} from "./FloatingDock";
 import { usePathname } from "next/navigation";
 import { Category, Settings } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
@@ -109,7 +110,7 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
   }, [showMobileMenu]);
 
   const logoText = settings?.brand?.logo_text || settings?.site_name || "Arkado";
-  const tagline = settings?.brand?.tagline || "Pattern-decoded notes for Rajasthan exams";
+  const tagline = settings?.brand?.tagline || "Study kits for exams across India";
 
   // Anchor targets exist only when the homepage section renders — a nav link
   // to a disabled section is a dead anchor (ticket 09). The helper defaults
@@ -145,7 +146,7 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
                 className="object-contain w-full h-full"
               />
             </div>
-            <p className="text-[9px] sm:text-[10px] text-stone-500 hidden xl:block font-medium border-l border-stone-200 pl-2.5 py-0.5 truncate max-w-[200px]">
+            <p className="text-xs leading-4 text-stone-600 hidden xl:block font-medium border-l border-stone-200 pl-3 max-w-[180px] whitespace-normal">
               {tagline}
             </p>
           </Link>
@@ -303,6 +304,7 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
           </div>
         </div>
       </header>
+      {onCartClick && <MobileNavigation onCartClick={onCartClick} count={showCartCount ? cartCount : 0}/>}
 
       {/* Mobile search overlay */}
       {showSearch && (

@@ -1,3 +1,4 @@
+import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import { getStoreData, saveCatalogueCourse, deleteCatalogueCourse, saveUploadedFile, saveUploadedHtmlFile, isAllowedImageType, MAX_IMAGE_SIZE } from "@/lib/store-data";
@@ -11,8 +12,17 @@ interface Course {
   [key: string]: unknown;
 }
 
-function readCourses(): Promise<Course[]> {
-  return getStoreData<Course[]>("courses", "data/courses.json", []);
+const editableFields = new Set([
+  "name", "exam_id", "title", "slug", "badge", "short_description", "description", "meta_title",
+  "meta_description", "price", "original_price", "highlights", "subjects", "syllabus_preview",
+  "pages_count", "format", "language", "cover_image", "show_in_slider", "slider_tagline",
+  "is_featured", "featured_priority", "is_new_arrival", "new_arrival_priority", "sample_pdf_url",
+  "drive_url", "verified_demo_html_mock_url", "demo_html_mock_enabled", "demo_html_mock_url",
+  "rating", "rating_count", "is_active", "priority",
+]);
+
+function readCourses() {
+  return getStoreData<Course[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true });
 }
 
 function findCatalogueCourse(courses: Course[], id: string) {
@@ -24,6 +34,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   const courses = await readCourses();
+  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   const course = findCatalogueCourse(courses, id);
   if (!course) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(course);
@@ -35,10 +46,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const contentType = req.headers.get("content-type") || "";
   const courses = await readCourses();
+  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   const course = findCatalogueCourse(courses, id);
   if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
 
-  let updates: Course = { ...course };
+  const updates: Course = { ...course };
   updates.updated_at = new Date().toISOString();
 
   let coverFile: File | null = null;
@@ -46,7 +58,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   if (contentType.includes("application/json")) {
     const json = await req.json();
-    updates = { ...updates, ...json };
+    if (!json || Array.isArray(json) || typeof json !== "object") return NextResponse.json({ error: "Invalid kit" }, { status: 400 });
+    for (const key of Object.keys(json)) if (editableFields.has(key)) updates[key] = json[key];
   } else {
     const formData = await req.formData();
     for (const [key, value] of formData.entries()) {
@@ -54,6 +67,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         coverFile = value as File;
       } else if (key === "mock_html_file") {
         mockHtmlFile = value as File;
+      } else if (!editableFields.has(key)) {
+        continue;
       } else if (["highlights", "subjects", "syllabus_preview"].includes(key)) {
         updates[key] = JSON.parse(value.toString() || "[]");
       } else if (["is_active", "show_in_slider", "is_featured", "is_new_arrival", "demo_html_mock_enabled"].includes(key)) {
@@ -79,7 +94,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!isRealDriveLink(updates[key] as string | undefined)) updates[key] = "";
   }
 
-  const safeId = id.replace(/[^a-z0-9_-]/gi, "");
+  if (updates.slug !== course.slug && updates.slug && courses.some(c => c.id !== course.id &&
+    [c.id,c.slug].some(k => String(k).toLowerCase() === String(updates.slug).toLowerCase()))) {
+    return NextResponse.json({error:"This slug belongs to another kit."},{status:409});
+  }
+  if (updates.price !== course.price || updates.original_price !== course.original_price || (updates.is_active && !course.is_active)) {
+    const price = Number(updates.price);
+    const mrp = Number(updates.original_price || price);
+    if (!Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(mrp) || mrp < price)
+      return NextResponse.json({error:"Enter a positive price in rupees. MRP cannot be lower."},{status:400});
+    updates.price = price;
+    updates.original_price = mrp;
+  }
+  const safeId = crypto.randomUUID();
 
   if (coverFile && coverFile.size > 0) {
     if (coverFile.size > MAX_IMAGE_SIZE) {
@@ -89,14 +116,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Invalid file type. Please upload an image." }, { status: 400 });
     }
     updates.cover_image = await saveUploadedFile(coverFile, "images/bundles", safeId);
+    if(!updates.cover_image) return NextResponse.json({error:"Cover upload failed."},{status:502});
   }
 
   // Handle optional HTML mock test demo file upload (saves to permanent Supabase Cloud Storage & disk)
   if (mockHtmlFile && mockHtmlFile.size > 0) {
     const uploadedHtmlUrl = await saveUploadedHtmlFile(mockHtmlFile, safeId);
-    if (uploadedHtmlUrl) {
-      updates.demo_html_mock_url = uploadedHtmlUrl;
+    if (!uploadedHtmlUrl) {
+      return NextResponse.json({ error: "CBT upload failed. Kit was not saved. Please retry." }, { status: 502 });
     }
+    updates.demo_html_mock_url = uploadedHtmlUrl;
+  }
+
+  if (mockHtmlFile?.size || !updates.demo_html_mock_enabled || !publicMockPath(updates.demo_html_mock_url)
+      || updates.verified_demo_html_mock_url !== updates.demo_html_mock_url || String(updates.exam_id) !== String(course.exam_id)) {
+    updates.verified_demo_html_mock_url = "";
   }
 
   if (updates.original_price && updates.price) {
@@ -122,6 +156,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   const courses = await readCourses();
+  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   const course = findCatalogueCourse(courses, id);
   if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
   try {

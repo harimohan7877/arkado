@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
-import Navbar from "@/components/Navbar";
+import KitBuilder from "@/components/KitBuilder";
+
+import Navbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
 import {
   getSiteUrl,
@@ -25,22 +27,9 @@ async function resolveSlug(params: PageProps["params"]): Promise<string> {
   return resolved.slug;
 }
 
-// ISR: exam pages revalidate daily (86400s); generateStaticParams pre-renders every
-// active exam at build time. A new exam added in admin/DB gets its page,
-// sitemap entry and /exams link automatically — no manual step, no per-item
-// Search Console submit.
+// Regenerate visited exam pages on demand, keeping builds independent of catalogue size.
 export const revalidate = 86400;
-
-export async function generateStaticParams() {
-  try {
-    const exams = await fetchExamsServer();
-    return exams
-      .filter((e) => e.is_active !== false)
-      .map((e) => ({ slug: examSlug(e) }));
-  } catch {
-    return [];
-  }
-}
+export function generateStaticParams() { return []; }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const siteUrl = getSiteUrl();
@@ -56,7 +45,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const title = rawTitle.replace(/\s*\|\s*Arkado\s*$/i, "");
     const description = toMetaDescription(
       exam.meta_description?.trim() ||
-        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests. Pay via PhonePe, instant delivery.`
+        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests. Pay via PhonePe and receive access by email.`
     );
     const url = `${siteUrl}/exams/${examSlug(exam)}`;
     const image = absoluteImageUrl(exam.logo_url);
@@ -100,7 +89,7 @@ export default async function ExamPage({ params }: PageProps) {
 
   const allCourses = await fetchCoursesServer();
   const courses = allCourses
-    .filter((c) => c.is_active !== false && c.exam_id === exam.id)
+    .filter((c) => c.is_active !== false && String(c.exam_id) === String(exam.id))
     .sort((a, b) => (a.priority || 0) - (b.priority || 0));
   const salePct = await fetchSalePctServer();
   const minPrice = courses.length
@@ -200,6 +189,7 @@ export default async function ExamPage({ params }: PageProps) {
 
         {/* COURSES */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <KitBuilder kits={courses} />
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <h2 className="text-base font-bold text-stone-800">Courses coming soon</h2>
@@ -220,6 +210,7 @@ export default async function ExamPage({ params }: PageProps) {
                 return (
                   <Link
                     key={course.id}
+                    prefetch={false}
                     href={`/course/${course.slug || course.id}`}
                     className="bg-white rounded-2xl border border-stone-200 hover:border-amber-400 hover:shadow-md transition overflow-hidden flex flex-col"
                   >
@@ -230,7 +221,7 @@ export default async function ExamPage({ params }: PageProps) {
                           alt={course.title}
                           fill
                           unoptimized
-                          className="object-cover"
+                          className="object-contain"
                         />
                       </div>
                     ) : (

@@ -59,6 +59,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     const safeId = id.replace(/[^a-z0-9_-]/gi, "");
     updates.logo_url = await saveUploadedFile(logo, "logos", safeId);
+    if (!updates.logo_url) return NextResponse.json({ error: "Logo upload failed. Please retry." }, {status:502});
   }
 
   categories[idx] = updates as Category;

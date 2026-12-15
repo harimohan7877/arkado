@@ -45,7 +45,10 @@ export function listKitDemos(courses: CatalogueKit[]) {
   const demos = new Map<string, { kit: string; title: string; language: string; href: string }>();
   for (const course of courses) {
     if (course.is_active === false || course.demo_html_mock_enabled !== true) continue;
-    const href = reviewedKitMockPath(course) ?? publicMockPath(course.demo_html_mock_url);
+    const reviewed=reviewedKitMockPath(course);
+    const href = reviewed ?? publicMockPath(course.demo_html_mock_url);
+    // Missing in the R2 audit. An admin can restore it after checking the file.
+    if (!reviewed && href==="/mock-tests/rajasthan-cet-2026-bundle.html") continue;
     const kit = course.slug || course.id;
     if (!href || typeof kit !== "string" || !/^[a-z0-9_-]+$/i.test(kit)) continue;
     if (typeof course.title !== "string" || !course.title.trim() || demos.has(kit)) continue;
@@ -56,5 +59,7 @@ export function listKitDemos(courses: CatalogueKit[]) {
       href,
     });
   }
-  return [...demos.values()].sort((a, b) => a.title.localeCompare(b.title));
+  const counts=new Map<string,number>();
+  for(const {href} of demos.values())counts.set(href,(counts.get(href)||0)+1);
+  return [...demos.values()].map(d=>({...d,shared:(counts.get(d.href)||0)>1})).sort((a, b) => a.title.localeCompare(b.title));
 }

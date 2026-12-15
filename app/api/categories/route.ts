@@ -30,7 +30,8 @@ export async function GET(req: Request) {
 
     // Format fields so existing components work perfectly
     const formatted = categories.map((c) => {
-      const activeExams = (c.boards || []).flatMap((b: any) =>
+      const boards = (c.boards || []).filter((b: any) => scope === "all" || b.is_active);
+      const activeExams = boards.flatMap((b: any) =>
         (b.exams || []).filter((e: any) => (scope === "all" ? true : e.is_active))
       );
 
@@ -43,14 +44,15 @@ export async function GET(req: Request) {
         color: c.color || "bg-amber-600",
         priority: c.priority,
         is_active: c.is_active,
-        exam_ids: c.exam_ids || activeExams.map((e: any) => e.id),
-        exam_count: activeExams.length || (c.exam_ids || []).length,
+        state_or_group: c.state_or_group,
+      exam_ids: c.boards?.length ? activeExams.map((e: any) => e.id) : c.exam_ids || [],
+        exam_count: c.boards?.length ? activeExams.length : (c.exam_ids || []).length,
         viral_names: c.viral_names || [],
         sub_preview: c.sub_preview || "",
         description: c.description || "",
         // Include full nested boards tree ONLY if explicitly requested or in admin scope (scope=all)
         // Public frontend gets lightweight response (~2KB vs ~182KB)
-        boards: (includeBoards || scope === "all") ? (c.boards || []) : []
+        boards: (includeBoards || scope === "all") ? boards.map((b: any) => ({...b, exams: (b.exams || []).filter((e:any) => scope === "all" || e.is_active)})) : []
       };
     });
 

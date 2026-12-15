@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FREE_MOCKS } from "@/lib/free-mocks";
 import HomeClient from "@/components/HomeClient";
 import { getHomeData } from "@/lib/home-data";
 import { DEFAULT_SETTINGS } from "@/lib/default-settings";
@@ -55,11 +56,40 @@ export default async function HomePage() {
     };
   }
 
+  const config = data.settings?.homepage?.discovery_hero;
+  const picks = new Set(
+    [config?.sample_course, ...(config?.upcoming_ids || "").split(",")]
+      .map((value) => value?.trim())
+      .filter(Boolean)
+  );
+  const examNames = new Map<string, string>();
+  if (config?.personal !== false) {
+    for (const c of data.courses) {
+      if (c.exam_id && !examNames.has(c.exam_id)) {
+        const name = c.title.split(/\s*[:：]|\s+[—-]\s+/)[0].trim();
+        if (name) examNames.set(c.exam_id, name);
+      }
+    }
+  }
+  const pinned = data.courses.filter((c) => picks.has(c.id) || picks.has(c.slug));
+  const featuredIds = new Set(data.featured.map((c) => c.id));
+  const uniqueNew = data.newArrivals.filter((c) => !featuredIds.has(c.id));
+  const cards = data.courses.filter((c) => !featuredIds.has(c.id)).slice(0, 8);
   return (
     <HomeClient
-      courses={data.courses}
-      featured={data.featured}
-      newArrivals={data.newArrivals}
+      practice={FREE_MOCKS.map(({ id, name, minutes, group, questions }) => ({
+        id,
+        name,
+        minutes,
+        group,
+        count: questions.length,
+      }))}
+      courses={cards.length ? cards : data.courses.slice(0, 8)}
+      total={data.courses.length}
+      pinned={pinned}
+      index={[...examNames].sort((a, b) => a[1].localeCompare(b[1]))}
+      featured={data.featured.slice(0, 10)}
+      newArrivals={(uniqueNew.length ? uniqueNew : data.newArrivals).slice(0, 10)}
       categories={data.categories}
       settings={data.settings}
     />

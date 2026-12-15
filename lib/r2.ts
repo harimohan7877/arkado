@@ -101,7 +101,7 @@ export async function r2BucketUsage(): Promise<R2BucketUsage | null> {
   const out: R2BucketUsage = { files: 0, bytes: 0 };
   try {
     const walk = async (prefix: string, depth: number): Promise<void> => {
-      if (depth > 6 || out.files > 5000) return;
+      if (depth > 6 || out.files > 5000) throw new Error("Partial listing");
       let token: string | undefined;
       do {
         const res = await s3.send(
@@ -116,7 +116,7 @@ export async function r2BucketUsage(): Promise<R2BucketUsage | null> {
         for (const item of res.Contents || []) {
           out.files++;
           out.bytes += Number(item.Size) || 0;
-          if (out.files > 5000) return;
+          if (out.files > 5000) throw new Error("Partial listing");
         }
         for (const folder of res.CommonPrefixes || []) {
           if (folder.Prefix) await walk(folder.Prefix, depth + 1);

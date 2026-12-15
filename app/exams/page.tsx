@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import ExamsClient from "./ExamsClient";
-import { getSiteUrl, fetchCategoriesServer, toMetaDescription } from "@/lib/seo";
+import { getSiteUrl, toMetaDescription } from "@/lib/seo";
 
 /**
  * Server wrapper around the (client) exams directory.
@@ -11,14 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   const url = `${siteUrl}/exams`;
   try {
-    const categories = await fetchCategoriesServer();
-    const examCount = categories.reduce(
-      (sum, c) => sum + (c.exam_count || c.exam_ids?.length || 0),
-      0
-    );
     const title = `All Government Exams 2026 — SSC, UPSC, Railway, State Exams | Arkado`;
     const description = toMetaDescription(
-      `Browse ${examCount || "200+"} government exams (SSC, UPSC, Railway, Police, Teaching & State exams) with pattern-decoded study material, 1000+ MCQ books and mock tests.`
+      `Browse government exams (SSC, UPSC, Railway, Police, Teaching & State exams) with pattern-decoded study material, 1000+ MCQ books and mock tests.`
     );
     return {
       title,

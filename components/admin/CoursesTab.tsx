@@ -1,5 +1,7 @@
 "use client";
 
+import {hasIssue,issueNames,type CourseIssue} from "@/lib/admin-queue";
+import {publicMockPath} from "@/lib/free-mocks/library";
 import { useState, useEffect, startTransition, useMemo } from "react";
 
 interface Course {
@@ -27,6 +29,7 @@ interface Course {
   drive_url: string;
   demo_html_mock_enabled?: boolean;
   demo_html_mock_url?: string;
+  verified_demo_html_mock_url?: string;
   rating: number;
   rating_count: string;
   is_active: boolean;
@@ -51,12 +54,16 @@ interface Exam {
 }
 
 interface CoursesTabProps {
+  initialIssue?:CourseIssue;
   getAuthHeaders: () => Record<string, string>;
 }
 
-export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
+export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: CoursesTabProps) {
+  const [issue,setIssue]=useState<CourseIssue>(initialIssue);
+  const [page,setPage]=useState(1);
   const [courses, setCourses] = useState<Course[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
+  const [kitsUnavailable, setKitsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
@@ -70,12 +77,12 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     short_description: "",
     meta_title: "",
     meta_description: "",
-    original_price: 999,
-    price: 199,
+    original_price: 0,
+    price: 0,
     highlights: [],
     subjects: [],
     syllabus_preview: [],
-    pages_count: "1,250+ Pages",
+    pages_count: "",
     format: "Printable PDF",
     language: "Hindi",
     cover_image: "",
@@ -89,9 +96,9 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     drive_url: "",
     demo_html_mock_enabled: false,
     demo_html_mock_url: "",
-    rating: 4.9,
-    rating_count: "3,500+ छात्र",
-    is_active: true,
+    rating: 0,
+    rating_count: "",
+    is_active: false,
     priority: 1,
   });
 
@@ -111,7 +118,9 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
         fetch(`/api/admin/courses?t=${Date.now()}`, { headers: getAuthHeaders(), cache: "no-store" }),
         fetch(`/api/admin/exams?t=${Date.now()}`, { headers: getAuthHeaders(), cache: "no-store" }),
       ]);
-      if (coursesRes.ok) {
+      if (!coursesRes.ok) throw new Error("Live kits unavailable");
+      {
+        setKitsUnavailable(false);
         const cData = await coursesRes.json();
         setCourses(Array.isArray(cData) ? cData : []);
       }
@@ -131,6 +140,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
         );
       }
     } catch (err) {
+      setKitsUnavailable(true);
       console.error(err);
     } finally {
       setLoading(false);
@@ -181,31 +191,15 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
       title: initialExam ? `${initialExam.name} - Complete Selection Kit` : "",
       slug: initialExam ? `exam-${initialExam.id}` : "",
       badge: "Complete Selection Kit",
-      short_description: initialExam
-        ? `${initialExam.name} (${initialExam.board || "Exam"}) हेतु 2026 नए सिलेबस पर आधारित सम्पूर्ण हस्तलिखित थ्योरी नोट्स, 3000+ MCQs और फुल मॉक टेस्ट पेपर्स।`
-        : "",
-      original_price: 999,
-      price: 199,
-      discount_percent: 80,
-      highlights: [
-        "सम्पूर्ण विषयवार हस्तलिखित थ्योरी नोट्स",
-        "3000+ विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs) व्याख्या सहित",
-        "5 फुल लेंथ मॉडल टेस्ट पेपर्स (ओरिजिनल परीक्षा पैटर्न पर)",
-        "प्रिंट हेतु तैयार A4 साइज PDF फॉर्मेट",
-      ],
-      subjects: [
-        initialExam ? `${initialExam.name} थ्योरी नोट्स एवं संपूर्ण सिलेबस` : "सामान्य ज्ञान एवं विषय नोट्स",
-        "विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs)",
-        "पिछले वर्षों के हल प्रश्न-पत्र (PYQs)",
-        "मॉडल टेस्ट पेपर्स एवं अभ्यास प्रश्न",
-      ],
+      short_description: "",
+      original_price: 0, price: 0, discount_percent: 0, highlights: [], subjects: [],
       syllabus_preview: [],
-      pages_count: "1,250+ Pages",
+      pages_count: "",
       format: "Printable PDF",
       language: "हिन्दी (Hindi)",
       cover_image: defaultCover,
       show_in_slider: false,
-      slider_tagline: "सलेक्शन का पक्का साथी — 80% विशेष छूट",
+      slider_tagline: "",
       is_featured: false,
       featured_priority: 1,
       is_new_arrival: false,
@@ -214,15 +208,16 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
       drive_url: "",
       demo_html_mock_enabled: false,
       demo_html_mock_url: "",
-      rating: 4.9,
-      rating_count: "3,500+ छात्र",
-      is_active: true,
+      rating: 0,
+      rating_count: "",
+      is_active: false,
       priority: courses.length + 1,
     });
     setCoverFile(null);
     setMockHtmlFile(null);
     setCoverPreview(defaultCover || null);
     setActiveTab("basic");
+    setMessage(null);
     setShowModal(true);
   };
 
@@ -240,6 +235,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     setMockHtmlFile(null);
     setCoverPreview(course.cover_image || null);
     setActiveTab("basic");
+    setMessage(null);
     setShowModal(true);
   };
 
@@ -250,6 +246,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
   const openCloneModal = (course: Course) => {
     const rest: Partial<Course> = { ...course };
     delete rest.id;
+    delete rest.verified_demo_html_mock_url;
     // unique slug — avoid colliding with an earlier clone
     let slug = `${course.slug}-copy`;
     let n = 2;
@@ -275,32 +272,22 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     setMockHtmlFile(null);
     setCoverPreview(course.cover_image || null);
     setActiveTab("basic");
+    setMessage(null);
     setShowModal(true);
   };
 
   // When exam is changed in dropdown, auto-fill details if appropriate
   const handleExamSelect = (examId: string) => {
-    const selected = exams.find((e) => e.id === examId);
+    const selected = exams.find((e) => String(e.id) === examId);
     if (!selected) return;
 
     setFormData((prev) => ({
       ...prev,
       exam_id: examId,
-      title: `${selected.name} - Complete Selection Kit`,
-      slug: `exam-${selected.id}`,
-      short_description: `${selected.name} (${selected.board || "Exam"}) हेतु 2026 नए सिलेबस पर आधारित सम्पूर्ण हस्तलिखित थ्योरी नोट्स, 3000+ MCQs और फुल मॉक टेस्ट पेपर्स।`,
-      cover_image: selected.logo_url || prev.cover_image || "",
-      subjects: [
-        `${selected.name} थ्योरी नोट्स एवं संपूर्ण सिलेबस`,
-        "विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs)",
-        "पिछले वर्षों के हल प्रश्न-पत्र (PYQs)",
-        "मॉडल टेस्ट पेपर्स एवं अभ्यास प्रश्न",
-      ],
+      title: !editingCourse && (!prev.title || prev.title.endsWith(" - Complete Selection Kit")) ? `${selected.name} - Complete Selection Kit` : prev.title,
+      slug: !editingCourse && prev.slug === `exam-${prev.exam_id}` ? `exam-${selected.id}` : prev.slug,
+      verified_demo_html_mock_url: "",
     }));
-
-    if (selected.logo_url) {
-      setCoverPreview(selected.logo_url);
-    }
   };
 
   const closeModal = () => {
@@ -318,6 +305,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     try {
       const fd = new FormData();
       Object.entries(formData).forEach(([k, v]) => {
+        if (editingCourse && typeof v === "object" && !["highlights","subjects","syllabus_preview"].includes(k)) return;
         if (["highlights", "subjects", "syllabus_preview"].includes(k)) {
           fd.append(k, JSON.stringify(v || []));
         } else if (v !== undefined && v !== null) {
@@ -329,11 +317,10 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
 
       // If editing an existing course or auto-synced exam
       const targetId = editingCourse ? editingCourse.id : (formData.slug || `course-${Date.now()}`);
-      const url = editingCourse ? `/api/admin/courses/${targetId}` : "/api/admin/courses";
+      const url = editingCourse ? `/api/admin/courses/${encodeURIComponent(targetId)}` : "/api/admin/courses";
 
       const res = await fetch(url, {
         method: editingCourse ? "PUT" : "POST",
-        headers: { Authorization: getAuthHeaders().Authorization },
         body: fd,
       });
 
@@ -439,10 +426,8 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
       ),
     });
 
-  const getExamName = (examId: string) => {
-    const found = exams.find((e) => e.id === examId || `exam-${e.id}` === examId);
-    return found ? `${found.name} (${found.board || ""})` : examId;
-  };
+  const names=useMemo(()=>new Map(exams.map(e=>[String(e.id),[e.name,e.board].filter(Boolean).join(" · ")])),[exams]);
+  const getExamName = (id:string) => names.get(String(id)) || names.get(String(id).replace(/^exam-/,"")) || String(id||"");
 
   // Filtered exams for modal dropdown
   const filteredExamsForModal = useMemo(() => {
@@ -459,6 +444,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
 
   const filteredCourses = courses
     .filter((c) => {
+      if(!hasIssue(c,issue)) return false;
       if (filterType === "custom" && c.is_auto_synced) return false;
       if (filterType === "synced" && !c.is_auto_synced) return false;
       if (!search.trim()) return true;
@@ -471,8 +457,18 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
     })
     .sort((a, b) => (a.priority || 0) - (b.priority || 0));
 
+  const pages=Math.max(1,Math.ceil(filteredCourses.length/30));
+  const current=Math.min(page,pages);
+  const shown=filteredCourses.slice((current-1)*30,current*30);
   const customCount = courses.filter((c) => !c.is_auto_synced).length;
   const syncedCount = courses.filter((c) => c.is_auto_synced).length;
+
+  if (kitsUnavailable && !(loading)) return (
+    <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+      लाइव किट सूची उपलब्ध नहीं है। पुरानी जानकारी से बदलाव रोक दिए गए हैं।
+      <button type="button" className="ml-3 rounded-lg bg-amber-900 px-4 py-3 text-white" onClick={fetchData}>फिर कोशिश करें</button>
+    </div>
+  );
 
   if (loading)
     return (
@@ -523,7 +519,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 bg-stone-100 p-1 rounded-xl">
           <button
-            onClick={() => setFilterType("all")}
+            onClick={() => {setFilterType("all");setPage(1)}}
             className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
               filterType === "all" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600 hover:text-stone-900"
             }`}
@@ -531,7 +527,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
             सभी ({courses.length})
           </button>
           <button
-            onClick={() => setFilterType("synced")}
+            onClick={() => {setFilterType("synced");setPage(1)}}
             className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
               filterType === "synced" ? "bg-white text-indigo-700 shadow-xs" : "text-stone-600 hover:text-stone-900"
             }`}
@@ -539,7 +535,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
             ⚡ परीक्षा से स्वतः जुड़े ({syncedCount})
           </button>
           <button
-            onClick={() => setFilterType("custom")}
+            onClick={() => {setFilterType("custom");setPage(1)}}
             className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
               filterType === "custom" ? "bg-white text-amber-800 shadow-xs" : "text-stone-600 hover:text-stone-900"
             }`}
@@ -552,13 +548,21 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setSearch(e.target.value);setPage(1)}}
             placeholder="कोर्स या परीक्षा खोजें..."
             className="w-full px-4 py-2 rounded-xl border border-stone-300 bg-white text-stone-900 focus:border-amber-600 focus:outline-none text-xs shadow-2xs"
           />
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <select aria-label="किट की स्थिति" className="min-h-11 rounded-xl border bg-white px-3" value={issue} onChange={e=>{setIssue(e.target.value as CourseIssue);setPage(1)}}>
+          {Object.entries(issueNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        </select>
+        <span role="status">{filteredCourses.length} किट · पेज {current}/{pages}</span>
+        <button className="min-h-11 underline disabled:opacity-40" disabled={current===1} onClick={()=>setPage(current-1)}>पिछला</button>
+        <button className="min-h-11 underline disabled:opacity-40" disabled={current===pages} onClick={()=>setPage(current+1)}>अगला</button>
+      </div>
       {/* Desktop table */}
       <div className="hidden lg:block bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
         <table className="w-full text-left">
@@ -574,7 +578,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 text-xs">
-            {filteredCourses.map((course) => (
+            {shown.map((course) => (
               <tr key={course.id} className="hover:bg-amber-50/20 transition-colors">
                 <td className="p-4">
                   <div className="flex items-center gap-3">
@@ -691,7 +695,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
 
       {/* Mobile Cards */}
       <div className="grid grid-cols-1 gap-3 lg:hidden">
-        {filteredCourses.map((course) => (
+        {shown.map((course) => (
           <div key={course.id} className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3 shadow-xs">
             <div className="flex items-start gap-3">
               {course.cover_image && (
@@ -759,6 +763,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-stone-900/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={closeModal} />
           <div className="relative bg-white border border-stone-200 rounded-t-3xl sm:rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden z-10 flex flex-col shadow-2xl">
+            {message?.type==="error" && <p role="alert" className="p-3 bg-red-50 text-red-900 text-sm">{message.text}</p>}
             {/* Modal Header */}
             <div className="flex justify-between items-center p-4 sm:p-5 border-b border-stone-200 bg-stone-50 flex-wrap gap-2">
               <div className="flex items-center gap-3 flex-wrap">
@@ -863,7 +868,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
                       <label className="block text-xs font-bold text-stone-700 mb-1">असली कीमत (MRP ₹)</label>
                       <input
                         type="number"
-                        value={formData.original_price || 999}
+                        value={formData.original_price || ""}
                         onChange={(e) => setFormData({ ...formData, original_price: Number(e.target.value) })}
                         min={0}
                         className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 text-xs font-bold"
@@ -873,7 +878,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
                       <label className="block text-xs font-bold text-amber-800 mb-1">सेल कीमत (Selling ₹)</label>
                       <input
                         type="number"
-                        value={formData.price || 199}
+                        required value={formData.price || ""}
                         onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })}
                         min={0}
                         className="w-full px-3 py-2 rounded-lg border border-amber-400 bg-white text-amber-900 text-xs font-black"
@@ -1234,13 +1239,16 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
                           <input
                             type="text"
                             value={formData.demo_html_mock_url || ""}
-                            onChange={(e) => setFormData({ ...formData, demo_html_mock_url: e.target.value })}
+                            onChange={(e) => setFormData({ ...formData, verified_demo_html_mock_url:"", demo_html_mock_url: e.target.value.trim() })}
                             placeholder="उदा. /mock-tests/cet-graduation-mock-test.html या https://..."
                             className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-900 text-xs font-mono"
                           />
-                          <p className="text-[10px] text-stone-500 mt-1">
-                            यह लिंक कोर्स पेज पर <strong>&quot;मुफ्त ऑनलाइन मॉक टेस्ट दें&quot;</strong> बटन में खुलेगा।
-                          </p>
+                          {publicMockPath(formData.demo_html_mock_url) && !mockHtmlFile ? <>
+                            <a href={publicMockPath(formData.demo_html_mock_url)!} target="_blank" rel="noopener noreferrer" className="block py-3 text-sm underline">डेमो खोलकर जाँचें ↗</a>
+                            <label className="flex gap-2 text-sm"><input type="checkbox" checked={formData.verified_demo_html_mock_url===formData.demo_html_mock_url}
+                              onChange={e=>setFormData({...formData,verified_demo_html_mock_url:e.target.checked?formData.demo_html_mock_url:""})}/>
+                            मैंने इस किट के exam और subject से इस demo का मिलान किया है।</label>
+                          </> : <p className="mt-2 text-xs">पहले /mock-tests/ वाला लिंक दें या फाइल अपलोड करके सेव करें। फिर डेमो जाँचकर approve करें।</p>}
                         </div>
 
                         <div>
@@ -1258,6 +1266,7 @@ export default function CoursesTab({ getAuthHeaders }: CoursesTabProps) {
                                   const safeId = (formData.id || formData.slug || "mock-test").replace(/[^a-zA-Z0-9_-]/g, "_");
                                   setFormData({
                                     ...formData,
+                                    verified_demo_html_mock_url:"",
                                     demo_html_mock_url: `/mock-tests/${safeId}.html`,
                                   });
                                 }

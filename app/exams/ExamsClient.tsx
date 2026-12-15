@@ -4,16 +4,13 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import Navbar from "@/components/Navbar";
+import Navbar from "@/components/CartNavbar";
+import { DirectoryMatches } from "@/components/DiscoveryResults";
 import Footer from "@/components/Footer";
 import { Category, Exam } from "@/lib/store-types";
 import { examSlug } from "@/lib/exam-slug";
 import { fetchWithCache } from "@/lib/store-hooks";
 import { SearchIcon, CloseIcon, GridIcon, ChevronDownIcon, ChevronRightIcon, ArrowRightIcon } from "@/components/icons";
-
-const POPULAR_FILTERS = [
-  { id: "all", label: "All" },
-];
 
 export default function ExamsClient() {
   const router = useRouter();
@@ -29,7 +26,6 @@ export default function ExamsClient() {
   const [examSearchError, setExamSearchError] = useState<string | null>(null);
   const examSearchSeq = useRef(0);
   const urlSyncTimer = useRef<number | undefined>(undefined);
-  const [activeFilter, setActiveFilter] = useState("all");
   const [expandedCatId, setExpandedCatId] = useState<string | null>(null);
   const [categoryExams, setCategoryExams] = useState<Record<string, Exam[]>>({});
   const [loadingExams, setLoadingExams] = useState<Record<string, boolean>>({});
@@ -171,57 +167,13 @@ export default function ExamsClient() {
         (cat.name_hi && cat.name_hi.toLowerCase().includes(q)) ||
         (cat.state_or_group && cat.state_or_group.toLowerCase().includes(q));
 
-      if (!matchesSearch) return false;
-
-      if (activeFilter === "all") return true;
-
-      const nameLower = cat.name.toLowerCase();
-      const stateLower = (cat.state_or_group || "").toLowerCase();
-
-      if (activeFilter === "rajasthan") {
-        return (
-          stateLower.includes("rajasthan") ||
-          nameLower.includes("rajasthan") ||
-          nameLower.includes("rssb") ||
-          nameLower.includes("rpsc")
-        );
-      }
-      if (activeFilter === "central") {
-        return (
-          nameLower.includes("nta") ||
-          nameLower.includes("cuet") ||
-          nameLower.includes("central") ||
-          nameLower.includes("upsc") ||
-          nameLower.includes("national")
-        );
-      }
-      if (activeFilter === "banking") {
-        return nameLower.includes("bank") || nameLower.includes("ibps") || nameLower.includes("sbi") || nameLower.includes("rbi") || nameLower.includes("insurance");
-      }
-      if (activeFilter === "ssc") {
-        return nameLower.includes("ssc") || nameLower.includes("staff selection");
-      }
-      if (activeFilter === "railways") {
-        return nameLower.includes("railway") || nameLower.includes("rrb");
-      }
-      if (activeFilter === "defence") {
-        return nameLower.includes("police") || nameLower.includes("army") || nameLower.includes("defence") || nameLower.includes("nda") || nameLower.includes("cds");
-      }
-      if (activeFilter === "teaching") {
-        return nameLower.includes("tet") || nameLower.includes("teaching") || nameLower.includes("ctet") || nameLower.includes("reet");
-      }
-
-      return true;
+      return matchesSearch;
     });
-  }, [categories, searchQuery, activeFilter]);
+  }, [categories, searchQuery]);
 
   const displayedCategories = useMemo(() => {
     return filteredCategories.slice(0, visibleCount);
   }, [filteredCategories, visibleCount]);
-
-  const totalExamsCount = useMemo(() => {
-    return categories.reduce((sum, c) => sum + (c.exam_count || c.exam_ids?.length || 0), 0);
-  }, [categories]);
 
   return (
     <div className="min-h-screen flex flex-col bg-stone-50">
@@ -229,38 +181,24 @@ export default function ExamsClient() {
 
       <main className="flex-1">
         {/* HEADER HERO */}
-        <section className="bg-gradient-to-b from-stone-900 via-stone-900 to-stone-800 text-white py-12 px-4 sm:px-6 lg:px-8 border-b border-stone-800">
+        <section className="bg-hero-paper text-stone-950 py-7 px-4 sm:px-6 lg:px-8 border-b border-stone-200">
           <div className="max-w-7xl mx-auto space-y-4 text-center sm:text-left">
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold text-amber-400">
-              <Link href="/" className="hover:underline text-stone-400">Home</Link>
+            <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold text-amber-900">
+              <Link href="/" className="hover:underline text-stone-600">Home</Link>
               <span>/</span>
-              <span className="text-amber-400 font-bold">All Categories &amp; Exams</span>
+              <span className="text-amber-900 font-bold">All Categories &amp; Exams</span>
             </div>
 
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div>
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-stone-950">
                   Exam &amp; Category Directory
                 </h1>
-                <p className="text-stone-300 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
-                  Search through <span className="text-amber-400 font-bold">{categories.length}</span> verified examination boards and <span className="text-amber-400 font-bold">{totalExamsCount.toLocaleString()}+</span> exams across India.
+                <p className="text-stone-600 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
+                  Find your exam, study kits and free practice tests.
                 </p>
               </div>
-
-              {/* STATS BADGE */}
-              <div className="flex items-center justify-center gap-4 bg-white/10 backdrop-blur-md rounded-2xl p-3 px-5 border border-white/10">
-                <div className="text-center">
-                  <span className="block text-xl sm:text-2xl font-black text-amber-400">{categories.length}</span>
-                  <span className="text-[11px] uppercase tracking-wider text-stone-300 font-bold">Categories</span>
-                </div>
-                <div className="w-px h-8 bg-white/20" />
-                <div className="text-center">
-                  <span className="block text-xl sm:text-2xl font-black text-amber-400">{totalExamsCount.toLocaleString()}</span>
-                  <span className="text-[11px] uppercase tracking-wider text-stone-300 font-bold">Total Exams</span>
-                </div>
-              </div>
             </div>
-
             {/* SEARCH INPUT IN HERO */}
             <form
               role="search"
@@ -270,7 +208,7 @@ export default function ExamsClient() {
               }}
               className="pt-2 max-w-3xl"
             >
-              <label htmlFor="exams-search" className="block text-xs font-bold text-amber-300 mb-1.5">
+              <label htmlFor="exams-search" className="block text-xs font-bold text-amber-900 mb-1.5">
                 Search exams
               </label>
               <div className="flex gap-2">
@@ -311,36 +249,11 @@ export default function ExamsClient() {
           </div>
         </section>
 
-        {/* FILTER CHIPS */}
-        <section className="bg-white border-b border-stone-200 sticky top-0 z-30 shadow-2xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 overflow-x-auto scrollbar-none flex items-center gap-2">
-            {POPULAR_FILTERS.map((f) => {
-              const isActive = activeFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  onClick={() => {
-                    setActiveFilter(f.id);
-                    setVisibleCount(24);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                    isActive
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
         {/* MAIN LISTINGS */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <div className="flex items-center justify-between text-xs text-stone-500 font-semibold">
             <span>
-              Showing {displayedCategories.length} of {filteredCategories.length} categories
+              {!searchQuery && !loading && filteredCategories.length > 0 && "Browse categories"}
             </span>
             {searchQuery && (
               <button
@@ -405,16 +318,8 @@ export default function ExamsClient() {
                     ))}
                   </div>
                 </div>
-              ) : examResults !== null ? (
-                <div className="bg-white rounded-2xl border border-stone-200 p-5 text-center">
-                  <p className="text-sm font-bold text-stone-800">
-                    No exams match &ldquo;{searchQuery.trim()}&rdquo;
-                  </p>
-                  <p className="text-xs text-stone-500 mt-1">
-                    Try a broader term — e.g. SSC, Banking, Police — or browse the categories below.
-                  </p>
-                </div>
               ) : null}
+              <DirectoryMatches query={searchQuery} showEmpty={!loading && !examSearching && !examSearchError && examResults?.length===0 && !filteredCategories.length}/>
             </div>
           )}
 
@@ -441,8 +346,7 @@ export default function ExamsClient() {
                 Retry
               </button>
             </div>
-          ) : displayedCategories.length === 0 && searchQuery.trim() &&
-            (examSearching || examSearchError || examResults === null || examResults.length > 0) ? null
+          ) : displayedCategories.length === 0 && searchQuery.trim() ? null
           : displayedCategories.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <div className="w-14 h-14 rounded-full bg-stone-100 text-stone-400 mx-auto flex items-center justify-center">
@@ -455,7 +359,7 @@ export default function ExamsClient() {
               <button
                 onClick={() => {
                   setSearchQuery("");
-                  setActiveFilter("all");
+
                 }}
                 className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold hover:bg-stone-800 transition cursor-pointer"
               >

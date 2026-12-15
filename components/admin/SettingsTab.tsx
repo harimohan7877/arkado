@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, startTransition, useRef } from "react";
+import {withCurrentDeliveryCopy} from "@/lib/storefront-copy";
+import PracticePreview from "../PracticePreview";
+import {studentDefaults,studentCopy} from "@/lib/student-ui";
 import { diffSettings } from "@/lib/settings-patch";
 import Link from "next/link";
 import { Settings } from "@/lib/store-types";
@@ -252,6 +255,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
   const baselineSettings = useRef<Settings | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [newTagInput, setNewTagInput] = useState("");
+  const [phonePreview,setPhonePreview]=useState(false);
   const [uploadingDevi, setUploadingDevi] = useState<number | null>(null);
 
   const fetchSettings = async () => {
@@ -293,8 +297,9 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
         },
         social: { ...DEFAULT_SETTINGS.social, ...data.social },
       };
-      baselineSettings.current = loaded;
-      setSettings(loaded);
+      const current=withCurrentDeliveryCopy(loaded);
+      baselineSettings.current = current;
+      setSettings(current);
       setLoadError(false);
     } catch (err) {
       setLoadError(true);
@@ -511,7 +516,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
       });
       if (res.ok) {
         setMessage({ type: "success", text: "✅ सभी सेटिंग्स सफलतापूर्वक सेव हो गईं!" });
-        fetchSettings();
+        baselineSettings.current = settings;
       } else {
         const err = await res.json();
         throw new Error(err.error || "Save failed");
@@ -918,7 +923,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   (secConfig?.enabled ?? (secKey === "promo_banner" ? (settings.homepage?.promo_banner?.enabled ?? true) : true));
                 const isEnabled = showMobile || showDesktop;
 
-                let currentTitle = secConfig?.title;
+                let currentTitle = secKey==="hero" ? studentCopy(settings).heading : secConfig?.title;
                 if (typeof currentTitle !== "string" || currentTitle.trim() === "") {
                   if (secKey === "categories") currentTitle = settings.homepage?.categories_section_title || sec.defaultTitle;
                   else if (secKey === "new_arrivals") currentTitle = settings.homepage?.new_arrivals_title || sec.defaultTitle;
@@ -926,7 +931,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   else if (secKey === "hot_deals") currentTitle = settings.homepage?.hot_deals_title || sec.defaultTitle;
                   else if (secKey === "promo_banner") currentTitle = settings.homepage?.promo_banner?.title || sec.defaultTitle;
                   else if (secKey === "all_products") currentTitle = settings.homepage?.products_section_title || sec.defaultTitle;
-                  else if (secKey === "hero") currentTitle = settings.homepage?.discovery_hero?.heading || "Find your exam. Practice with real mock tests.";
+                  else if (secKey === "hero") currentTitle = settings.homepage?.discovery_hero?.heading || "Your exam. Your practice. Your pace.";
                   else if (secKey === "trust_strip") currentTitle = sec.defaultTitle;
                   else if (secKey === "faq") currentTitle = settings.homepage?.faq_section_title || sec.defaultTitle;
                   else currentTitle = sec.defaultTitle;
@@ -1086,18 +1091,28 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
           </div>
 
           <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <legend className="mb-2 text-sm font-bold">All-India search hero</legend>
+            <legend className="mb-2 text-sm font-bold">Student experience · Homepage, checkout &amp; mocks</legend>
+            <button type="button" className="sm:col-span-2 justify-self-start min-h-11 rounded-lg border px-3 text-sm" aria-pressed={phonePreview} onClick={()=>setPhonePreview(!phonePreview)}>{phonePreview?"Desktop preview":"Mobile preview"}</button>
+            <section className={`min-w-0 break-words rounded-2xl bg-hero-paper p-4 sm:col-span-2 grid gap-4 ${phonePreview?"max-w-[390px]":"lg:grid-cols-2"}`}>
+              <div><h2 className="text-3xl font-black">{studentCopy(settings).heading}</h2><p className="mt-3 text-sm">{studentCopy(settings).description}</p></div>
+              <PracticePreview preview key={settings.homepage?.discovery_hero?.preview_id} settings={settings}/>
+            </section>
+            {Object.entries({
+              "Homepage":["heading","description","browse_label","mock_label","popular","view_categories","saved","recent","choose","clear","practice","how","steps","community","states","upcoming","reviews","sample_course","state_ids","upcoming_ids","shortcut_ids"],
+              "Search":["search_placeholder","search_error","filter_exam","suggestion","kit_count","loading","empty","empty_hint","all_products"],
+              "Navigation":["home","exams","tests","cart","account"],
+              "Checkout":["digital","builder","buy","try_demo","delivery","guest","sign_in","html_note"],
+              "Practice":["review_missed","review_all","review_topics","shared","free_cbt","kit_previews","timed_sets","preview_title","hint","correct","incorrect","resume","results","palette","reset","all","attempted","unattempted","confirm_reset","no_tests","library"]
+            }).map(([group,keys])=><details key={group} className="rounded-xl border border-stone-200 bg-white px-4 sm:col-span-2">
+            <summary className="cursor-pointer py-3 font-bold">{group} ({keys.length})</summary>
+            <div className="grid gap-4 sm:grid-cols-2 pb-4">
             {([
-              ["heading", "Headline", "Find your exam. Practice with real mock tests."],
-              ["description", "Supporting text", "Study notes, solved MCQs and timed mock tests for exams across India."],
-              ["search_placeholder", "Search placeholder", "Search by exam name"],
-              ["browse_label", "Browse button", "Browse Exams"],
-              ["mock_label", "Free mock button", "Try a Free Mock Test"],
-              ["preview_title", "CBT preview title", "CBT preview"],
-              ["html_note", "HTML test information", "Select kits include HTML tests that open in a browser on phone or PC."],
+              ...Object.entries(studentDefaults).map(([key,placeholder])=>[key as keyof typeof studentDefaults, key.replaceAll("_"," "),placeholder] as const),
+              ["state_ids","State category IDs (comma separated)","Only active categories will appear"],
+              ["upcoming_ids","Upcoming exam kit IDs (comma separated)","Update after each notice"],
               ["shortcut_ids", "Category IDs, comma separated", "ssc, railways, banking, rajasthan, central_teaching, upsc"],
               ["sample_course", "Featured PDF sample course ID or slug", "Leave blank to hide the featured sample"],
-            ] as const).map(([key, label, placeholder]) => (
+            ] as const).filter(([key])=>keys.includes(key)).map(([key, label, placeholder]) => (
               <label key={key} className="block">
                 <span className={labelCls}>{label}</span>
                 <input className={inputCls} placeholder={placeholder}
@@ -1107,6 +1122,19 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   })} />
               </label>
             ))}
+            </div></details>)}
+            {(["mobile_nav","personal","practice_enabled"] as const).map(key=><label key={key}>
+              <input type="checkbox" checked={settings.homepage?.discovery_hero?.[key]!==false}
+                onChange={e=>handleNestedChange("homepage","discovery_hero",{...settings.homepage?.discovery_hero,[key]:e.target.checked})}/> {key.replaceAll("_"," ")}
+            </label>)}
+            <label>Interactive sample
+              <select className={inputCls} value={settings.homepage?.discovery_hero?.preview_id||"maths"} onChange={e=>handleNestedChange("homepage","discovery_hero",{...settings.homepage?.discovery_hero,preview_id:e.target.value})}>
+                <option value="maths">Percentages</option><option value="series">Number series</option><option value="speed">Speed</option>
+              </select>
+            </label>
+            <label className="sm:col-span-2">Real student reviews only, with consent. One per line, public first name | review
+              <textarea className={inputCls} value={settings.homepage?.discovery_hero?.testimonials||""} onChange={e=>handleNestedChange("homepage","discovery_hero",{...settings.homepage?.discovery_hero,testimonials:e.target.value})}/>
+            </label>
           </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

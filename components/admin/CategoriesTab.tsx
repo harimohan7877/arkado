@@ -57,6 +57,7 @@ type DrillLevel = "categories" | "boards" | "exams" | "kits";
 export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
+  const [kitsUnavailable, setKitsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -210,11 +211,14 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
         headers: authHeaders,
         cache: "no-store",
       });
-      if (res.ok) {
+      if (!res.ok) throw new Error("Live kits unavailable");
+      {
+        setKitsUnavailable(false);
         const data = await res.json();
         setCourses(Array.isArray(data) ? data : []);
       }
     } catch (err) {
+      setKitsUnavailable(true);
       console.error("Failed to load courses for exam kits:", err);
     } finally {
       setLoadingCourses(false);
@@ -314,18 +318,8 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
         }));
         showToast("लोगो इमेज सफलतापूर्वक अपलोड हुई!", "success");
       }
-    } catch (err: any) {
-      // Base64 fallback if server upload endpoint had issue
-      const reader = new FileReader();
-      reader.onload = () => {
-        const base64 = reader.result as string;
-        setEditFormData((prev: any) => ({
-          ...prev,
-          logo_url: base64,
-        }));
-        showToast("इमेज लोड हो गई!", "success");
-      };
-      reader.readAsDataURL(file);
+    } catch {
+      showToast("लोगो अपलोड नहीं हुआ। पुराना लोगो सुरक्षित है।", "warning");
     } finally {
       setUploadingImage(false);
     }
@@ -527,24 +521,9 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
     if (!currentExam) return;
     setEditingKitId(null);
     setKitFormData({
-      title: `${currentExam.short_name || currentExam.name} - 1000+ MCQs Book`,
-      badge: "1000 MCQs",
-      short_description: `${currentExam.name} हेतु नए परीक्षा पैटर्न पर आधारित 1000+ महत्वपूर्ण वस्तुनिष्ठ प्रश्नोत्तर (MCQs) व्याख्या सहित।`,
-      original_price: 499,
-      price: 99,
-      discount_percent: 80,
-      pages_count: "320+ Pages",
-      format: "Printable PDF",
-      language: "हिन्दी (Hindi)",
-      cover_image: currentExam.logo_url || "",
-      sample_pdf_url: "",
-      drive_url: "",
-      is_active: true,
-      highlights: [
-        "1000+ विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs) व्याख्या सहित",
-        "विगत वर्षों के पैटर्न पर आधारित महत्वपूर्ण प्रश्न",
-        "प्रिंट हेतु तैयार A4 साइज साफ-सुथरी PDF",
-      ],
+      title: "", badge: "", short_description: "", original_price: 0, price: 0, discount_percent: 0,
+      pages_count: "", format: "Printable PDF", language: "हिन्दी (Hindi)",
+      cover_image: currentExam.logo_url || "", sample_pdf_url: "", drive_url: "", is_active:false, highlights: [],
     });
     setShowKitModal(true);
   };
@@ -553,10 +532,10 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
     setEditingKitId(kit.id);
     setKitFormData({
       ...kit,
-      original_price: kit.original_price || 499,
-      price: kit.price || 99,
-      discount_percent: kit.discount_percent || 80,
-      badge: kit.badge || "1000 MCQs",
+      original_price: kit.original_price || kit.price || 0,
+      price: kit.price || 0,
+      discount_percent: kit.discount_percent || 0,
+      badge: kit.badge || "",
       sample_pdf_url: kit.sample_pdf_url || "",
       drive_url: kit.drive_url || "",
       highlights: Array.isArray(kit.highlights) ? kit.highlights : [],
@@ -573,15 +552,15 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
       const url = isEdit ? `/api/admin/courses/${editingKitId}` : "/api/admin/courses";
       const method = isEdit ? "PUT" : "POST";
 
-      const orig = Number(kitFormData.original_price || 499);
-      const prc = Number(kitFormData.price || 99);
+      const prc = Number(kitFormData.price);
+      const orig = Number(kitFormData.original_price || prc);
       const disc = orig > 0 ? Math.round(((orig - prc) / orig) * 100) : 0;
 
       const baseSlug = (kitFormData.title || "kit")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
-      const slug = isEdit && kitFormData.slug ? kitFormData.slug : `${baseSlug}-${Date.now().toString().slice(-4)}`;
+      const slug = isEdit && kitFormData.slug ? kitFormData.slug : `${baseSlug}-${Date.now().toString()}`;
 
       const payload = {
         ...kitFormData,
@@ -685,14 +664,9 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
           return;
         }
       }
-      throw new Error("Upload fallback");
+      throw new Error("Upload failed");
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setKitFormData((prev: any) => ({ ...prev, cover_image: reader.result as string }));
-        showToast("इमेज लोड हो गई!", "success");
-      };
-      reader.readAsDataURL(file);
+      showToast("कवर अपलोड नहीं हुआ। दोबारा कोशिश करें।", "warning");
     } finally {
       setUploadingKitImage(false);
     }
@@ -845,6 +819,13 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
         k.short_description?.toLowerCase().includes(q)
     );
   }, [courses, currentExam, searchQuery]);
+
+  if (kitsUnavailable) return (
+    <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+      लाइव किट सूची उपलब्ध नहीं है। पुरानी जानकारी से बदलाव रोक दिए गए हैं।
+      <button type="button" className="ml-3 rounded-lg bg-amber-900 px-4 py-3 text-white" disabled={loadingCourses} onClick={fetchCourses}>फिर कोशिश करें</button>
+    </div>
+  );
 
   if (loading) {
     return (
@@ -1882,7 +1863,7 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
                     type="number"
                     min="1"
                     required
-                    value={kitFormData.price || 99}
+                    value={kitFormData.price || ""}
                     onChange={(e) => setKitFormData({ ...kitFormData, price: Number(e.target.value) })}
                     className="w-full text-xs font-mono font-bold bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-900 outline-none focus:border-emerald-500 focus:bg-white"
                   />
@@ -1895,7 +1876,7 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
                   <input
                     type="number"
                     min="1"
-                    value={kitFormData.original_price || 499}
+                    value={kitFormData.original_price || ""}
                     onChange={(e) => setKitFormData({ ...kitFormData, original_price: Number(e.target.value) })}
                     className="w-full text-xs font-mono bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-900 outline-none focus:border-emerald-500 focus:bg-white"
                   />

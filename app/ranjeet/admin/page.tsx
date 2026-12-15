@@ -7,6 +7,7 @@ import CategoriesTab from "@/components/admin/CategoriesTab";
 import FeaturedTab from "@/components/admin/FeaturedTab";
 import ExamsTab from "@/components/admin/ExamsTab";
 import CoursesTab from "@/components/admin/CoursesTab";
+import {queueAge,type CourseIssue} from "@/lib/admin-queue";
 import OrdersTab, { type OrderSubTab } from "@/components/admin/OrdersTab";
 import SettingsTab from "@/components/admin/SettingsTab";
 import SectionsTab from "@/components/admin/SectionsTab";
@@ -32,6 +33,7 @@ interface AlertOrderItem {
   name: string;
   amount: number;
   hours_ago: number;
+  minutes: number|null;
 }
 
 interface AlertCourseItem {
@@ -49,6 +51,12 @@ interface StatsAlerts {
 }
 
 interface Stats {
+  activeCourses:number;
+  previewsToCheck:number;
+  incomplete:boolean;
+  ordersReady:boolean;
+  coursesReady:boolean;
+  sources:Record<string,{source:string;timestamp:number}>;
   totalUsers: number;
   totalPaidUsers: number;
   totalGuests: number;
@@ -56,11 +64,11 @@ interface Stats {
   totalRevenue: number;
   totalOrders?: number;
   warning?: string;
-  alerts?: StatsAlerts;
+  alerts?: StatsAlerts | null;
   storage?: {
     jsonStoreBytes: number;
-    uploads: { files: number; bytes: number };
-    dbRows: { orders: number; products: number };
+    uploads: { files: number; bytes: number; source:string } | null;
+    dbRows: { orders: number|null; products: number|null };
   };
   visitors?: {
     available: boolean;
@@ -94,6 +102,7 @@ const NAV_ITEMS: { id: TabType; label: string; short: string; icon: string }[] =
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabType>("categories");
+  const [issue,setIssue]=useState<CourseIssue>("all");
   const [orderTab, setOrderTab] = useState<OrderSubTab>("pending");
   const [stats, setStats] = useState<Stats | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
@@ -115,6 +124,7 @@ export default function AdminDashboardPage() {
   };
 
   const fetchStats = async () => {
+    setStats(null);
     setLoadingStats(true);
     try {
       const res = await fetch("/api/admin/stats", { headers: getAuthHeaders() });
@@ -145,9 +155,9 @@ export default function AdminDashboardPage() {
     <div className="min-h-screen bg-stone-100 flex flex-col font-sans">
       {/* Top Header */}
       <header className="bg-white border-b border-stone-200 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-16 py-2 flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center gap-4">
-            <div className="relative h-9 w-32">
+            <div className="relative h-8 w-24 sm:h-9 sm:w-32">
               <Image
                 src="/logo.svg"
                 alt="Arkado"
@@ -162,12 +172,12 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="contents sm:flex sm:items-center sm:gap-3">
             {activeTab === "categories" && (
-              <>
+              <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto">
                 <CategoryGridControl getAuthHeaders={getAuthHeaders} />
                 <CategoryExportButton getAuthHeaders={getAuthHeaders} />
-              </>
+              </div>
             )}
             <a
               href="/"
@@ -176,7 +186,7 @@ export default function AdminDashboardPage() {
               className="text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-xl transition-colors flex items-center gap-1"
             >
               <span>🌐</span>
-              <span>वेबसाइट देखें</span>
+              <span className="sr-only sm:not-sr-only">वेबसाइट देखें</span>
             </a>
             <button
               onClick={handleLogout}
@@ -193,10 +203,10 @@ export default function AdminDashboardPage() {
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+              onClick={() => {setIssue("all"); setOrderTab("pending"); setActiveTab(item.id)}}
+              aria-pressed={activeTab===item.id} className={`min-h-11 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === item.id
-                  ? "bg-amber-600 text-white shadow-xs"
+                  ? "bg-amber-800 text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
               }`}
             >
@@ -213,45 +223,63 @@ export default function AdminDashboardPage() {
         {activeTab === "featured" && <FeaturedTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "sections" && <SectionsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "exams" && <ExamsTab getAuthHeaders={getAuthHeaders} />}
-        {activeTab === "courses" && <CoursesTab getAuthHeaders={getAuthHeaders} />}
+        {activeTab === "courses" && <CoursesTab initialIssue={issue} getAuthHeaders={getAuthHeaders} />}
         {activeTab === "settings" && <SettingsTab getAuthHeaders={getAuthHeaders} />}
 
         {activeTab === "dashboard" && (
           <div className="space-y-4">
-            {/* Pending work alerts */}
+            {!loadingStats && (!stats || stats.incomplete) && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              लाइव डेटा उपलब्ध नहीं है — {[!stats?.ordersReady && "ऑर्डर",!stats?.coursesReady && "किट"].filter(Boolean).join(", ")}।
+              <button className="ml-3 min-h-11 font-bold underline" onClick={fetchStats}>फिर जाँचें</button>
+            </div>}
+            {stats && !loadingStats && <div className="flex flex-wrap items-center gap-3 text-xs text-stone-700">
+              {["orders","courses","categories"].map(key=>{
+                const info=stats.sources?.[key];
+                return <span key={key}>{key} · {info?.source || "unavailable"} {info && new Date(info.timestamp).toLocaleTimeString("en-IN")}</span>
+              })}
+              <button onClick={fetchStats} className="min-h-11 font-bold underline">Refresh</button>
+            </div>}
             {!loadingStats && stats?.alerts && (
-              <div
-                className={`border rounded-2xl p-5 shadow-xs ${
-                  stats.alerts.stalePendingOrders.count > 0 ||
-                  stats.alerts.undeliveredPaid.count > 0 ||
-                  stats.alerts.coursesNoDrive.count > 0
-                    ? "bg-red-50 border-red-200"
-                    : stats.alerts.pendingOrders > 0 ||
-                      stats.alerts.coursesNoCover.count > 0 ||
-                      stats.alerts.coursesNoSample.count > 0
-                    ? "bg-amber-50 border-amber-200"
-                    : "bg-emerald-50 border-emerald-200"
-                }`}
-              >
-                <h2 className="text-sm font-extrabold text-stone-900 flex items-center gap-2">
-                  <span>⚠️</span> ध्यान देने वाले काम
-                </h2>
+              <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs">
+                <h2 className="font-extrabold text-stone-900">आज के काम</h2>
                 {stats.alerts.stalePendingOrders.count === 0 &&
                 stats.alerts.undeliveredPaid.count === 0 &&
                 stats.alerts.pendingOrders === 0 &&
                 stats.alerts.coursesNoCover.count === 0 &&
                 stats.alerts.coursesNoSample.count === 0 &&
-                stats.alerts.coursesNoDrive.count === 0 ? (
+                stats.alerts.coursesNoDrive.count === 0 && !stats.previewsToCheck && !stats.incomplete ? (
                   <p className="text-xs text-emerald-700 font-semibold mt-2">
                     ✅ सब बढ़िया है — कोई pending काम नहीं है।
                   </p>
                 ) : (
                   <div className="mt-3 space-y-2.5">
-                    {stats.alerts.stalePendingOrders.count > 0 && (
+                    {stats.ordersReady && stats.alerts.undeliveredPaid.count > 0 && (
+                      <div className="bg-white rounded-xl border border-amber-200 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-amber-800">
+                            🟠 {stats.alerts.undeliveredPaid.count} भुगतान वाले ऑर्डर की डिलीवरी बाकी है। सबसे पुराने पहले, समय ऑर्डर बनने से।
+                          </p>
+                          <button
+                            onClick={() => { setOrderTab("link_pending"); setActiveTab("orders"); }}
+                            className="text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
+                          >
+                            Orders देखो
+                          </button>
+                        </div>
+                        <div className="mt-2 space-y-1">
+                          {stats.alerts.undeliveredPaid.items.map((o) => (
+                            <p key={o.order_id} className="text-[11px] text-stone-600 font-mono">
+                              {o.order_id} • {o.name} • ₹{o.amount} • <strong className={(o.minutes??0)>=60?"text-red-800":"text-amber-900"}>{queueAge(o.minutes)}</strong>
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {stats.ordersReady && stats.alerts.stalePendingOrders.count > 0 && (
                       <div className="bg-white rounded-xl border border-red-200 p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-xs font-bold text-red-800">
-                            🔴 {stats.alerts.stalePendingOrders.count} order 24 घंटे से ज्यादा से pending — payment verify karo
+                            {stats.alerts.stalePendingOrders.count} ऑर्डर 24 घंटे से लंबित हैं। भुगतान जाँचें।
                           </p>
                           <button
                             onClick={() => { setOrderTab("pending"); setActiveTab("orders"); }}
@@ -269,66 +297,45 @@ export default function AdminDashboardPage() {
                         </div>
                       </div>
                     )}
-                    {stats.alerts.undeliveredPaid.count > 0 && (
-                      <div className="bg-white rounded-xl border border-amber-200 p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-amber-800">
-                            🟠 {stats.alerts.undeliveredPaid.count} paid order ki delivery बाकी है
-                          </p>
-                          <button
-                            onClick={() => { setOrderTab("link_pending"); setActiveTab("orders"); }}
-                            className="text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
-                          >
-                            Orders देखो
-                          </button>
-                        </div>
-                        <div className="mt-2 space-y-1">
-                          {stats.alerts.undeliveredPaid.items.map((o) => (
-                            <p key={o.order_id} className="text-[11px] text-stone-600 font-mono">
-                              {o.order_id} • {o.name} • ₹{o.amount}
-                            </p>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {stats.alerts.pendingOrders > stats.alerts.stalePendingOrders.count && (
+                    {stats.ordersReady && stats.alerts.pendingOrders > stats.alerts.stalePendingOrders.count && (
                       <p className="text-xs text-stone-600 font-semibold px-1">
                         ⏳ कुल {stats.alerts.pendingOrders} orders payment-verification के इंतज़ार में हैं।
                       </p>
                     )}
-                    {stats.alerts.coursesNoDrive.count > 0 && (
+                    {stats.coursesReady && stats.previewsToCheck>0 && <button className="min-h-11 text-sm font-bold text-amber-900 underline" onClick={()=>{setIssue("demo");setActiveTab("courses")}}>{stats.previewsToCheck} डेमो का मिलान करें →</button>}
+                    {stats.coursesReady && stats.alerts.coursesNoDrive.count > 0 && (
                       <div className="bg-white rounded-xl border border-red-200 p-3 flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-red-800">
-                          🔴 {stats.alerts.coursesNoDrive.count} courses में drive link नहीं — approve ke baad deliver nahi ho payega!
+                          🔴 {stats.alerts.coursesNoDrive.count} किट में डिलीवरी लिंक बाकी है। भुगतान के बाद 1 घंटे में लिंक भेजना होगा।
                         </p>
                         <button
-                          onClick={() => setActiveTab("courses")}
+                          onClick={() => {setIssue("drive");setActiveTab("courses")}}
                           className="text-[11px] font-bold text-red-700 bg-red-100 hover:bg-red-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
                         >
                           Courses देखो
                         </button>
                       </div>
                     )}
-                    {stats.alerts.coursesNoCover.count > 0 && (
+                    {stats.coursesReady && stats.alerts.coursesNoCover.count > 0 && (
                       <div className="bg-white rounded-xl border border-amber-200 p-3 flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-amber-800">
                           🟡 {stats.alerts.coursesNoCover.count} courses में cover image नहीं है
                         </p>
                         <button
-                          onClick={() => setActiveTab("courses")}
+                          onClick={() => {setIssue("cover");setActiveTab("courses")}}
                           className="text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
                         >
                           Courses देखो
                         </button>
                       </div>
                     )}
-                    {stats.alerts.coursesNoSample.count > 0 && (
+                    {stats.coursesReady && stats.alerts.coursesNoSample.count > 0 && (
                       <div className="bg-white rounded-xl border border-amber-200 p-3 flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-amber-800">
                           🟡 {stats.alerts.coursesNoSample.count} courses में sample PDF नहीं है
                         </p>
                         <button
-                          onClick={() => setActiveTab("courses")}
+                          onClick={() => {setIssue("sample");setActiveTab("courses")}}
                           className="text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
                         >
                           Courses देखो
@@ -346,20 +353,20 @@ export default function AdminDashboardPage() {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
                 <div className="p-4 bg-stone-50 rounded-xl border border-stone-200">
-                  <div className="text-xl font-extrabold text-stone-900">{stats?.totalUsers || 0}</div>
-                  <div className="text-xs text-stone-500 mt-1">कुल उपयोगकर्ता</div>
+                  <div className="text-xl font-extrabold text-stone-900">{!stats?.coursesReady ? "—" : stats?.activeCourses ?? "—"}</div>
+                  <div className="text-xs text-stone-500 mt-1">सक्रिय किट</div>
                 </div>
                 <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200">
-                  <div className="text-xl font-extrabold text-emerald-800">₹{stats?.totalRevenue || 0}</div>
+                  <div className="text-xl font-extrabold text-emerald-800">{!stats?.ordersReady ? "—" : `₹${stats.totalRevenue}`}</div>
                   <div className="text-xs text-emerald-600 mt-1">कुल आय</div>
                 </div>
                 <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
-                  <div className="text-xl font-extrabold text-amber-800">{stats?.totalOrders || 0}</div>
+                  <div className="text-xl font-extrabold text-amber-800">{!stats?.ordersReady ? "—" : stats?.totalOrders ?? "—"}</div>
                   <div className="text-xs text-amber-600 mt-1">कुल ऑर्डर्स</div>
                 </div>
                 <div className="p-4 bg-sky-50 rounded-xl border border-sky-200">
-                  <div className="text-xl font-extrabold text-sky-800">{stats?.totalChats || 0}</div>
-                  <div className="text-xs text-sky-600 mt-1">AI वार्ताएं</div>
+                  <div className="text-xl font-extrabold text-sky-800">{!stats?.coursesReady ? "—" : stats?.previewsToCheck ?? "—"}</div>
+                  <div className="text-xs text-sky-600 mt-1">डेमो मिलान बाकी</div>
                 </div>
               </div>
             )}
@@ -377,16 +384,16 @@ export default function AdminDashboardPage() {
                   <div className="text-xs text-stone-500 mt-1">JSON डेटा (courses, orders, settings…)</div>
                 </div>
                 <div className="p-4 bg-stone-50 rounded-xl border border-stone-200">
-                  <div className="text-lg font-extrabold text-stone-900">{formatBytes(stats.storage.uploads.bytes)}</div>
-                  <div className="text-xs text-stone-500 mt-1">अपलोड की हुई images ({stats.storage.uploads.files} files)</div>
+                  <div className="text-lg font-extrabold text-stone-900">{stats.storage.uploads ? formatBytes(stats.storage.uploads.bytes) : "—"}</div>
+                  <div className="text-xs text-stone-500 mt-1">{stats.storage.uploads ? `${stats.storage.uploads.source} · ${stats.storage.uploads.files} files` : "स्टोरेज की पुष्टि नहीं हुई"}</div>
                 </div>
                 <div className="p-4 bg-stone-50 rounded-xl border border-stone-200">
-                  <div className="text-lg font-extrabold text-stone-900">{stats.storage.dbRows.orders + stats.storage.dbRows.products}</div>
-                  <div className="text-xs text-stone-500 mt-1">DB rows ({stats.storage.dbRows.orders} orders + {stats.storage.dbRows.products} products)</div>
+                  <div className="text-lg font-extrabold text-stone-900">{stats.incomplete ? "—" : Number(stats.storage.dbRows.orders) + Number(stats.storage.dbRows.products)}</div>
+                  <div className="text-xs text-stone-500 mt-1">DB rows {stats.incomplete ? "" : `(${stats.storage.dbRows.orders} orders + ${stats.storage.dbRows.products} products)`}</div>
                 </div>
               </div>
               <p className="text-[11px] text-stone-400">
-                Free plan reference: 500 MB database / 1 GB file storage — abhi usage bahut kam hai, chinta ki baat nahi.
+                ये स्टोरेज आँकड़े हैं। डेटा डाउनलोड और बचे हुए कोटे की जानकारी Supabase में जाँचें।
               </p>
               <button
                 onClick={async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import {oldestFirst} from "@/lib/admin-queue";
 import { WhatsappIcon } from "@/components/icons";
 
 export interface Order {
@@ -48,7 +49,8 @@ export type OrderSubTab = "pending" | "link_pending" | "approved" | "fake" | "al
 
 export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], initialTab = "pending" }: OrdersTabProps) {
   const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [available,setAvailable] = useState(false);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<OrderSubTab>(initialTab);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -66,10 +68,12 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       const res = await fetch("/api/admin/orders", { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
+        if(res.headers.get("X-Arkado-Source")!=="primary" || !Array.isArray(data)) throw new Error("Unavailable");
         setOrders(data);
-      }
+        setAvailable(true);
+      } else throw new Error("Unavailable");
     } catch (err) {
-      console.error(err);
+      setAvailable(false);
       setMessage({ type: "error", text: "ऑर्डर्स लोड करने में त्रुटि आई।" });
     } finally {
       setLoading(false);
@@ -421,8 +425,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
         (o.course_title || "").toLowerCase().includes(q)
       );
     })
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort((a,b)=>activeTab==="link_pending"?oldestFirst(a,b):oldestFirst(b,a));
 
+  if (!available) return <div role="status" className="rounded-xl bg-white p-6">{loading?"ऑर्डर लोड हो रहे हैं…":"लाइव ऑर्डर उपलब्ध नहीं हैं।"} {!loading&&<button onClick={fetchOrders} className="min-h-11 underline">फिर जाँचें</button>}</div>;
   const stats = {
     total: orders.length,
     pending: pendingOrders.length,
@@ -700,7 +705,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                   const phoneDigits = (order.customer_phone || order.phone || "").replace(/\D/g, "").slice(-10);
                   const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
                   const isFailed = order.payment_status === "failed";
-                  const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
+                  const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
                   const isApproving = approvingId === order.id;
                   const isActing = actionId === order.id;
 
@@ -958,7 +963,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           filteredOrders.map((order) => {
             const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
             const isFailed = order.payment_status === "failed";
-            const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
+            const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
             const isApproving = approvingId === order.id;
             const isActing = actionId === order.id;
             const phoneDigits = (order.customer_phone || order.phone || "").replace(/\D/g, "").slice(-10);
@@ -1192,7 +1197,7 @@ function OrderDetailCard({
 }) {
   const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
   const isFailed = order.payment_status === "failed";
-  const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
+  const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
   const [note, setNote] = useState(order.admin_note || "");
   const [savingNote, setSavingNote] = useState(false);
   const [noteMsg, setNoteMsg] = useState("");

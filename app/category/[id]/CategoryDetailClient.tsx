@@ -4,13 +4,15 @@ import { useState, useEffect, useMemo, use } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import CartNavbar from "@/components/CartNavbar";
+import {examSlug} from "@/lib/exam-slug";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import { Category, Exam, Course } from "@/lib/store-types";
 import { fetchWithCache, useSettings } from "@/lib/store-hooks";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
-import { DEFAULT_SETTINGS, getCleanWhatsAppNumber, getBundleCardStyle } from "@/lib/default-settings";
+import { getCleanWhatsAppNumber, getBundleCardStyle } from "@/lib/default-settings";
 import { SearchIcon, CloseIcon, ChevronRightIcon, ArrowRightIcon, SparklesIcon, CheckIcon } from "@/components/icons";
 import { useCart } from "@/components/CartProvider";
 
@@ -105,7 +107,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
   if (loading && !category) {
     return (
       <div className="min-h-screen flex flex-col bg-stone-50">
-        <Navbar />
+        <CartNavbar />
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-6 animate-pulse">
           {/* Breadcrumb skeleton */}
           <div className="h-4 w-44 bg-stone-200 rounded" />
@@ -144,7 +146,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
   if (!category) {
     return (
       <div className="min-h-screen flex flex-col bg-stone-50">
-        <Navbar />
+        <CartNavbar />
         <main className="max-w-xl mx-auto px-4 py-24 text-center flex-1 space-y-4">
           <div className="w-16 h-16 rounded-full bg-stone-100 flex items-center justify-center mx-auto text-stone-400">
             <SearchIcon size={28} />
@@ -318,12 +320,10 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                     c.is_active !== false
                 );
                 const hasMultipleKits = examKits.length > 1;
-                const matchedCourse = examKits[0] || courses.find(
-                  (c) => (c.title && exam.name && c.title.toLowerCase().includes(exam.name.toLowerCase().split(" ")[0]))
-                );
-                const examHref = hasMultipleKits
-                  ? `/course/${exam.slug || exam.id}`
-                  : `/course/${matchedCourse?.slug || matchedCourse?.id || exam.id}`;
+                const matchedCourse = examKits[0];
+                const examHref = hasMultipleKits || !matchedCourse
+                  ? `/exams/${examSlug(exam)}`
+                  : `/course/${matchedCourse.slug || matchedCourse.id}`;
 
                 return (
                   <div
@@ -365,13 +365,13 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {hasMultipleKits ? (
+                        {!matchedCourse ? null : hasMultipleKits ? (
                           <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                            ● {examKits.length} Study Kits &amp; Books • from ₹{applySale(Math.min(...examKits.map((k) => k.price || 99)), getSalePct(settings))}
+                            ● {examKits.length} Study Kits &amp; Books • from ₹{applySale(Math.min(...examKits.map((k) => k.price)), getSalePct(settings))}
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                            ● Selection Kit Available • ₹{applySale(matchedCourse?.price || 199, getSalePct(settings))}
+                            ● Selection Kit Available • ₹{applySale(matchedCourse.price, getSalePct(settings))}
                           </span>
                         )}
                         {exam.status && (
@@ -387,10 +387,10 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                         href={examHref}
                         className="btn-primary flex-1 py-2 px-3 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs whitespace-nowrap"
                       >
-                        {hasMultipleKits ? `Browse ${examKits.length} Kits →` : "Study Kit & Buy →"}
+                        {hasMultipleKits ? `Browse ${examKits.length} Kits →` : matchedCourse ? "Study Kit & Buy →" : "View exam →"}
                       </Link>
                       <a
-                        href={`https://wa.me/${DEFAULT_SETTINGS.whatsapp_support_number}?text=${encodeURIComponent(
+                        href={`https://wa.me/${getCleanWhatsAppNumber(settings)}?text=${encodeURIComponent(
                           `Hello, I want study material for ${exam.name} (${category.name}).`
                         )}`}
                         target="_blank"

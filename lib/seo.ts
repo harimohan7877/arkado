@@ -22,12 +22,8 @@ export function getSiteUrl(): string {
 /** Server-side fetch of the public course catalog. Never throws. */
 export async function fetchCoursesServer(): Promise<CourseBundle[]> {
   try {
-    const res = await fetch(`${getSiteUrl()}/api/courses`, {
-      next: { revalidate: 86400 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
+    const data = await getPublicCatalog();
+    return data.filter(c => c.is_active) as CourseBundle[];
   } catch {
     return [];
   }
@@ -51,6 +47,7 @@ export const fetchSingleCourseServer = cache(
         .eq("id", id)
         .maybeSingle();
       if (!error && p) {
+        if(p.is_active===false) return undefined;
         let meta: Record<string, unknown> = {};
         try {
           if (typeof p.description === "string" && /^[{\[]/.test(p.description.trim())) {
@@ -99,13 +96,18 @@ export async function fetchCategoriesServer(): Promise<Category[]> {
 /** Server-side fetch of all active exams (across categories). Never throws. */
 export async function fetchExamsServer(): Promise<Exam[]> {
   try {
-    const res = await fetch(`${getSiteUrl()}/api/exams`, {
-      next: { revalidate: 86400 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const list = Array.isArray(data) ? data : data.exams;
-    return Array.isArray(list) ? list : [];
+    // The server already has the category tree. Avoid a second HTTP request
+    // and the price aggregation intended for the interactive directory.
+    type Tree = Category & { boards?: { is_active: boolean; short_name?: string; name: string; board_id?: string; exams?: Exam[] }[] };
+    const categories = await getStoreData<Tree[]>("categories", "data/categories.json", []);
+    return categories.filter(c => c.is_active).flatMap(c =>
+      (c.boards || []).filter(b => b.is_active).flatMap(b =>
+        (b.exams || []).filter(e => e.is_active).map(e => ({
+          ...e, id: String(e.id), category_id: c.id, category_name: c.name,
+          board: b.short_name || b.name, board_id: b.board_id,
+        }))
+      )
+    );
   } catch {
     return [];
   }
@@ -116,7 +118,7 @@ export function findExamById(exams: Exam[], id: string): Exam | undefined {
   const clean = id.toLowerCase().trim();
   return (
     exams.find((e) => e.slug === id || e.id === id) ||
-    exams.find((e) => e.slug?.toLowerCase() === clean || e.id.toLowerCase() === clean)
+    exams.find((e) => e.slug?.toLowerCase() === clean || String(e.id).toLowerCase() === clean)
   );
 }
 
@@ -133,7 +135,7 @@ export function findCourseById(
   const clean = id.toLowerCase().trim();
   return (
     courses.find((c) => c.slug === id || c.id === id) ||
-    courses.find((c) => c.slug?.toLowerCase().includes(clean))
+    courses.find((c) => c.slug?.toLowerCase() === clean || String(c.id).toLowerCase() === clean)
   );
 }
 

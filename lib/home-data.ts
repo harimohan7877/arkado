@@ -46,9 +46,9 @@ async function loadFeaturedConfig(): Promise<FeaturedStore> {
 function matchFeaturedItem(allCourses: any[], featItem: any): any | undefined {
   return (
     allCourses.find((c) => c.id === featItem.id || c.slug === featItem.id) ||
-    allCourses.find((c) => c.exam_id === featItem.id) ||
+    allCourses.find((c) => c.is_active && String(c.exam_id) === String(featItem.id)) ||
     allCourses.find(
-      (c) => featItem.name && c.title?.toLowerCase().includes(featItem.name.toLowerCase().split(" ")[0])
+      (c) => featItem.name && c.title?.trim().toLowerCase() === featItem.name.trim().toLowerCase()
     )
   );
 }
@@ -66,10 +66,10 @@ export function buildFeaturedCourses(
 
   for (const featItem of configList) {
     const matched = matchFeaturedItem(allCourses, featItem);
-    if (matched && !usedIds.has(matched.id)) {
+    if (matched && (includeInactive || matched.is_active) && !usedIds.has(matched.id)) {
       result.push({
         ...matched,
-        is_active: true,
+        is_active: matched.is_active,
         is_featured: true,
         featured_priority: featItem.priority || result.length + 1,
       });
@@ -108,10 +108,10 @@ export function buildNewArrivalCourses(
 
   for (const arrItem of configList) {
     const matched = matchFeaturedItem(allCourses, arrItem);
-    if (matched && !usedIds.has(matched.id)) {
+    if (matched && (includeInactive || matched.is_active) && !usedIds.has(matched.id)) {
       result.push({
         ...matched,
-        is_active: true,
+        is_active: matched.is_active,
         is_new_arrival: true,
         new_arrival_priority: arrItem.priority || result.length + 1,
       });
@@ -179,16 +179,17 @@ export function buildPublicCourses(
 
 // CourseCards and the search hero only need a card summary. Full syllabi and
 // CBT links are rendered on the individual kit page.
-function summarizeHomeCourse(course: any) {
+export function summarizeHomeCourse(course: any) {
   const {
-    id, exam_id, category_id, slug, title, short_description, subjects, badge,
+    id, is_active, exam_id, category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
-    cover_image, sample_pdf_url, bundle_items,
+    cover_image, sample_pdf_url, bundle_items, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   } = course;
   return {
-    id, exam_id, category_id, slug, title, short_description, subjects, badge,
+    id, is_active, exam_id: String(exam_id ?? ""), category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
     cover_image, sample_pdf_url, bundle_items,
+    ...(demo_html_mock_enabled ? {demo_html_mock_enabled,demo_html_mock_url,verified_demo_html_mock_url}:{}),
   };
 }
 
@@ -198,7 +199,8 @@ export async function getPublicCategories(): Promise<any[]> {
   const active = categories.filter((c) => c.is_active === true);
   active.sort((a, b) => (a.priority || 0) - (b.priority || 0));
   return active.map((c) => {
-    const activeExams = (c.boards || []).flatMap((b: any) =>
+    const boards = (c.boards || []).filter((b: any) => b.is_active);
+    const activeExams = boards.flatMap((b: any) =>
       (b.exams || []).filter((e: any) => e.is_active)
     );
     return {
@@ -210,8 +212,9 @@ export async function getPublicCategories(): Promise<any[]> {
       color: c.color || "bg-amber-600",
       priority: c.priority,
       is_active: c.is_active,
-      exam_ids: c.exam_ids || activeExams.map((e: any) => e.id),
-      exam_count: activeExams.length || (c.exam_ids || []).length,
+      state_or_group: c.state_or_group,
+      exam_ids: c.boards?.length ? activeExams.map((e: any) => e.id) : c.exam_ids || [],
+      exam_count: c.boards?.length ? activeExams.length : (c.exam_ids || []).length,
       viral_names: c.viral_names || [],
       sub_preview: c.sub_preview || "",
       description: c.description || "",

@@ -48,10 +48,6 @@ export default function CategoriesSection({ categories, title, initialSettings }
     return list;
   }, [categories, searchQuery]);
 
-  const totalExamsCount = useMemo(() => {
-    return categories.reduce((sum, c) => sum + (c.exam_count || c.exam_ids?.length || 0), 0);
-  }, [categories]);
-
   const sectionTitle = title || settings?.homepage?.categories_section_title || "Browse Top Categories";
 
   const cardStyle = settings?.homepage?.category_card_style || {};
@@ -119,11 +115,8 @@ export default function CategoriesSection({ categories, title, initialSettings }
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-            <h2 className="text-sm font-bold text-amber-800 uppercase tracking-wider">{sectionTitle}</h2>
+            <h2 className="text-xl font-extrabold text-stone-950 tracking-tight">{sectionTitle}</h2>
           </div>
-          <span className="text-xs text-stone-500 font-medium">
-            {categories.length} categories • {totalExamsCount}+ exams
-          </span>
         </div>
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <div className="relative min-w-0 flex-1 sm:w-60">
@@ -131,7 +124,7 @@ export default function CategoriesSection({ categories, title, initialSettings }
             <input
               id="homepage-category-search"
               type="search"
-              placeholder={`Search ${categories.length} categories...`}
+              placeholder={`Search categories`}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="min-h-11 w-full appearance-none pl-9 pr-10 py-2 [&::-webkit-search-cancel-button]:hidden bg-white rounded-full border border-stone-300 text-xs placeholder:text-stone-400 focus:outline-none focus:border-amber-600 shadow-2xs"
@@ -145,10 +138,10 @@ export default function CategoriesSection({ categories, title, initialSettings }
           </div>
           <Link
             href="/exams"
-            className="min-h-11 shrink-0 whitespace-nowrap px-3 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
+            className="min-h-11 shrink-0 whitespace-nowrap px-3 py-2 rounded-full bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
           >
             <GridIcon size={12} />
-            All Exams ({totalExamsCount})
+            All Exams
           </Link>
         </div>
       </div>
@@ -281,7 +274,7 @@ export default function CategoriesSection({ categories, title, initialSettings }
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-bold shadow-xs hover:border-amber-400 transition"
           >
             <GridIcon size={14} className="text-amber-600" />
-            Explore All {categories.length} Categories &amp; {totalExamsCount}+ Exams →
+            Explore all categories →
           </Link>
         </div>
       )}

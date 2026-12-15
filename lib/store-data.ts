@@ -106,10 +106,9 @@ export async function saveUploadedFile(file: File, folder: string = "logos", cus
         .toBuffer();
       ext = "webp";
       mimeType = "image/webp";
-    } catch (sharpErr) {
-      console.warn("[saveUploadedFile] Sharp WebP conversion fallback, using original buffer:", sharpErr);
-      ext = file.name ? file.name.split(".").pop()?.toLowerCase() || "png" : "png";
-      outputBuffer = buffer;
+    } catch {
+      // A failed decode must never be published as a valid cover.
+      return "";
     }
 
     // Clean customName and strip any existing extension like .jpg, .png, etc.
@@ -174,25 +173,8 @@ export async function saveUploadedFile(file: File, folder: string = "logos", cus
       console.warn("[saveUploadedFile] Supabase storage exception:", sbStorageErr);
     }
 
-    // 3. Secondary: Fallback to Data URI for images <= 2MB so it ALWAYS displays without 404
-    if (outputBuffer.length <= 2 * 1024 * 1024) {
-      return `data:${mimeType};base64,${outputBuffer.toString("base64")}`;
-    }
-
-    // 3. Local disk write for development
-    const relativePath = `uploads/${folder}/${fileName}`;
-    const candidates = getCandidatePaths(`public/${relativePath}`);
-    for (const p of candidates) {
-      try {
-        const dir = dirname(p);
-        await mkdir(dir, { recursive: true });
-        await writeFile(p, outputBuffer);
-      } catch (writeErr) {
-        console.error("[saveUploadedFile] Write error at path:", p, writeErr);
-      }
-    }
-
-    return `/${relativePath}`;
+    // Never store an image in a database field or claim a temporary write is durable.
+    return "";
   } catch (err) {
     console.error("[store-data] Upload error:", err);
     return "";
@@ -264,7 +246,8 @@ export async function saveUploadedHtmlFile(file: File, customName?: string): Pro
       console.warn("[saveUploadedHtmlFile] Supabase storage exception:", sbErr);
     }
 
-    // 3. Fallback: Local disk write for development
+    // A serverless filesystem cannot persist an upload for the next request.
+    if (process.env.NODE_ENV === "production") return "";
     try {
       const relativePath = `mock-tests/${fileName}`;
       const candidates = getCandidatePaths(`public/${relativePath}`);
@@ -275,6 +258,7 @@ export async function saveUploadedHtmlFile(file: File, customName?: string): Pro
       }
     } catch (writeErr) {
       console.error("[saveUploadedHtmlFile] Local write error:", writeErr);
+      return "";
     }
 
     return `/mock-tests/${fileName}`;
@@ -284,7 +268,10 @@ export async function saveUploadedHtmlFile(file: File, customName?: string): Pro
   }
 }
 
+export type StoreSource = "primary" | "backup" | "snapshot" | "unavailable";
+export type ReadInfo = {source: StoreSource; timestamp: number};
 interface CacheEntry {
+  source: StoreSource;
   data: any;
   timestamp: number;
 }
@@ -393,9 +380,20 @@ const readPublicCatalogPage = unstable_cache(
 
 let publicCatalogRead: Promise<Record<string, any>[]> | undefined;
 let publicCatalogRetryAt = 0;
+// Share the read-only public array across short bursts and discard on local writes.
+let warmCatalog: {rows:Record<string,any>[]; until:number}|undefined;
+let catalogGeneration=0;
+function clearWarmCatalog(){
+  warmCatalog=undefined;
+  publicCatalogRead=undefined;
+  catalogGeneration++;
+  publicCatalogRetryAt=0;
+}
 
 export function getPublicCatalog(): Promise<Record<string, any>[]> {
+  if(warmCatalog && warmCatalog.until>Date.now()) return Promise.resolve(warmCatalog.rows);
   if (!publicCatalogRead) {
+    const generation=catalogGeneration;
     publicCatalogRead = (async () => {
       if (Date.now() >= publicCatalogRetryAt) {
         try {
@@ -407,14 +405,17 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
           }
           if (courses.length) return courses;
         } catch {
-          publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
+          if(generation===catalogGeneration) publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
         }
       }
       const fallback = await getStoreData<Record<string, any>[]>(
         "courses", "data/courses.json", [], { skipPrimaryCourseRead: true },
       );
       return fallback.map(publicCourse);
-    })().finally(() => { publicCatalogRead = undefined; });
+    })().then(rows=>{
+      if(generation===catalogGeneration && rows.length)warmCatalog={rows,until:Date.now()+CACHE_TTL_MS};
+      return rows;
+    }).finally(() => { if(generation===catalogGeneration)publicCatalogRead = undefined; });
   }
   return publicCatalogRead;
 }
@@ -423,11 +424,17 @@ export async function getStoreData<T>(
   key: string,
   localFilePath: string,
   defaultValue: T,
-  options?: { skipPrimaryCourseRead?: boolean },
+  options?: { freshPrimaryCourses?: boolean; skipPrimaryCourseRead?: boolean; onRead?: (info: ReadInfo) => void },
 ): Promise<T> {
   const cacheKey = options?.skipPrimaryCourseRead ? "public_courses_fallback" : key;
+  const remember = (data: unknown, source: StoreSource) => {
+    const timestamp = Date.now();
+    SERVER_STORE_CACHE[cacheKey] = {data, source, timestamp};
+    options?.onRead?.({source,timestamp});
+  };
   const cached = SERVER_STORE_CACHE[cacheKey];
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+  if (!options?.freshPrimaryCourses && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    options?.onRead?.({source:cached.source,timestamp:cached.timestamp});
     return cached.data as T;
   }
 
@@ -446,6 +453,7 @@ export async function getStoreData<T>(
             .from("marketplace_products")
             .select("*")
             .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
             .range(from, from + PAGE - 1);
           if (error) {
             commerceEvent("catalog_read_failed", "primary_catalog", status);
@@ -459,16 +467,20 @@ export async function getStoreData<T>(
         }
       }
 
+      if (options?.freshPrimaryCourses && !pErr && !products.length) return [] as unknown as T;
       if (!pErr && Array.isArray(products) && products.length > 0) {
         const courses = products.map(mapMarketplaceProduct);
 
-        SERVER_STORE_CACHE[cacheKey] = { data: courses, timestamp: Date.now() };
+        remember(courses, "primary");
         return courses as unknown as T;
       }
     } catch (err) {
       console.warn("[store-data] Primary read from marketplace_products failed, falling back to legacy:", err);
     }
   }
+
+  // Admin edits must never start from the stripped public snapshot.
+  if (key === "courses" && options?.freshPrimaryCourses) return defaultValue;
 
   if (key === "categories") {
     try {
@@ -497,7 +509,7 @@ export async function getStoreData<T>(
           };
         });
 
-        SERVER_STORE_CACHE[cacheKey] = { data: categories, timestamp: Date.now() };
+        remember(categories, "primary");
         return categories as unknown as T;
       }
     } catch (err) {
@@ -634,7 +646,7 @@ export async function getStoreData<T>(
           }
         } catch { /* backup merge is best-effort */ }
 
-        SERVER_STORE_CACHE[cacheKey] = { data: orders, timestamp: Date.now() };
+        remember(orders, "primary");
         return orders as unknown as T;
       }
     } catch (err) {
@@ -656,12 +668,12 @@ export async function getStoreData<T>(
       if (key === "categories" && adminRow.claude_key && (adminRow.claude_key.startsWith("[") || adminRow.claude_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.claude_key);
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        remember(parsed, "backup");
         return parsed as T;
       }
       if (key === "featured_exams" && adminRow.openai_key && (adminRow.openai_key.startsWith("[") || adminRow.openai_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.openai_key);
-        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        remember(parsed, "backup");
         return parsed as T;
       }
       if (key === "orders") {
@@ -669,7 +681,7 @@ export async function getStoreData<T>(
           try {
             const parsed = JSON.parse(adminRow.openai_key);
             const ordersList = Array.isArray(parsed) ? parsed : (parsed.orders || []);
-            SERVER_STORE_CACHE[cacheKey] = { data: ordersList, timestamp: Date.now() };
+            remember(ordersList, "backup");
             return ordersList as T;
           } catch {}
         }
@@ -677,7 +689,7 @@ export async function getStoreData<T>(
       if (key === "courses" && adminRow.openrouter_key && (adminRow.openrouter_key.startsWith("[") || adminRow.openrouter_key.startsWith("{"))) {
         const parsed = JSON.parse(adminRow.openrouter_key);
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        remember(parsed, "backup");
         if (Array.isArray(parsed)) {
           for (const row of parsed) if (row?.cover_image) row.cover_image = coverToR2(row.cover_image);
         }
@@ -686,7 +698,7 @@ export async function getStoreData<T>(
       if (key === "settings" && adminRow.gemini_key && adminRow.gemini_key.startsWith("{")) {
         const parsed = JSON.parse(adminRow.gemini_key);
         hydrateSettingsWithEnv(parsed);
-        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        remember(parsed, "backup");
         return parsed as T;
       }
     }
@@ -715,7 +727,7 @@ export async function getStoreData<T>(
         if (key === "settings" && parsed && typeof parsed === "object") {
           hydrateSettingsWithEnv(parsed);
         }
-        SERVER_STORE_CACHE[cacheKey] = { data: parsed, timestamp: Date.now() };
+        remember(parsed, "snapshot");
         return parsed as T;
       }
     } catch {}
@@ -782,7 +794,7 @@ function invalidateCatalogue() {
   revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
   delete SERVER_STORE_CACHE.courses;
   delete SERVER_STORE_CACHE.public_courses_fallback;
-  publicCatalogRetryAt = 0;
+  clearWarmCatalog();
   delete SERVER_STORE_CACHE.featured_exams;
   for (const path of ["/api/courses", "/api/search-suggest", "/exams", "/sitemap.xml", "/"]) {
     revalidatePath(path);
@@ -796,7 +808,7 @@ async function invalidateCoursePages(courses: StoredCourse[]) {
     for (const value of [course.id, course.slug]) {
       if (typeof value === "string" && value.trim()) paths.add(`/course/${encodeURIComponent(value)}`);
     }
-    if (typeof course.exam_id === "string" && course.exam_id.trim()) examIds.add(course.exam_id);
+    if (course.exam_id != null && String(course.exam_id).trim()) examIds.add(String(course.exam_id));
   }
   if (examIds.size) {
     // The public exam routes derive canonical slugs from the category tree.
@@ -804,12 +816,21 @@ async function invalidateCoursePages(courses: StoredCourse[]) {
     for (const category of categories) {
       for (const board of category.boards ?? []) {
         for (const exam of board.exams ?? []) {
-          if (examIds.has(exam.id)) paths.add(`/exams/${encodeURIComponent(examSlug(exam))}`);
+          if (examIds.has(String(exam.id))) paths.add(`/exams/${encodeURIComponent(examSlug(exam))}`);
         }
       }
     }
   }
   for (const path of paths) revalidatePath(path);
+}
+
+export async function createCatalogueCourse(course: StoredCourse) {
+  const { error } = await supabaseAdmin.from("marketplace_products").insert(toMarketplaceCourse(course));
+  if (error?.code === "23505") return false;
+  if (error) throw error;
+  invalidateCatalogue();
+  await invalidateCoursePages([course]);
+  return true;
 }
 
 export async function saveCatalogueCourse(course: StoredCourse, previous?: StoredCourse) {
@@ -925,7 +946,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
     if (key === "courses" || key === "featured_exams") {
       if (key === "courses") {
         delete SERVER_STORE_CACHE.public_courses_fallback;
-        publicCatalogRetryAt = 0;
+        clearWarmCatalog();
         revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
       }
       revalidatePath("/api/courses");

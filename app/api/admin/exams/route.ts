@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
     }
     const safeId = newExam.id.replace(/[^a-z0-9_-]/gi, "");
     newExam.logo_url = await saveUploadedFile(logo, "logos", safeId);
+    if (!newExam.logo_url) return NextResponse.json({ error: "Logo upload failed. Please retry." }, {status:502});
   }
 
   exams.push(newExam);

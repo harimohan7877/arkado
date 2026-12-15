@@ -1,0 +1,88 @@
+import type { Settings } from "./store-types";
+export const studentDefaults = {
+  review_missed: "Review missed questions",
+  review_all: "All answers",
+  review_topics: "Topics to revisit",
+  shared: "Shared exam preview",
+  filter_exam: "Filter exams by name",
+  digital: "Digital delivery",
+  popular: "Popular exam categories",
+  view_categories: "View all categories",
+  search_error: "Study kits are unavailable right now. Please retry.",
+  free_cbt: "Free CBT",
+  suggestion: "Did you mean",
+  kit_count: "study kits",
+  loading: "Searching…",
+  empty: "No products found",
+  empty_hint: "Try different keywords.",
+  all_products: "All Products",
+  kit_previews: "Study kit CBT previews",
+  timed_sets: "20-question exam practice",
+  heading: "Your exam. Your practice. Your pace.",
+  description: "Find solved MCQs, printable notes and timed mock tests for exams across India.",
+  search_placeholder: "Search exams or subjects",
+  browse_label: "Explore Exams",
+  mock_label: "Free Mock Tests",
+  preview_title: "Try a CBT question",
+  html_note:
+    "Selected kits include downloadable HTML tests. Open them in a browser on your phone or PC.",
+  hint: "Choose an answer to see the solution.",
+  correct: "Correct!",
+  incorrect: "Check the solution",
+  builder: "Choose your study kits",
+  buy: "Buy Now",
+  try_demo: "Try Free CBT",
+  delivery:
+    "After PhonePe confirms payment, check your order and email. If a file is being prepared, we’ll email it within 1 hour.",
+  guest: "Guest checkout",
+  sign_in: "Sign in instead",
+  choose: "Choose an exam on this device",
+  clear: "Clear history",
+  resume: "Resume test",
+  results: "Last score",
+  palette: "Question palette",
+  reset: "Clear progress",
+  all: "All",
+  attempted: "Attempted",
+  unattempted: "Unattempted",
+  confirm_reset: "Clear saved attempts and scores for the listed tests on this device?",
+  no_tests: "No timed sets match these filters.",
+  saved: "My exam",
+  recent: "Continue learning",
+  practice: "Free exam practice",
+  how: "How Arkado works",
+  steps:
+    "Find your exam | Preview a sample where available | Pay once and receive your files by email",
+  community: "Get exam updates on WhatsApp",
+  states: "Explore by state",
+  upcoming: "Upcoming exams",
+  reviews: "Student experiences",
+  library: "Free CBT Mock Tests",
+  home: "Home",
+  exams: "Exams",
+  tests: "Free tests",
+  cart: "Cart",
+  account: "Account",
+};
+export function studentCopy(settings?: Settings | null) {
+  const config = settings?.homepage?.discovery_hero;
+  const copy = { ...studentDefaults };
+  for (const key of Object.keys(copy) as (keyof typeof copy)[]) {
+    const value = config?.[key];
+    if (typeof value === "string" && value.trim()) copy[key] = value.trim();
+  }
+  return copy;
+}
+export function validSample(url?: string) {
+  try {
+    const u = new URL(url || "");
+    if (u.protocol !== "https:" || u.username || u.password || u.pathname === "/") return false;
+    return (
+      u.hostname !== "drive.google.com" ||
+      /^\/(?:file\/d\/|drive\/(?:u\/\d+\/)?folders\/)[\w-]+/.test(u.pathname) ||
+      (u.pathname === "/open" && !!u.searchParams.get("id"))
+    );
+  } catch {
+    return false;
+  }
+}

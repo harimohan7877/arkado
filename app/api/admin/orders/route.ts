@@ -101,7 +101,7 @@ export async function GET(req: NextRequest) {
   // Sort newest first
   normalized.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  return NextResponse.json(normalized);
+  return NextResponse.json(normalized,{headers:{"Cache-Control":"private, no-store","X-Arkado-Source":isSupabaseLoaded?"primary":"fallback"}});
 }
 
 export async function PUT(req: NextRequest) {

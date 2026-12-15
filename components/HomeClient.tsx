@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, isSectionEnabled, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
+import {StudentShelf,HomeExtras} from "./StudentShelf";
+import PracticeList from "./PracticeList";
+import {studentCopy} from "@/lib/student-ui";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import SearchHero from "@/components/SearchHero";
 import CourseCard from "@/components/CourseCard";
@@ -19,11 +23,11 @@ import { SearchIcon, CloseIcon, SparklesIcon, CheckIcon } from "@/components/ico
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
-const INITIAL_CATALOG_SIZE = 8;
-const CATALOG_PAGE_SIZE = 24;
-
 interface HomeClientProps {
-  /** All active public courses (server-fetched). */
+  practice:{id:string;name:string;minutes:number;group:string;count:number}[];
+  total:number;
+  pinned:Course[];
+  index:[string,string][];
   courses: Course[];
   /** Featured bundles (server-fetched). */
   featured: Course[];
@@ -36,48 +40,19 @@ interface HomeClientProps {
 }
 
 export default function HomeClient({
-  courses: allCourses,
+  practice, total, pinned, index, courses: allCourses,
   featured: apiFeatured,
   newArrivals: apiNewArrivals,
   categories,
   settings,
 }: HomeClientProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const [selectedCourseForSample, setSelectedCourseForSample] = useState<Course | null>(null);
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
-  const [visibleCatalogSize, setVisibleCatalogSize] = useState(INITIAL_CATALOG_SIZE);
-
-  const selectCategory = (category: string) => {
-    setSelectedCategory(category);
-    setVisibleCatalogSize(INITIAL_CATALOG_SIZE);
-  };
-
-  const filteredCourses = useMemo(() => {
-    const cats = Array.isArray(categories) ? categories : [];
-    const crs = Array.isArray(allCourses) ? allCourses : [];
-    const selectedCatObj = cats.find((c) => c.id === selectedCategory);
-    return crs.filter((course) => {
-      const matchesCategory =
-        selectedCategory === "all" ||
-        course.exam_id === selectedCategory ||
-        (selectedCatObj && selectedCatObj.exam_ids?.includes(course.exam_id)) ||
-        (course as any).category_id === selectedCategory;
-      const q = searchQuery.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        course.title.toLowerCase().includes(q) ||
-        (course.short_description || "").toLowerCase().includes(q) ||
-        (Array.isArray(course.subjects) && course.subjects.some((s) => s.toLowerCase().includes(q)));
-      return matchesCategory && matchesSearch;
-    });
-  }, [allCourses, selectedCategory, searchQuery, categories]);
-
-  const featuredDeals = useMemo(() => (Array.isArray(apiFeatured) ? apiFeatured : []), [apiFeatured]);
-  const newArrivals = useMemo(() => (Array.isArray(apiNewArrivals) ? apiNewArrivals : []), [apiNewArrivals]);
-  const latestProducts = useMemo(() => (Array.isArray(allCourses) ? allCourses.slice(0, 10) : []), [allCourses]);
+  const featuredDeals=apiFeatured;
+  const newArrivals=apiNewArrivals;
+  const latestProducts=allCourses;
 
   const handleBuyNow = (course: Course) => {
     addToCart(course);
@@ -91,7 +66,7 @@ export default function HomeClient({
   const sections = settings?.homepage?.sections;
   const sampleId = settings?.homepage?.discovery_hero?.sample_course?.trim();
   const heroSample = sampleId
-    ? allCourses.find((course) => course.id === sampleId || course.slug === sampleId)
+    ? pinned.find((course) => course.id === sampleId || course.slug === sampleId)
     : undefined;
 
   const featuredTitle = sections?.featured_bundles?.title || settings?.homepage?.featured_section_title || "Featured Bundles";
@@ -105,6 +80,8 @@ export default function HomeClient({
   const newsletterPlaceholder = settings?.homepage?.newsletter_placeholder || "Your Email Address";
   const newsletterBtn = settings?.homepage?.newsletter_button_text || "Subscribe";
 
+  const copy=studentCopy(settings);
+  const config=settings?.homepage?.discovery_hero;
   const orderedSections = getOrderedSectionKeys(settings);
 
   const renderSection = (sectionKey: SectionKey) => {
@@ -134,7 +111,7 @@ export default function HomeClient({
               courses={featuredDeals.length > 0 ? featuredDeals : latestProducts}
               onBuyNow={handleBuyNow}
               onOpenSample={handleOpenSample}
-              viewAllHref="/exams"
+              viewAllHref="/search"
               cardStyle={getBundleCardStyle(settings, "featured_bundles")}
             />
           </section>
@@ -162,7 +139,7 @@ export default function HomeClient({
                           "3000-5000+ Topic MCQs",
                           "Free Sample PDF",
                           "Printable A4 Format",
-                          "Instant Delivery"
+                          "Email Delivery"
                         ]
                     ).map((t) => (
                       <div
@@ -193,8 +170,6 @@ export default function HomeClient({
           <section id="categories" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <CategoriesSection
               categories={categories}
-              selectedCategory={selectedCategory}
-              onSelectCategory={selectCategory}
               title={categoriesTitle}
               initialSettings={settings}
             />
@@ -214,9 +189,7 @@ export default function HomeClient({
             ? "lg:grid-cols-3"
             : "lg:grid-cols-5";
 
-        const visibleProducts = filteredCourses.slice(0, visibleCatalogSize);
-        const hiddenCount = filteredCourses.length - visibleProducts.length;
-
+        const visibleProducts=allCourses;
         content = (
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex items-end justify-between mb-4">
@@ -224,26 +197,18 @@ export default function HomeClient({
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
                 <h2 className="section-title">{allProductsTitle}</h2>
                 <span className="text-xs text-stone-500 font-medium">
-                  {filteredCourses.length} {filteredCourses.length === 1 ? "bundle" : "bundles"}
+                  {total} {total === 1 ? "bundle" : "bundles"}
                 </span>
               </div>
             </div>
-            {filteredCourses.length === 0 ? (
+            {total === 0 ? (
               <div className="text-center py-16 card-base">
                 <div className="w-14 h-14 rounded-full bg-stone-100 text-stone-400 mx-auto flex items-center justify-center mb-3">
                   <SearchIcon size={22} />
                 </div>
                 <h3 className="font-bold text-stone-800 text-base">No bundles found</h3>
                 <p className="text-xs text-stone-500 mt-1">Try different keywords or category.</p>
-                <button
-                  onClick={() => {
-                    selectCategory("all");
-                    setSearchQuery("");
-                  }}
-                  className="btn-primary mt-4"
-                >
-                  Show All Bundles
-                </button>
+                <Link href="/exams" className="btn-primary mt-4">Browse exams</Link>
               </div>
             ) : (
               <>
@@ -263,26 +228,7 @@ export default function HomeClient({
                     />
                   ))}
                 </div>
-                {hiddenCount > 0 && (
-                  <div className="text-center mt-5">
-                    <button
-                      onClick={() => setVisibleCatalogSize((size) => size + CATALOG_PAGE_SIZE)}
-                      className="px-6 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-                    >
-                      Show {Math.min(hiddenCount, CATALOG_PAGE_SIZE)} More Bundles →
-                    </button>
-                  </div>
-                )}
-                {visibleProducts.length > INITIAL_CATALOG_SIZE && (
-                  <div className="text-center mt-5">
-                    <button
-                      onClick={() => setVisibleCatalogSize(INITIAL_CATALOG_SIZE)}
-                      className="px-6 py-2.5 rounded-full bg-white border border-stone-300 hover:border-stone-400 text-stone-700 text-xs font-bold transition cursor-pointer"
-                    >
-                      ↑ Show Less
-                    </button>
-                  </div>
-                )}
+                {total>visibleProducts.length && <div className="mt-5 text-center"><Link href="/search" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl bg-stone-900 px-6 text-sm font-bold text-white">{allProductsTitle} ({total}) →</Link></div>}
               </>
             )}
           </section>
@@ -312,7 +258,7 @@ export default function HomeClient({
               courses={newArrivals.length > 0 ? newArrivals : allCourses.slice(0, 5)}
               onBuyNow={handleBuyNow}
               onOpenSample={handleOpenSample}
-              viewAllHref="/exams"
+              viewAllHref="/search"
               cardStyle={getBundleCardStyle(settings, "new_arrivals")}
             />
           </section>
@@ -397,7 +343,17 @@ export default function HomeClient({
       <main className="flex-1">
         {/* Shardiya Navratri 2026 campaign — auto shows 11–19 Oct, auto hides after */}
         <NavratriSection />
-        {orderedSections.map((sectionKey) => renderSection(sectionKey))}
+        {orderedSections.map(sectionKey=><div key={sectionKey}>
+          {renderSection(sectionKey)}
+          {sectionKey==="categories" && <>
+            {config?.personal!==false && <StudentShelf index={index} settings={settings} />}
+            {config?.practice_enabled!==false && <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+              <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">{copy.practice}</h2><Link className="text-sm font-bold text-amber-900" href="/free-mock-tests">{copy.mock_label} →</Link></div>
+              <PracticeList mocks={practice} compact/>
+            </section>}
+          </>}
+          {sectionKey==="featured_bundles" && <HomeExtras settings={settings} courses={pinned} categories={categories}/>}
+        </div>)}
       </main>
 
       <SampleModal

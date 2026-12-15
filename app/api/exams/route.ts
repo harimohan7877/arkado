@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     }
 
     if (id) {
-      return NextResponse.json(exams.filter((exam) => exam.id === id), {
+      return NextResponse.json(exams.filter((exam) => String(exam.id) === id), {
         headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
       });
     }
@@ -82,10 +82,10 @@ export async function GET(req: Request) {
       for (const c of courses) {
         if (!c?.exam_id || typeof c.price !== "number" || c.is_active === false) continue;
         const p = applySaleServer(c.price, pct);
-        const cur = minByExam.get(c.exam_id);
-        if (cur === undefined || p < cur) minByExam.set(c.exam_id, p);
+        const cur = minByExam.get(String(c.exam_id));
+        if (cur === undefined || p < cur) minByExam.set(String(c.exam_id), p);
       }
-      exams = exams.map((e) => ({ ...e, min_price: minByExam.get(e.id) ?? null }));
+      exams = exams.map((e) => ({ ...e, min_price: minByExam.get(String(e.id)) ?? null }));
     } catch {
       // min_price stays unset; the client falls back to a price-less badge.
     }

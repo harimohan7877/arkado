@@ -187,18 +187,10 @@ export default function SocialFab({
           </span>
         )}
         <div
-          className={`relative w-14 h-14 rounded-full bg-gradient-to-tr from-sky-500 via-blue-600 to-rose-500 text-white flex items-center justify-center shadow-xl hover:scale-105 active:scale-95 transition-all ${
+          className={`relative w-12 h-12 rounded-full bg-amber-800 text-white flex items-center justify-center shadow-xl hover:scale-105 active:scale-95 transition-all ${
             open ? "rotate-90 bg-stone-800" : ""
           }`}
         >
-          {/* Animated ping dot when closed */}
-          {!open && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-rose-500 border-2 border-white"></span>
-            </span>
-          )}
-
           {open ? (
             <CloseIcon size={22} />
           ) : (

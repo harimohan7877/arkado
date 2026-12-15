@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach,describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ from: vi.fn(), range: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: db.from } }));
@@ -8,7 +8,11 @@ vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
 }));
 
-import { getPublicCatalog } from "@/lib/store-data";
+let getPublicCatalog: typeof import("@/lib/store-data").getPublicCatalog;
+beforeEach(async()=>{
+ vi.resetModules();
+ ({getPublicCatalog}=await import("@/lib/store-data"));
+});
 
 describe("public catalog reads", () => {
   it("deduplicates concurrent requests, pages results and strips private fields", async () => {
@@ -30,6 +34,7 @@ describe("public catalog reads", () => {
 
     const [first, second] = await Promise.all([getPublicCatalog(), getPublicCatalog()]);
     expect(first).toBe(second);
+    expect(await getPublicCatalog()).toBe(first);
     expect(first).toHaveLength(101);
     expect(db.range.mock.calls).toEqual([[0, 99], [100, 199]]);
     expect(order.mock.calls.map(([column]) => column)).toEqual(["created_at", "id", "created_at", "id"]);

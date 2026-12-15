@@ -5,7 +5,8 @@ import Image from "next/image";
 import { preload } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { getCourseBySlug, CourseBundle } from "@/lib/courses";
+import CartNavbar from "@/components/CartNavbar";
+import { CourseBundle } from "@/lib/courses";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
@@ -20,55 +21,25 @@ function KitCover({ src, title, onError }: { src: string; title: string; onError
   // title comes first, so the image can load as it approaches the viewport.
   preload(src, { as: "image", fetchPriority: "high", media: "(min-width: 1024px)" });
   return (
-    <Image src={src} alt={title} fill loading="lazy" unoptimized onError={onError} className="object-cover" />
+    <Image src={src} alt={title} fill loading="lazy" unoptimized onError={onError} className="object-contain" />
   );
 }
 
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
-/**
- * MOBILE STICKY ACTION BAR — verified-demo gate (2026-11-25).
- *
- * "Try Free CBT" appears ONLY when ALL three are true for THIS product:
- *   (i)   the admin demo flag is on (course.demo_html_mock_enabled),
- *   (ii)  a demo URL is set (course.demo_html_mock_url),
- *   (iii) that exact URL is VERIFIED as matching this product's exam/subject.
- *
- * VERIFIED_MATCHING_DEMOS is keyed by course id -> the exact demo URL that was
- * verified for it. It is EMPTY today, deliberately: the only demo verified so
- * far is the shared SSC MTS demo (ssc-mts-20q-demo-cbt-simulator.html), which
- * is 20/20 Geometry questions and does NOT match any MTS kit — so it must NOT
- * qualify. The other 26 demo URLs in the catalogue are UNVERIFIED and do not
- * qualify either. Add an entry ONLY after a content check confirms the file's
- * questions belong to that product (see
- * audit-verify-2026-11-25/07-mts-sample-demo-correction-spec.md); the button
- * then appears automatically for that product.
- *
- * When the gate fails, the bar shows "Buy Bundle" full width. No
- * "Download Full CBT (.html)" button or copy exists anywhere here — those
- * files do not exist (purchased delivery is Drive links only).
- */
-const VERIFIED_MATCHING_DEMOS: Record<string, string> = {
-  // course id -> verified demo URL. Empty until a demo is verified matching.
-};
-
-/** Same URL rule as the in-page demo card: Supabase storage URLs become the
- *  on-site /mock-tests/<file> path so the demo opens on arkado.store. */
-function resolveDemoHref(url: string): string {
-  if (url.includes("/storage/v1/object/public/arkado-uploads/mock-tests/")) {
-    const fname = url.split("/mock-tests/")[1];
-    if (fname) return `/mock-tests/${fname}`;
-  }
-  return url;
-}
+import {reviewedKitMockPath} from "@/lib/free-mocks/library";
+import {validSample,studentCopy} from "@/lib/student-ui";
+import {RecentKit} from "@/components/StudentShelf";
+import KitBuilder from "@/components/KitBuilder";
 
 interface PageProps {
   params: Promise<{ id: string }> | { id: string };
   initialCourse?: CourseBundle | null;
+  initialSalePct?: number;
 }
 
-export default function CourseDetailClient({ params, initialCourse }: PageProps) {
+export default function CourseDetailClient({ params, initialCourse, initialSalePct=0 }: PageProps) {
   const resolvedParams = "then" in params ? use(params) : params;
   const courseId = resolvedParams.id;
 
@@ -130,7 +101,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
         const allCourses = await fetchWithCache<CourseBundle[]>("/api/courses").catch(() => []);
 
         // 2. Fetch exams list
-        const examsData = await fetchWithCache<any>("/api/exams?include_inactive=true&limit=200").catch(() => []);
+        const examsData = await fetchWithCache<any>("/api/exams").catch(() => []);
         const examList: any[] = Array.isArray(examsData) ? examsData : examsData.exams || [];
 
         // 3. Find if courseId matches an exam
@@ -194,63 +165,6 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
           return;
         }
 
-        // CASE D: Try static course fallback
-        const staticCourse = await getCourseBySlug(courseId);
-        if (staticCourse) {
-          setIsMultiKitExam(false);
-          setCourse(staticCourse);
-          setLoading(false);
-          return;
-        }
-
-        // CASE E: Synthesize course if exam exists but has 0 courses in db
-        if (matchedEx) {
-          const boardName = matchedEx.board_name || matchedEx.board || "Official Board";
-          const synth: CourseBundle = {
-            id: matchedEx.id,
-            exam_id: matchedEx.id,
-            title: `${matchedEx.name} - Complete Selection Kit`,
-            slug: matchedEx.slug || `exam-${matchedEx.id}`,
-            badge: "Complete Selection Kit",
-            short_description:
-              matchedEx.viral_subtext ||
-              `${matchedEx.name} (${boardName}) हेतु 2026 नए सिलेबस पर आधारित सम्पूर्ण हस्तलिखित थ्योरी नोट्स, 3000+ MCQs और फुल मॉक टेस्ट पेपर्स।`,
-            original_price: 999,
-            price: 199,
-            discount_percent: 80,
-            highlights: [
-              "सम्पूर्ण विषयवार हस्तलिखित थ्योरी नोट्स",
-              "3000+ विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs) व्याख्या सहित",
-              "5 फुल लेंथ मॉडल टेस्ट पेपर्स (ओरिजिनल परीक्षा पैटर्न पर)",
-              "प्रिंट हेतु तैयार A4 साइज PDF फॉर्मेट",
-            ],
-            subjects: [
-              `${matchedEx.name} थ्योरी नोट्स एवं संपूर्ण सिलेबस`,
-              "विषयवार वस्तुनिष्ठ प्रश्नोत्तर (MCQs)",
-              "पिछले वर्षों के हल प्रश्न-पत्र (PYQs)",
-              "मॉडल टेस्ट पेपर्स एवं अभ्यास प्रश्न",
-            ],
-            syllabus_preview: [],
-            pages_count: "1,250+ Pages",
-            format: "Printable PDF",
-            language: "हिन्दी (Hindi)",
-            cover_image: matchedEx.logo_url || "",
-            show_in_slider: false,
-            slider_tagline: "",
-            sample_pdf_url: matchedEx.notes_link || "https://drive.google.com",
-            drive_url: matchedEx.notes_link || "https://drive.google.com",
-            rating: 4.9,
-            rating_count: "3,850+ छात्र",
-            is_active: true,
-            priority: 1,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          setCourse(synth);
-          setIsMultiKitExam(false);
-          setLoading(false);
-          return;
-        }
       } catch (err) {
         console.error("Error loading course/exam:", err);
       } finally {
@@ -272,7 +186,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
       ),
     ]).then(([kits, exams]) => {
       if (!active) return;
-      if (Array.isArray(kits)) setExamKits(kits);
+      if (Array.isArray(kits)) setExamKits(kits.filter(k=>String(k.exam_id)===String(examId)));
       const exam = Array.isArray(exams) ? exams[0] : undefined;
       if (exam) setMatchedExam(exam);
     }).catch(() => {});
@@ -282,7 +196,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
   if (loading) {
     return (
       <div className="min-h-screen bg-neutral-50 flex flex-col justify-between">
-        <Navbar cartCount={0} onCartClick={() => {}} />
+        <CartNavbar />
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full animate-pulse space-y-6">
           {/* Breadcrumb */}
           <div className="h-4 w-48 bg-stone-200 rounded" />
@@ -327,7 +241,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
   if (!course) {
     return (
       <div className="min-h-screen bg-neutral-50 flex flex-col justify-between">
-        <Navbar cartCount={cart.length} onCartClick={openCart} />
+        <CartNavbar />
         <div className="max-w-xl mx-auto px-4 py-20 text-center flex-1">
           <div className="text-4xl mb-4">🔍</div>
           <h1 className="text-xl font-bold text-neutral-900">Course / Exam Not Found</h1>
@@ -356,18 +270,13 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
   };
 
   // Site-wide sale: every price on this page drops automatically while live
-  const salePct = getSalePct(settings);
+  const salePct = settings ? getSalePct(settings) : initialSalePct;
   const saleLive = salePct > 0;
 
-  // Sticky-bar demo gate (see VERIFIED_MATCHING_DEMOS above). NOTE: this
-  // gates ONLY the new sticky bar's "Try Free CBT". The in-page demo card
-  // further down still links any demo-enabled product — its "120 Min" claim
-  // is ticket 07's separate correction, not this change.
-  const hasVerifiedDemo =
-    course.demo_html_mock_enabled === true &&
-    typeof course.demo_html_mock_url === "string" &&
-    course.demo_html_mock_url.length > 0 &&
-    VERIFIED_MATCHING_DEMOS[course.id] === course.demo_html_mock_url;
+  const demo = reviewedKitMockPath({...course});
+  const copy=studentCopy(settings);
+  const sample=validSample(course.sample_pdf_url);
+  const price=applySale(course.price,salePct);
 
   // =========================================================
   // MULTI-KIT EXAM STUDY MATERIAL HUB (Level 4 Website View)
@@ -648,7 +557,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                     <div className="flex items-baseline justify-between">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-xl font-black text-stone-900 font-mono">
-                          ₹{kit.price}
+                          ₹{applySale(kit.price,salePct)}
                         </span>
                         {kit.original_price && kit.original_price > kit.price && (
                           <del className="text-xs text-stone-400 font-mono">
@@ -664,7 +573,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {kit.sample_pdf_url && (
+                      {validSample(kit.sample_pdf_url) && (
                         <button
                           type="button"
                           onClick={() => handleOpenSample(kit)}
@@ -756,7 +665,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
     );
   }
 
-  const examBoard = (course as any).exam_board || (course as any).board || course.badge || "Verified Exam Kit";
+  const examBoard = (course as any).exam_board || (course as any).board || course.badge || "Study Kit";
 
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col justify-between font-sans">
@@ -783,7 +692,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full uppercase border border-amber-200">
-                  Verified Exam Kit
+                  Study Kit
                 </span>
                 <span className="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
                   {course.badge}
@@ -794,7 +703,8 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                 {course.title}
               </h1>
 
-              <p className="text-sm text-neutral-600 leading-relaxed">
+              <p className="text-2xl font-black text-stone-900 lg:hidden">₹{price}</p>
+              <p className="text-base text-neutral-700 leading-relaxed">
                 {course.short_description}
               </p>
 
@@ -819,7 +729,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                 <span>🎯</span> Key Highlights
               </h3>
               <div className="grid grid-cols-1 gap-2.5">
-                {course.highlights.map((hl, i) => (
+                {(course.highlights || []).map((hl, i) => (
                   <div
                     key={i}
                     className="py-2.5 flex items-start gap-3 border-b border-neutral-100 last:border-0"
@@ -840,7 +750,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                 <span>📚</span> Covered Subjects &amp; Syllabus
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {course.subjects.map((sub, idx) => (
+                {(course.subjects || []).map((sub, idx) => (
                   <div
                     key={idx}
                     className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 flex items-center gap-2.5 text-xs font-semibold text-neutral-800"
@@ -852,69 +762,9 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
               </div>
             </div>
 
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-6">
-              <div className="space-y-1 text-center sm:text-left">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
-                  Free Preview
-                </span>
-                <h4 className="text-lg font-bold text-neutral-900">
-                  Sample PDF Notes
-                </h4>
-                <p className="text-xs text-neutral-600">
-                  Check note quality, handwriting and exam pattern analysis before purchasing.
-                </p>
-              </div>
-
-              <a
-                href={course.sample_pdf_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-6 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs transition shadow-md whitespace-nowrap"
-              >
-                📄 Open Sample PDF ↗
-              </a>
-            </div>
-
-            {/* INTERACTIVE HTML MOCK TEST DEMO CARD */}
-            {course.demo_html_mock_enabled && course.demo_html_mock_url && (
-              <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xs">
-                <div className="space-y-1 text-center sm:text-left">
-                  <div className="flex items-center gap-2 justify-center sm:justify-start">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-300">
-                      ⚡ Free Interactive Mock Test Demo
-                    </span>
-                    <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                      120 Min • Auto Result
-                    </span>
-                  </div>
-                  <h4 className="text-lg sm:text-xl font-black text-stone-900 mt-1">
-                    🎯 Interactive Online Mock Test Demo
-                  </h4>
-                  <p className="text-xs text-stone-600 leading-relaxed">
-                    Experience the real exam engine with 120-min timer, 1/3 negative marking &amp; instant score.
-                  </p>
-                </div>
-
-                {(() => {
-                  let mockHref = course.demo_html_mock_url || "#";
-                  if (mockHref.includes("/storage/v1/object/public/arkado-uploads/mock-tests/")) {
-                    const fname = mockHref.split("/mock-tests/")[1];
-                    if (fname) mockHref = `/mock-tests/${fname}`;
-                  }
-                  return (
-                    <a
-                      href={mockHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer hover:scale-102 active:scale-98"
-                    >
-                      <span>▶ Start Free Mock Test</span>
-                      <span>↗</span>
-                    </a>
-                  );
-                })()}
-              </div>
-            )}
+            {Array.isArray(course.syllabus_preview) && course.syllabus_preview.map((group,i)=>Array.isArray(group?.chapters) && group.chapters.length>0 &&
+              <details key={i} className="rounded-xl border border-stone-200 bg-white p-5"><summary className="cursor-pointer font-bold">{group.subject}</summary>
+              <ul className="ml-5 mt-3 list-disc">{group.chapters.map((ch,j)=><li key={j}>{ch}</li>)}</ul></details>)}
           </div>
 
           {/* Buy card — mobile: right after the title (order-2); desktop: sticky right sidebar (row-span-2 keeps the sticky area tall) */}
@@ -939,7 +789,7 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                   </div>
                 )}
                 <div className="absolute top-3 left-3 bg-neutral-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  {examBoard || "RSMSSB"}
+                  {examBoard || course.exam_board || "Arkado"}
                 </div>
               </div>
 
@@ -956,16 +806,21 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                   </span>
                 </div>
                 <p className="text-[11px] text-neutral-500 mt-1">
-                  {settings?.course_page?.instant_delivery_badge || "One-time payment • Instant WhatsApp & Gmail PDF access"}
+                  {settings?.course_page?.instant_delivery_badge || "One-time payment • Delivery by email"}
                 </p>
               </div>
 
               <div className="space-y-2.5">
-                <button
+                {(sample || demo) && <div className="grid gap-2">
+                {sample && <a href={course.sample_pdf_url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 text-sm font-bold">Open Sample PDF ↗</a>}
+                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="hidden min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900 lg:flex">{copy.try_demo} ↗</a>}
+              </div>}
+              <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
+              <button
                   onClick={() => handleBuyNow(course)}
-                  className="w-full py-4 rounded-2xl bg-amber-700 hover:bg-amber-800 text-white font-black text-sm transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                  className="w-full py-4 rounded-2xl bg-amber-800 hover:bg-amber-900 text-white font-black text-sm transition shadow-md hidden lg:flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                 >
-                  <span>Buy Now</span>
+                  <span>{copy.buy} ₹{price}</span>
                   <span>→</span>
                 </button>
 
@@ -986,8 +841,8 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
                   ? settings.course_page.guarantees
                   : [
                       "Direct Google Drive PDF Download",
-                      "Instant WhatsApp or Gmail Delivery",
-                      "100% Secure UPI with UTR Verification"
+                      "Order files sent by email",
+                      "Secure PhonePe payment"
                     ]
                 ).map((g: string, idx: number) => (
                   <div key={idx} className="flex items-center gap-2">
@@ -1000,8 +855,10 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
           </div>
         </div>
 
+        {settings && settings.homepage?.discovery_hero?.personal!==false && <RecentKit id={course.id}/>}
         {/* SIBLING KITS FOR THIS SAME EXAM */}
         {/* Sibling navigation follows the kit grid so late results cannot shift the title or cover */}
+        <KitBuilder kits={examKits} />
         {examKits.length > 1 && (
           <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
             <div className="flex items-center gap-3">
@@ -1168,40 +1025,9 @@ export default function CourseDetailClient({ params, initialCourse }: PageProps)
         }}
         onBuyNow={handleBuyNow}
       />
-      {/* MOBILE STICKY ACTION BAR — product page only (this component),
-          below lg (desktop uses the buy card in the sidebar). "Try Free CBT"
-          renders only with a verified matching demo (see hasVerifiedDemo);
-          otherwise "Buy Bundle" is full width. The fixed bar sits below the
-          cart drawer (top layer), and the spacer at the end of <main> keeps
-          the last content reachable. No offline claim, no CBT download. */}
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden">
-        <div className="bg-white/95 backdrop-blur border-t border-stone-200 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex gap-3">
-          {hasVerifiedDemo ? (
-            <>
-              <a
-                href={resolveDemoHref(course.demo_html_mock_url || "")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 min-h-11 py-3 rounded-2xl border-2 border-amber-700 text-amber-700 font-black text-sm flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-700 focus-visible:outline-offset-2 active:scale-[0.98]"
-              >
-                ▶ Try Free CBT
-              </a>
-              <button
-                onClick={() => handleBuyNow(course)}
-                className="flex-1 min-h-11 py-3 rounded-2xl bg-amber-700 hover:bg-amber-800 text-white font-black text-sm flex items-center justify-center gap-2 transition shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-700 focus-visible:outline-offset-2 active:scale-[0.98]"
-              >
-                Buy Bundle
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => handleBuyNow(course)}
-              className="w-full min-h-11 py-3 rounded-2xl bg-amber-700 hover:bg-amber-800 text-white font-black text-sm flex items-center justify-center gap-2 transition shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-700 focus-visible:outline-offset-2 active:scale-[0.98]"
-            >
-              Buy Bundle
-            </button>
-          )}
-        </div>
+      <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-stone-200 bg-white p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] lg:hidden">
+        {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-amber-800 px-2 text-center text-sm font-bold text-amber-900">{copy.try_demo}</a>}
+        <button onClick={()=>handleBuyNow(course)} className="min-h-12 flex-1 rounded-xl bg-amber-800 px-2 text-sm font-bold text-white active:scale-[.98]">{copy.buy} ₹{price}</button>
       </div>
     </div>
   );

@@ -202,7 +202,14 @@ export interface Settings {
     section_order?: string[];
     hero_badge?: string;
     hero_headline?: string;
-    discovery_hero?: {
+    discovery_hero?: Partial<typeof import("./student-ui").studentDefaults> & {
+      mobile_nav?: boolean;
+      personal?: boolean;
+      practice_enabled?: boolean;
+      preview_id?: string;
+      testimonials?: string;
+      upcoming_ids?: string;
+      state_ids?: string;
       heading?: string;
       description?: string;
       shortcut_ids?: string;

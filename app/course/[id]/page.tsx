@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import CourseDetailClient from "./CourseDetailClient";
-import KitQuickActions from "@/components/KitQuickActions";
-import { reviewedKitMockPath } from "@/lib/free-mocks/library";
 import type { CourseBundle } from "@/lib/courses";
 import { sanitizePublicCourse } from "@/lib/home-data";
 import {
   getSiteUrl,
   fetchSingleCourseServer,
-  fetchCoursesServer,
   fetchExamsServer,
   fetchSalePctServer,
   applySaleServer,
@@ -27,22 +24,9 @@ async function resolveId(params: PageProps["params"]): Promise<string> {
   return resolved.id;
 }
 
-// ISR: course pages revalidate daily (86400s); generateStaticParams pre-renders every
-// active course slug at build time. New courses added later render on demand
-// (dynamicParams) and are then cached — no manual step, no Search Console
-// submit per item.
+// Build on first visit so a catalogue update never requires pre-rendering thousands of kits.
 export const revalidate = 86400;
-
-export async function generateStaticParams() {
-  try {
-    const courses = await fetchCoursesServer();
-    return courses
-      .filter((c) => c.is_active !== false && c.slug)
-      .map((c) => ({ id: c.slug as string }));
-  } catch {
-    return [];
-  }
-}
+export function generateStaticParams() { return []; }
 
 export async function generateMetadata({
   params,
@@ -125,6 +109,7 @@ export default async function CoursePage({ params }: PageProps) {
   let breadcrumbLd: Record<string, unknown> | null = null;
   let priceCourse: CourseBundle | null = null;
   let displayPrice = 0;
+  let initialSalePct=0;
   const id = await resolveId(params);
 
   try {
@@ -134,6 +119,7 @@ export default async function CoursePage({ params }: PageProps) {
       // The strip below and the JSON-LD offer both use it, so the visible
       // price and the structured data never disagree.
       const salePct = await fetchSalePctServer();
+      initialSalePct=salePct;
       displayPrice = applySaleServer(course.price, salePct);
       priceCourse = course;
       const image = absoluteImageUrl(course.cover_image);
@@ -213,8 +199,6 @@ export default async function CoursePage({ params }: PageProps) {
     priceCourse && priceCourse.is_active !== false && [priceCourse.id, priceCourse.slug].includes(id)
       ? sanitizePublicCourse(priceCourse)
       : null;
-  const mockHref = initialCourse ? reviewedKitMockPath({ ...initialCourse }) : null;
-
   return (
     <>
       {jsonLd && (
@@ -229,30 +213,11 @@ export default async function CoursePage({ params }: PageProps) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
         />
       )}
-      {priceCourse && (
-        <div className="border-b border-stone-200 bg-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-            <p className="truncate text-sm font-semibold text-stone-900">{priceCourse.title}</p>
-            <p className="whitespace-nowrap text-sm">
-              <span className="font-black text-stone-900">₹{displayPrice.toLocaleString("en-IN")}</span>
-              {priceCourse.original_price > displayPrice && (
-                <span className="ml-2 text-stone-400 line-through">
-                  ₹{priceCourse.original_price.toLocaleString("en-IN")}
-                </span>
-              )}
-            </p>
-          </div>
-          {initialCourse && mockHref && (
-            <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:px-8">
-              <KitQuickActions course={initialCourse} mockHref={mockHref} />
-            </div>
-          )}
-        </div>
-      )}
       <CourseDetailClient
         key={id}
         params={params}
         initialCourse={initialCourse}
+        initialSalePct={initialSalePct}
       />
     </>
   );

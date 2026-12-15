@@ -85,6 +85,7 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
         const res = await fetch("/api/admin/settings", {
           headers: getAuthHeaders(),
         });
+        if(!res.ok) throw new Error("Settings unavailable");
         if (res.ok) {
           const data: Settings = await res.json();
           setFullSettings(data);
@@ -99,7 +100,7 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
           }
         }
       } catch (err) {
-        console.error("Failed to load settings:", err);
+        setToast({message:"Could not load saved styles. Reload before editing.",type:"error"});
       } finally {
         setLoading(false);
       }
@@ -809,11 +810,6 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
                             }}
                             className="relative w-full bg-stone-200 overflow-hidden shrink-0"
                           >
-                            {currentActiveStyle.show_discount_badge && (
-                              <span className="absolute top-1 left-1 z-10 bg-amber-600 text-white font-extrabold text-[9px] px-1.5 py-0.5 rounded shadow">
-                                {card.discount_percent}% OFF
-                              </span>
-                            )}
                             <img
                               src={card.cover_image}
                               alt={card.title}
@@ -842,19 +838,20 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
                               })()}
 
                               <h4
-                                className={`font-bold leading-tight line-clamp-${currentActiveStyle.mobile_title_lines} ${titleClass}`}
+                                className={`font-bold leading-tight ${currentActiveStyle.mobile_title_lines===1?"line-clamp-1":"line-clamp-2"} ${titleClass}`}
                               >
                                 {card.title}
                               </h4>
 
                               {currentActiveStyle.show_pages_format && (
-                                <p className="text-[10px] text-stone-500 mt-1 line-clamp-1">
+                                <p className="text-xs text-stone-600 mt-1">
                                   {card.pages} • {card.format}
                                 </p>
                               )}
                             </div>
 
                             <div className="pt-1 space-y-1 mt-auto">
+                              {currentActiveStyle.show_discount_badge && <span className="inline-block rounded bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700">{card.discount_percent}% OFF</span>}
                               {currentActiveStyle.button_layout === "inline_price" ? (
                                 <div className="flex items-center justify-between gap-1">
                                   <div className="flex items-baseline gap-1 shrink-0">

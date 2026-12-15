@@ -155,6 +155,7 @@ export async function POST(req: NextRequest) {
         }
         const safeName = `item_${Date.now()}`;
         logoUrl = await saveUploadedFile(logo, "logos", safeName);
+        if (!logoUrl) return NextResponse.json({ error: "Logo upload failed. Please retry." }, {status:502});
       }
 
       // Handle Category addition

@@ -29,6 +29,7 @@ interface CartContextValue {
   isOpen: boolean;
   /** Buy-now flow: one course per order — replaces the cart and opens it. */
   addToCart: (course: CourseBundle) => void;
+  checkoutSelection: (courses: CourseBundle[]) => void;
   removeItem: (id: string) => void;
   clear: () => void;
   openCart: () => void;
@@ -38,21 +39,36 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  // Lazy init reads localStorage once on the client; SSR renders empty.
-  const [items, setItems] = useState<CourseBundle[]>(readStoredCart);
+  // Restore only after hydration so the server and the mobile cart badge agree.
+  const [items, setItems] = useState<CourseBundle[]>([]);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const restore = () => {
+      setItems(readStoredCart());
+      setRestored(true);
+    };
+    restore();
+  }, []);
   const [isOpen, setIsOpen] = useState(false);
 
   // Persist every change (no setState here — effect only writes out)
   useEffect(() => {
+    if (!restored) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     } catch {
       // storage full/blocked — cart still works for this session
     }
-  }, [items]);
+  }, [items, restored]);
 
   const addToCart = useCallback((course: CourseBundle) => {
     setItems([course]);
+    setIsOpen(true);
+  }, []);
+
+  const checkoutSelection = useCallback((courses: CourseBundle[]) => {
+    if (!courses.length) return;
+    setItems([...new Map(courses.map(c=>[c.id,c])).values()]);
     setIsOpen(true);
   }, []);
 
@@ -66,7 +82,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, isOpen, addToCart, removeItem, clear, openCart, closeCart }}
+      value={{ items, isOpen, addToCart, removeItem, clear, openCart, closeCart, checkoutSelection }}
     >
       {children}
     </CartContext.Provider>

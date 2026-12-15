@@ -42,6 +42,6 @@ export function findExamBySlug<
   const clean = param.toLowerCase().trim();
   return (
     exams.find((e) => examSlug(e) === param || e.slug === param || e.id === param) ||
-    exams.find((e) => examSlug(e).toLowerCase() === clean || e.id.toLowerCase() === clean)
+    exams.find((e) => examSlug(e).toLowerCase() === clean || String(e.id).toLowerCase() === clean)
   );
 }

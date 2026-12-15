@@ -1,6 +1,7 @@
+import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
-import { getStoreData, saveCatalogueCourse, saveUploadedFile, saveUploadedHtmlFile, isAllowedImageType, MAX_IMAGE_SIZE } from "@/lib/store-data";
+import { getStoreData, createCatalogueCourse, saveUploadedFile, saveUploadedHtmlFile, isAllowedImageType, MAX_IMAGE_SIZE } from "@/lib/store-data";
 import { isRealDriveLink } from "@/lib/deliver-order";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ interface CategoryRecord {
 }
 
 function readCourses() {
-  return getStoreData<any[]>("courses", "data/courses.json", []);
+  return getStoreData<any[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true });
 }
 
 export async function GET(req: NextRequest) {
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const courses = await readCourses();
+    if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
     return NextResponse.json(courses);
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load courses" }, { status: 500 });
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
       for (const [key, value] of formData.entries()) {
         if (key === "cover") {
           coverFile = value as File;
-        } else if (key === "mock_html") {
+        } else if (key === "mock_html" || key === "mock_html_file") {
           mockHtmlFile = value as File;
         } else if (
           [
@@ -95,18 +97,6 @@ export async function POST(req: NextRequest) {
           } catch {
             data[key] = value.toString();
           }
-        } else if (
-          [
-            "price",
-            "original_price",
-            "priority",
-            "featured_priority",
-            "new_arrival_priority",
-          ].includes(
-            key
-          )
-        ) {
-          data[key] = Number(value);
         } else {
           data[key] = value.toString();
         }
@@ -114,9 +104,20 @@ export async function POST(req: NextRequest) {
     }
 
     const courses = await readCourses();
-    const slug = data.slug || data.title?.toLowerCase().replace(/\s+/g, "-") || `course-${Date.now()}`;
-    const id = data.id || slug;
-
+    if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
+    const slug = String(data.slug || data.title || "").trim().toLowerCase().replace(/\s+/g, "-");
+    const id = String(data.id || slug).trim();
+    if (!String(data.title||"").trim() || !slug || !id || /[/?#]/.test(id+slug)) {
+      return NextResponse.json({error:"Enter a title and a valid kit ID and slug."},{status:400});
+    }
+    const conflict = () => NextResponse.json({error:"Kit ID or slug already exists. Edit the existing kit or change the slug."},{status:409});
+    if(courses.some(c=>[c.id,c.slug].some(k=>k && [slug,id.toLowerCase()].includes(String(k).toLowerCase())))) return conflict();
+    const price = Number(data.price);
+    const originalPrice = Number(data.original_price || price);
+    if(!Number.isSafeInteger(price) || price<1 || !Number.isSafeInteger(originalPrice) || originalPrice<price){
+      return NextResponse.json({error:"Enter a positive price in rupees. MRP cannot be lower."},{status:400});
+    }
+    const assetId = crypto.randomUUID();
     let coverImage = data.cover_image || "";
     if (coverFile && coverFile.size > 0) {
       if (coverFile.size > MAX_IMAGE_SIZE) {
@@ -125,20 +126,20 @@ export async function POST(req: NextRequest) {
       if (!isAllowedImageType(coverFile.type, coverFile.name)) {
         return NextResponse.json({ error: "Invalid file type. Please upload an image." }, { status: 400 });
       }
-      coverImage = await saveUploadedFile(coverFile, "images/bundles", id);
+      coverImage = await saveUploadedFile(coverFile, "images/bundles", assetId);
+      if (!coverImage) return NextResponse.json({error:"Cover upload failed."},{status:502});
     }
 
     // Handle optional HTML mock test demo file upload (saves to permanent Supabase Cloud Storage & disk)
     if (mockHtmlFile && mockHtmlFile.size > 0) {
-      const safeName = id.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const safeName = assetId;
       const uploadedHtmlUrl = await saveUploadedHtmlFile(mockHtmlFile, safeName);
-      if (uploadedHtmlUrl) {
-        data.demo_html_mock_url = uploadedHtmlUrl;
+      if (!uploadedHtmlUrl) {
+        return NextResponse.json({ error: "CBT upload failed. Kit was not saved. Please retry." }, { status: 502 });
       }
+      data.demo_html_mock_url = uploadedHtmlUrl;
     }
 
-    const originalPrice = Number(data.original_price || 999);
-    const price = Number(data.price || 199);
     const discountPercent = Math.round((1 - price / originalPrice) * 100);
 
     const newCourse = {
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
       highlights: Array.isArray(data.highlights) ? data.highlights : [],
       subjects: Array.isArray(data.subjects) ? data.subjects : [],
       syllabus_preview: Array.isArray(data.syllabus_preview) ? data.syllabus_preview : [],
-      pages_count: data.pages_count || "1,250+ Pages",
+      pages_count: data.pages_count || "",
       format: data.format || "Printable PDF",
       language: data.language || "Hindi",
       cover_image: coverImage,
@@ -169,20 +170,20 @@ export async function POST(req: NextRequest) {
       new_arrival_priority: Number(data.new_arrival_priority || 1),
       sample_pdf_url: isRealDriveLink(data.sample_pdf_url) ? data.sample_pdf_url : "",
       drive_url: isRealDriveLink(data.drive_url) ? data.drive_url : "",
+      verified_demo_html_mock_url: !mockHtmlFile?.size && data.demo_html_mock_enabled && publicMockPath(data.demo_html_mock_url)
+        && data.verified_demo_html_mock_url === data.demo_html_mock_url ? data.demo_html_mock_url : "",
       demo_html_mock_enabled: Boolean(data.demo_html_mock_enabled),
       demo_html_mock_url: data.demo_html_mock_url || "",
-      rating: Number(data.rating || 4.9),
-      rating_count: data.rating_count || "2,500+ छात्र",
-      is_active: data.is_active !== false,
+      rating: Number(data.rating || 0),
+      rating_count: data.rating_count || "",
+      is_active: data.is_active === true,
       priority: Number(data.priority || courses.length + 1),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
-    const previousCourse = courses.find((course) => course.id === id);
-    const savedCourse = { ...previousCourse, ...newCourse, created_at: previousCourse?.created_at || newCourse.created_at };
-    await saveCatalogueCourse(savedCourse, previousCourse);
-    return NextResponse.json(savedCourse, { status: 201 });
+    if (!(await createCatalogueCourse(newCourse))) return conflict();
+    return NextResponse.json(newCourse, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to create course" }, { status: 500 });
   }

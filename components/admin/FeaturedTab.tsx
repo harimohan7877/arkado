@@ -80,6 +80,7 @@ export default function FeaturedTab({ getAuthHeaders }: FeaturedTabProps) {
           const courses = await coursesRes.json();
           if (Array.isArray(courses)) {
             for (const c of courses) {
+              if (!c.is_active) continue;
               items.push({
                 id: c.id,
                 title: c.title,
@@ -105,8 +106,11 @@ export default function FeaturedTab({ getAuthHeaders }: FeaturedTabProps) {
           const categories = await catRes.json();
           if (Array.isArray(categories)) {
             for (const c of categories) {
+              if(!c.is_active) continue;
               for (const b of c.boards || []) {
+                if(!b.is_active) continue;
                 for (const e of b.exams || []) {
+                  if(!e.is_active) continue;
                   items.push({
                     id: e.id,
                     title: e.name,

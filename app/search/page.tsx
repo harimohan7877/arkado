@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -9,7 +9,8 @@ import CourseCard from "@/components/CourseCard";
 import CartDrawer from "@/components/CartDrawer";
 import SampleModal from "@/components/SampleModal";
 import { Course } from "@/lib/store-types";
-import { CourseBundle } from "@/lib/courses";
+import {studentCopy} from "@/lib/student-ui";
+import {useDiscovery, MockLinks} from "@/components/DiscoveryResults";
 import { useSettings } from "@/lib/store-hooks";
 import { getBundleCardStyle } from "@/lib/default-settings";
 import { SearchIcon, WhatsappIcon } from "@/components/icons";
@@ -17,48 +18,18 @@ import { useCart } from "@/components/CartProvider";
 
 function SearchPageInner() {
   const params = useSearchParams();
-  const q = params.get("q") || "";
-  const [results, setResults] = useState<CourseBundle[]>([]);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const q = (params.get("q") || "").slice(0,100);
+  const page = Math.max(1,Math.min(10000,Math.floor(Number(params.get("page")))||1));
+  const data=useDiscovery(q,page);
+  const {kits:results, loading}=data;
+  const href=(n:number)=>"/search?q="+encodeURIComponent(q)+"&page="+n;
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [isSampleOpen, setIsSampleOpen] = useState(false);
   const { settings } = useSettings();
 
-  useEffect(() => {
-    const signal = { cancelled: false };
-    const loadCourses = async () => {
-      try {
-        const r = await fetch("/api/courses");
-        const data: CourseBundle[] = await r.json();
-        if (signal.cancelled) return;
-        const query = q.toLowerCase().trim();
-        if (!query) {
-          setResults(data);
-        } else {
-          setResults(
-            data.filter(
-              (c) =>
-                c.title.toLowerCase().includes(query) ||
-                c.short_description.toLowerCase().includes(query) ||
-                c.subjects.some((s) => s.toLowerCase().includes(query))
-            )
-          );
-        }
-        setHasLoaded(true);
-      } catch {
-        if (!signal.cancelled) setHasLoaded(true);
-      }
-    };
-    void loadCourses();
-    return () => {
-      signal.cancelled = true;
-    };
-  }, [q]);
-
-  const loading = !hasLoaded;
-
+  const copy=studentCopy(settings);
   const searchCardStyle = getBundleCardStyle(settings, "all_products");
   const sMobileCols = searchCardStyle.mobile_grid_cols === 3 ? "grid-cols-3" : "grid-cols-2";
   const sDesktopCols =
@@ -77,30 +48,31 @@ function SearchPageInner() {
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
         <div className="mb-5">
           <h1 className="text-2xl font-black text-slate-900">
-            {q ? `Search results for "${q}"` : "All Products"}
+            {q ? `Search results for "${q}"` : copy.all_products}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {loading ? "Searching..." : `${results.length} products found`}
+            {loading ? copy.loading : data.failed ? "" : `${data.total} ${copy.kit_count}`}
           </p>
         </div>
 
         <form action="/search" method="GET" className="mb-6 flex max-w-2xl">
           <input
-            name="q"
+            name="q" key={q} aria-label="Search study kits" maxLength={100}
             type="text"
             defaultValue={q}
-            placeholder="Search exam (CET, Patwari, Police, SSC)..."
-            className="flex-1 px-4 py-2.5 rounded-l-md border border-slate-300 text-sm focus:outline-none focus:border-amber-700"
+            placeholder={copy.search_placeholder}
+            className="min-w-0 flex-1 px-4 py-2.5 rounded-l-md border border-slate-300 text-sm focus:outline-none focus:border-amber-700"
           />
           <button
-            type="submit"
+            type="submit" aria-label="Search"
             className="px-5 bg-amber-700 hover:bg-amber-800 text-white rounded-r-md flex items-center justify-center transition"
           >
             <SearchIcon size={18} />
           </button>
         </form>
 
-        {loading ? (
+        <div className="mb-4 grid gap-2"><MockLinks data={data}/></div>
+        {data.failed ? null : loading ? (
           <div className="text-center py-16">
             <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-amber-700 animate-spin mx-auto" />
           </div>
@@ -109,9 +81,9 @@ function SearchPageInner() {
             <div className="w-14 h-14 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
               <SearchIcon size={22} />
             </div>
-            <h3 className="font-bold text-slate-800 text-base">No products found</h3>
-            <p className="text-xs text-slate-500 mt-1">Try different keywords.</p>
-            <Link href="/" className="btn-primary mt-4 inline-flex">
+            <h3 className="font-bold text-slate-800 text-base">{copy.empty}</h3>
+            <p className="text-xs text-slate-500 mt-1">{copy.empty_hint}</p>
+            <Link href="/search" className="btn-primary mt-4 inline-flex">
               Browse All Products
             </Link>
           </div>
@@ -136,6 +108,10 @@ function SearchPageInner() {
             ))}
           </div>
         )}
+        {!loading && <nav className="mt-6 flex justify-center gap-6 text-sm font-bold text-amber-900">
+          {page>1 && <Link href={href(page-1)}>← Previous</Link>}
+          {page*24<data.total && <Link href={href(page+1)}>Next kits →</Link>}
+        </nav>}
       </main>
 
       <SampleModal

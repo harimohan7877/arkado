@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
     const safeName = `img_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const fileUrl = await saveUploadedFile(file, folder, safeName);
 
+    if (!fileUrl) return NextResponse.json({error: "Image storage unavailable. Please retry."},{status:502});
     return NextResponse.json({ success: true, url: fileUrl });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Upload failed" }, { status: 500 });

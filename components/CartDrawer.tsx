@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { CourseBundle } from "@/lib/courses";
 import { getExamLabel } from "@/lib/exam-labels";
+import {studentCopy} from "@/lib/student-ui";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
 import { fetchWithCache, useSettings } from "@/lib/store-hooks";
 import { getVisitorId, getSessionId, getUtmSource } from "@/lib/visitor-id";
@@ -65,7 +66,7 @@ export default function CartDrawer({
   // their account (dashboard re-download). Guests continue without signing
   // in — the order is tied to their email instead.
   const [authUser, setAuthUser] = useState<{ id: string; email?: string; user_metadata?: Record<string, unknown> } | null>(null);
-  const [guestMode, setGuestMode] = useState(false);
+  const copy=studentCopy(saleSettings);
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -86,6 +87,7 @@ export default function CartDrawer({
   const supportEmail = support.support_email || DEFAULT_SETTINGS.contact.email;
 
   const handleDrawerClose = () => {
+    setAuthPassword("");
     setErrorMsg("");
     setAuthError("");
     setAuthNotice("");
@@ -98,6 +100,7 @@ export default function CartDrawer({
   };
 
   useEffect(() => {
+    let active=true;
     if (isOpen) {
       document.body.style.overflow = "hidden";
       setErrorMsg("");
@@ -105,6 +108,7 @@ export default function CartDrawer({
       setAuthNotice("");
       // Who is signed in? Prefill the form from the account when logged in.
       supabase.auth.getUser().then(({ data: { user } }) => {
+        if(!active) return;
         if (user) {
           setAuthUser(user as typeof authUser);
           const metaName =
@@ -113,11 +117,11 @@ export default function CartDrawer({
             "";
           if (metaName && !name) setName(metaName);
           if (user.email) setEmail(user.email);
-          setGuestMode(false);
+
           setCheckoutView("details");
         } else {
           setAuthUser(null);
-          setCheckoutView(guestMode ? "details" : "signin");
+
         }
       }).catch(() => {});
       fetchWithCache<any>("/api/settings")
@@ -134,6 +138,7 @@ export default function CartDrawer({
       document.body.style.overflow = "";
     }
     return () => {
+      active=false;
       document.body.style.overflow = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,7 +184,7 @@ export default function CartDrawer({
     setErrorMsg("");
     setAuthError("");
     setAuthNotice("");
-    setCheckoutView(authUser || guestMode ? "details" : "signin");
+    setCheckoutView("details");
     setStep("pay");
   };
 
@@ -221,7 +226,7 @@ export default function CartDrawer({
           password: authPassword,
         });
         if (error) throw error;
-        if (data.user) {
+        if (data.user && data.session) {
           setAuthUser(data.user as typeof authUser);
           setEmail(cleanAuthEmail);
           setCheckoutView("details");
@@ -367,12 +372,12 @@ export default function CartDrawer({
                 </h2>
               </div>
               {step !== "pay" && (
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   {cartItems.length} {cartItems.length === 1 ? "Course" : "Courses"} • Total: ₹{subtotal}
                 </p>
               )}
               {step === "pay" && checkoutView === "details" && (
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   {cartItems.length} {cartItems.length === 1 ? "Course" : "Courses"} • Total: ₹{subtotal}
                 </p>
               )}
@@ -402,7 +407,7 @@ export default function CartDrawer({
                     {idx < stepIndex ? <CheckIcon size={10} /> : idx + 1}
                   </span>
                   <span
-                    className={`text-[11px] font-bold transition ${
+                    className={`text-xs font-bold transition ${
                       idx <= stepIndex ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
@@ -485,7 +490,7 @@ export default function CartDrawer({
                           <span className="text-sm font-black text-slate-900">
                             ₹{itemFinal}
                           </span>
-                          <span className="text-[11px] text-slate-400 line-through">
+                          <span className="text-xs text-slate-400 line-through">
                             ₹{itemWas}
                           </span>
                           <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -583,7 +588,7 @@ export default function CartDrawer({
                     </button>
                   </div>
                   {authMode === "login" && (
-                    <p className="text-[11px] text-right mt-1.5">
+                    <p className="text-xs text-right mt-1.5">
                       <a
                         href={`https://wa.me/${whatsappSupportNumber.replace(/\D/g, "")}?text=${encodeURIComponent("Hello Arkado! I forgot my account password. Please help me reset it.")}`}
                         target="_blank"
@@ -627,22 +632,22 @@ export default function CartDrawer({
 
               <div className="flex items-center gap-3 py-1">
                 <div className="flex-1 h-px bg-slate-200" />
-                <span className="text-[11px] font-bold text-slate-400">OR</span>
+                <span className="text-xs font-bold text-slate-400">OR</span>
                 <div className="flex-1 h-px bg-slate-200" />
               </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  setGuestMode(true);
+
                   setCheckoutView("details");
                 }}
                 className="w-full py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 transition cursor-pointer"
               >
                 Continue without sign-in
               </button>
-              <p className="text-[11px] text-slate-500 text-center">
-                You can still get your links by email and WhatsApp. Your order is linked to your email.
+              <p className="text-xs text-slate-500 text-center">
+                {copy.delivery}
               </p>
             </div>
           )}
@@ -663,6 +668,10 @@ export default function CartDrawer({
                 </div>
               </div>
 
+              {!authUser && <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                {copy.guest}
+                <button type="button" disabled={isSubmitting} className="min-h-11 text-amber-900 underline" onClick={()=>{setAuthEmail(email);setCheckoutView("signin")}}>{copy.sign_in}</button>
+              </div>}
               {authUser && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-md text-xs text-emerald-800 font-semibold">
                   Signed in as {authUser.email} — this order will appear in your dashboard.
@@ -757,7 +766,7 @@ export default function CartDrawer({
                       onChange={(e) => setTermsAccepted(e.target.checked)}
                       className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700 cursor-pointer"
                     />
-                    <span className="text-[11px] leading-relaxed text-slate-600">
+                    <span className="text-xs leading-relaxed text-slate-600">
                       I agree to the{" "}
                       <a
                         href="/terms"
@@ -796,10 +805,10 @@ export default function CartDrawer({
                 {/* Pay submit lives in the footer bar below (single visible
                     submit, form="checkout-form"); Enter in a field submits
                     the form via onSubmit. */}
-                <p className="text-[11px] text-slate-500 text-center pt-1">
-                  Secure payment via PhonePe — UPI, card or netbanking. Your download links appear right after payment.
+                <p className="text-xs text-slate-500 text-center pt-1">
+                  {copy.delivery}
                 </p>
-                <p className="text-[11px] text-slate-500 text-center">
+                <p className="text-xs text-slate-500 text-center">
                   Having trouble paying?{" "}
                   <a
                     href={`https://wa.me/${getCleanWhatsAppNumber({ whatsapp_support_number: whatsappSupportNumber } as any)}?text=${encodeURIComponent(

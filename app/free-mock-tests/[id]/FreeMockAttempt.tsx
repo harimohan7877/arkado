@@ -1,5 +1,7 @@
 "use client";
 
+import {mockVersion,readLocal,restoreAttempt,saveLocal,type Attempt} from "@/lib/study-progress";
+import {studentCopy} from "@/lib/student-ui";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { scoreFreeMock, type FreeMock } from "@/lib/free-mocks/scoring";
@@ -17,6 +19,13 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
   const [review, setReview] = useState<number[]>([]);
   const [current, setCurrent] = useState(0);
   const [expired, setExpired] = useState(false);
+  const {settings:config}=useSettings();
+  const copy=studentCopy(config);
+  const [saved,setSaved]=useState<Attempt|null>(null);
+  const [version]=useState(()=>mockVersion(mock));
+  const attemptKey="attempt:"+mock.id;
+  const [missedOnly,setMissedOnly]=useState(false);
+  const [expanded,setExpanded]=useState(false);
   const deadline = useRef(0);
   const stage = useRef<HTMLHeadingElement>(null);
   const questionTitle = useRef<HTMLHeadingElement>(null);
@@ -43,7 +52,37 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
     };
   }, [phase]);
 
+  useEffect(()=>{
+    const load=()=>setSaved(restoreAttempt(readLocal(attemptKey,null),mock.questions.length,version));
+    load();
+  },[attemptKey,version,mock.questions.length]);
+
+  useEffect(()=>{
+    if(phase==="running"){
+      saveLocal(attemptKey,{deadline:deadline.current,current,answers,review,version});
+    }else if(phase==="result"){
+      const {score,maximum}=scoreFreeMock(mock,answers);
+      saveLocal("score:"+mock.id,{score,maximum,date:Date.now()});
+      saveLocal(attemptKey,null);
+    }
+  },[phase,answers,current,review,version,attemptKey,mock]);
+
+  const resume=()=>{
+    if(!saved)return;
+    deadline.current=saved.deadline;
+    const left=Math.max(0,Math.ceil((saved.deadline-Date.now())/1000));
+    setSecondsLeft(left);
+    setCurrent(saved.current);
+    setAnswers(saved.answers);
+    setReview(saved.review);
+    setExpired(!left);
+    setPhase(left?"running":"result");
+  };
+
   const start = () => {
+    setMissedOnly(false);
+    setSaved(null);
+    setExpanded(false);
     deadline.current = Date.now() + mock.minutes * 60_000;
     setSecondsLeft(mock.minutes * 60);
     setAnswers({});
@@ -62,7 +101,10 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
   const changeQuestion = (target: number) => {
     if (target === current) return;
     setCurrent(target);
-    window.requestAnimationFrame(() => questionTitle.current?.focus());
+    window.requestAnimationFrame(() => {
+      questionTitle.current?.focus({preventScroll:true});
+      questionTitle.current?.scrollIntoView({block:"start"});
+    });
   };
 
   const answered = Object.keys(answers).length;
@@ -76,12 +118,13 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
       {phase !== "running" && (
         <Link href="/free-mock-tests" className="inline-flex min-h-11 items-center font-semibold text-amber-900 hover:underline">← All free mocks</Link>
       )}
-      <header className="my-4 flex flex-wrap items-start justify-between gap-3">
+      <header className={phase==="running"?"sticky top-0 z-20 mb-4 flex items-center justify-between gap-2 border-b border-stone-200 bg-white py-2":"my-4 flex items-start justify-between gap-3"}>
         <div>
           <p className="text-sm font-semibold text-amber-900">Free CBT mock test</p>
-          <h1 ref={stage} tabIndex={-1} className="mt-1 text-2xl font-black text-stone-950 outline-none sm:text-4xl">
+          <h1 ref={stage} tabIndex={-1} className={phase==="running"?"text-sm font-bold outline-none sm:text-xl":"mt-1 text-2xl font-black text-stone-950 outline-none sm:text-4xl"}>
             {phase === "result" ? "Your results" : mock.name}
           </h1>
+          {phase==="running" && <progress className="block h-2 w-full accent-amber-800" aria-label="Questions answered" value={answered} max={total}/>}
         </div>
         {phase === "running" && (
           <div className={`rounded-lg px-3 py-2 text-sm font-bold tabular-nums ${secondsLeft <= 60 ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-950"}`}>
@@ -98,10 +141,10 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
             <li>{total} questions · {mock.minutes} minutes.</li>
             <li>Correct answer: +{mock.correctUnits / 12}. Wrong answer: {mock.penaltyLabel}. Unanswered: 0.</li>
             <li>Jump between questions, flag questions for review, or clear an answer.</li>
-            <li>The test submits when time runs out. Keep this page open during the attempt.</li>
+            <li>The timer keeps running if you leave. Resume in this browser while time remains.</li>
           </ul>
           <p className="mt-4 text-sm text-stone-600">This compact practice set uses one overall timer.</p>
-          <button type="button" className={`mt-5 ${primary}`} onClick={start}>Start test</button>
+          {saved?<button type="button" className={`mt-5 ${primary}`} onClick={resume}>{copy.resume} · {Object.keys(saved.answers).length}/{total}</button>:<button type="button" className={`mt-5 ${primary}`} onClick={start}>Start test</button>}
         </section>
       )}
 
@@ -109,7 +152,7 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <section className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 sm:p-6" aria-labelledby="mock-question-title">
             <p className="text-sm font-semibold text-amber-900">{question.topic}</p>
-            <h2 ref={questionTitle} id="mock-question-title" tabIndex={-1} className="mt-2 text-lg font-bold outline-none">
+            <h2 ref={questionTitle} id="mock-question-title" tabIndex={-1} className="mt-2 scroll-mt-32 text-lg font-bold outline-none">
               <span className="mb-1 block text-sm font-medium text-stone-600">Question {current + 1} of {total}</span>
               {question.prompt}
             </h2>
@@ -150,9 +193,10 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
           </section>
 
           <nav aria-label="Question palette" className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="font-bold">Question palette</p>
+            <button type="button" aria-expanded={expanded} aria-controls="questions" className="min-h-11 font-bold lg:hidden" onClick={()=>setExpanded(!expanded)}>{copy.palette} {expanded?"−":"+"}</button>
+            <p className="hidden font-bold lg:block">{copy.palette}</p>
             <p className="mt-1 text-sm text-stone-600">{answered} answered · {review.length} flagged</p>
-            <div className="my-3 grid grid-cols-5 gap-1.5 sm:grid-cols-10 lg:grid-cols-5">
+            <div id="questions" className={`my-3 ${expanded?"grid":"hidden"} grid-cols-5 gap-1.5 sm:grid-cols-10 lg:grid lg:grid-cols-5`}>
               {mock.questions.map((_, index) => {
                 const flagged = review.includes(index);
                 const completed = answers[index] !== undefined;
@@ -166,7 +210,7 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
                 );
               })}
             </div>
-            <button type="button" className={`w-full ${secondary}`} onClick={() => submitDialog.current?.showModal()}>Submit test</button>
+            <button type="button" className={`mt-3 w-full ${secondary}`} onClick={() => submitDialog.current?.showModal()}>Submit test</button>
           </nav>
 
           <dialog ref={submitDialog} aria-labelledby="mock-submit-title" className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl bg-white p-5 shadow-lg backdrop:bg-stone-950/60">
@@ -195,9 +239,24 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
           <ExamUpdatesLink />
           <section aria-labelledby="mock-review-title">
             <h2 id="mock-review-title" className="text-xl font-bold">Answers and explanations</h2>
+            {result.correct<total && <>
+              <div className="my-4 rounded-xl bg-amber-50 p-4">
+                <h3 className="font-bold">{copy.review_topics}</h3>
+                <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                  {[...new Set(mock.questions.map(q=>q.topic))].map(topic=>{
+                    const missed=mock.questions.filter((q,i)=>q.topic===topic && answers[i]!==q.answer).length;
+                    return missed?<li key={topic}>{topic} · {missed}</li>:null;
+                  })}
+                </ul>
+              </div>
+              <button type="button" className={secondary} aria-pressed={missedOnly} onClick={()=>setMissedOnly(v=>!v)}>
+                {missedOnly?copy.review_all:copy.review_missed} ({missedOnly?total:total-result.correct})
+              </button>
+            </>}
             <ol className="mt-3 space-y-2">
               {mock.questions.map((item, index) => {
                 const answer = answers[index];
+                if(missedOnly && answer===item.answer)return null;
                 return (
                   <li key={item.prompt} className="rounded-xl border border-stone-200 bg-white p-4">
                     <details>

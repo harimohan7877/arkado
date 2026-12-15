@@ -5,7 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
-import { DEFAULT_TERMS_TEXT } from "@/lib/legal";
+import { getEffectiveTermsText } from "@/lib/legal";
 import { FileTextIcon, PhoneIcon, WhatsappIcon } from "@/components/icons";
 
 export default function TermsPage() {
@@ -19,7 +19,7 @@ export default function TermsPage() {
   }, []);
 
   const termsText =
-    settings?.policies?.terms_of_service || DEFAULT_TERMS_TEXT;
+    getEffectiveTermsText(settings?.policies);
 
   const phone = settings?.contact?.phone || DEFAULT_SETTINGS.contact.phone;
   const whatsappUrl =

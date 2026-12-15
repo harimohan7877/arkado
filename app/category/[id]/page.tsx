@@ -41,7 +41,7 @@ export async function generateMetadata({
 
     const title = `${category.name} Notes & Study Material`;
     const description = toMetaDescription(
-      `${category.name} exam preparation: pattern-decoded notes, topic-weightage analysis, MCQs and mock tests. Pay via UPI, instant delivery on WhatsApp.`
+      `${category.name} exam preparation: pattern-decoded notes, topic-weightage analysis, MCQs and mock tests. Pay via PhonePe and receive links by email.`
     );
     const url = `${siteUrl}/category/${category.id}`;
     const image = absoluteImageUrl(category.logo_url);

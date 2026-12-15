@@ -15,8 +15,7 @@ export interface NewOrderNotification {
   phone?: string;
   course_title: string;
   amount: number;
-  delivery_mode: string;
-  /** PhonePe transaction id (was UTR before the PhonePe migration). */
+  /** PhonePe transaction id. */
   transaction_id?: string;
 }
 
@@ -53,7 +52,6 @@ export async function notifyAdminNewOrder(
     const safeEmail = escapeHtml(order.email);
     const safePhone = escapeHtml(order.phone);
     const safeCourse = escapeHtml(order.course_title);
-    const safeDelivery = escapeHtml(order.delivery_mode);
     const safeTxnId = escapeHtml(order.transaction_id);
     const cleanPhoneDigits = (order.phone || "").replace(/\D/g, "");
 
@@ -100,7 +98,7 @@ export async function notifyAdminNewOrder(
           </tr>
           <tr>
             <td style="padding: 8px; color: #666; font-weight: bold;">डिलीवरी</td>
-            <td style="padding: 8px; text-transform: uppercase; font-weight: bold;">${safeDelivery}</td>
+            <td style="padding: 8px; text-transform: uppercase; font-weight: bold;">ईमेल और ऑर्डर पेज</td>
           </tr>
           ${
             safeTxnId
@@ -139,7 +137,7 @@ Email: ${order.email || "N/A"}
 Phone: ${order.phone || "N/A"}
 कोर्स: ${order.course_title}
 राशि: ₹${order.amount}
-${order.transaction_id ? `Transaction ID: ${order.transaction_id}\n` : ""}डिलीवरी: ${order.delivery_mode}
+${order.transaction_id ? `Transaction ID: ${order.transaction_id}\n` : ""}डिलीवरी: ईमेल और ऑर्डर पेज
 समय: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
 
 ✅ Payment received via PhonePe — no manual verification needed.

@@ -1,10 +1,13 @@
+import { withoutRetiredPaymentSettings } from "./settings-patch";
+import { getEffectiveDeliveryText, getEffectiveTermsText } from "./legal";
 import type { Settings } from "./store-types";
 
 export const deliveryFaq = {
   question: "How do I get my notes after payment?",
-  answer: "After PhonePe confirms payment, check your order page and email for your files. If a file is being prepared, check your order status for updates. WhatsApp is available for order support.",
+  answer: "After PhonePe confirms payment, check your order page and email for ready files. We’ll email links for materials still being prepared within 1 hour. For help, contact us on WhatsApp.",
 };
 
+const previousDeliveryFaq = "After PhonePe confirms payment, check your order page and email for your files. If a file is being prepared, check your order status for updates. WhatsApp is available for order support.";
 const oldDeliveryFaq = "Pay securely with PhonePe (UPI, card or netbanking). Your download links appear instantly on screen and on your email — if a link is not ready yet, it will be sent within 1 hour on your email and WhatsApp.";
 const utrDeliveryFaq = "After UPI payment, enter the 12-digit UTR. We'll send instant access to your WhatsApp or Gmail within 5-15 minutes.";
 
@@ -13,11 +16,24 @@ export function withCurrentDeliveryCopy(settings: Settings): Settings {
   const homepage = settings.homepage;
   const coursePage = settings.course_page;
   return {
-    ...settings,
+    ...withoutRetiredPaymentSettings(settings),
+    policies: {
+      ...settings.policies,
+      terms_of_service: getEffectiveTermsText(settings.policies),
+      delivery_policy: getEffectiveDeliveryText(settings.policies?.delivery_policy),
+    },
+    about: settings.about && {
+      ...settings.about,
+      highlights: settings.about.highlights?.map((line) => {
+        if (line === "Instant digital delivery — typically 5-15 minutes") return "Digital files sent by email";
+        if (line === "Direct UPI payment (PhonePe / Paytm) — 0% extra fees" || line === "Secure online payment via PhonePe (UPI / Card / NetBanking) — instant delivery") return "Secure online payment via PhonePe";
+        return line;
+      }),
+    },
     homepage: {
       ...homepage,
       faqs: homepage?.faqs?.length
-        ? homepage.faqs.map((faq) => faq.answer === oldDeliveryFaq || faq.answer === utrDeliveryFaq
+        ? homepage.faqs.map((faq) => faq.answer === previousDeliveryFaq || faq.answer === oldDeliveryFaq || faq.answer === utrDeliveryFaq
           ? { ...faq, answer: deliveryFaq.answer }
           : faq)
         : [deliveryFaq,

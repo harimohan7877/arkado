@@ -173,25 +173,11 @@ export interface BundleCardStyle {
 
 export interface Settings {
   paper_cbts?: import("./free-mocks/papers").PaperCbtRegistry;
-  // DEPRECATED (Nov 2026, admin cleanup): the UPI/QR payment flow is gone
-  // (PhonePe is the only gateway). The admin SettingsTab no longer writes
-  // these fields. Keep them optional until old saved settings stop carrying
-  // them, then delete. hydrateSettingsWithEnv still honours DEFAULT_UPI_ID.
-  upi_id?: string;
-  merchant_name?: string;
   whatsapp_support_number: string;
   gmail_support_email?: string;
-  custom_qr_url?: string;
   site_name: string;
   site_tagline: string;
   currency: string;
-  // DEPRECATED (Nov 2026, PhonePe migration): Razorpay is gone, but the
-  // admin SettingsTab on main still reads/writes these fields (it is 129 KB
-  // and cannot ride the push-files tool, so its cleanup ships via a manual
-  // handoff). Keep them optional until that handoff lands, then delete.
-  razorpay_key_id?: string;
-  razorpay_key_secret?: string;
-  razorpay_enabled?: boolean;
   brand?: {
     logo_text?: string;
     logo_badge_text?: string;
@@ -301,12 +287,6 @@ export interface Settings {
     address?: string;
     support_hours?: string;
   };
-  order_messages?: {
-    whatsapp_order_template?: string;
-    whatsapp_after_payment_template?: string;
-    gmail_subject?: string;
-    gmail_body?: string;
-  };
   trending_searches?: string[];
   policies?: {
     refund_policy?: string;
@@ -347,6 +327,5 @@ export interface Settings {
     gmail_url?: string;
     share_enabled?: boolean;
   };
-  payment_methods?: string[];
   updated_at: string;
 }

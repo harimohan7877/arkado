@@ -5,7 +5,7 @@ import { isPaperCbtKey, parsePaperCbt } from "@/lib/free-mocks/papers";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import { getStoreData, patchStoreSettings } from "@/lib/store-data";
-import { isSettingsObject } from "@/lib/settings-patch";
+import { isSettingsObject, withoutRetiredPaymentSettings } from "@/lib/settings-patch";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,7 +13,7 @@ export const revalidate = 0;
 export async function GET(req: NextRequest) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const data = await getStoreData("settings", "data/settings.json", {});
-  return NextResponse.json(data);
+  return NextResponse.json(withoutRetiredPaymentSettings(data));
 }
 
 export async function POST(req: NextRequest) {
@@ -55,11 +55,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const updated = await patchStoreSettings(patch);
+    const updated = await patchStoreSettings(withoutRetiredPaymentSettings(patch));
     if (!updated) {
       return NextResponse.json({ error: "Settings changed during this save. Please try again." }, { status: 409 });
     }
-    return NextResponse.json(updated);
+    return NextResponse.json(withoutRetiredPaymentSettings(updated));
   } catch (error) {
     console.error("[admin settings] Save failed:", error);
     return NextResponse.json({ error: "Settings could not be saved." }, { status: 500 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { deliveryFaq } from "@/lib/storefront-copy";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
@@ -282,10 +283,7 @@ export default function HomeClient({
                 {(settings?.homepage?.faqs && settings.homepage.faqs.length > 0
                   ? settings.homepage.faqs
                   : [
-                      {
-                        question: "How do I get my notes after payment?",
-                        answer: "After UPI payment, enter the 12-digit UTR. We'll send instant access to your WhatsApp or Gmail within 5-15 minutes.",
-                      },
+                      deliveryFaq,
                       {
                         question: "Can I print the PDFs?",
                         answer: "Yes. All notes are print-ready A4 format. Print at any cyber cafe or e-mitra.",

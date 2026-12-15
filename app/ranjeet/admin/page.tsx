@@ -15,19 +15,6 @@ import BlogTab from "@/components/admin/BlogTab";
 import CategoryExportButton from "@/components/admin/CategoryExportButton";
 import CategoryGridControl from "@/components/admin/CategoryGridControl";
 
-interface MarketplaceOrder {
-  id: string;
-  customer_name: string;
-  customer_email: string;
-  amount: number;
-  payment_status: string;
-  delivery_status: string;
-  razorpay_order_id: string | null;
-  razorpay_payment_id: string | null;
-  created_at: string;
-  product: { title: string; exam_name: string } | null;
-}
-
 interface AlertOrderItem {
   order_id: string;
   name: string;

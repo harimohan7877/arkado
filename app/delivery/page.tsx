@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { getEffectiveDeliveryText } from "@/lib/legal";
 import { Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
 import { ShieldIcon, PhoneIcon, WhatsappIcon } from "@/components/icons";
@@ -18,16 +19,7 @@ export default function DeliveryPolicyPage() {
   }, []);
 
   const deliveryText =
-    settings?.policies?.delivery_policy ||
-    `Arkado sirf digital products bechta hai — PDF notes, MCQ books, mock test papers aur CBT (computer-based test) material. Koi physical shipment, courier ya post nahi hota, isliye shipping charges bhi nahi lagte.
-
-Delivery kaise hoti hai: Payment confirm hone ke baad, product ka download/access link turant screen par dikhaya jaata hai aur tumhare diye gaye email ID par bhi bheja jaata hai (Google Drive link ke roop me).
-
-Delivery kab tak: Aam taur par payment ke turant baad link mil jaata hai. Agar kisi exam ka material abhi taiyaar nahi hai, to link 1 ghante ke andar tumhare email aur WhatsApp par bhej diya jaayega.
-
-Agar link na mile: Payment ke 24 ghante ke andar link na mile to WhatsApp helpline 7852004401 ya hello@arkado.store par order ID aur payment detail ke saath sampark karo. Samasya ka samadhan 24–48 ghante ke andar kiya jayega.
-
-Dhyan rahe: Delivery link sirf tumhare personal study ke liye hai. Link ko aage share karna, bechna ya sarvjanik roop se daalna mana hai (Terms of Service ke anusaar).`;
+    getEffectiveDeliveryText(settings?.policies?.delivery_policy);
 
   const phone = settings?.contact?.phone || DEFAULT_SETTINGS.contact.phone;
   const whatsappUrl =
@@ -42,7 +34,7 @@ Dhyan rahe: Delivery link sirf tumhare personal study ke liye hai. Link ko aage 
         <div className="space-y-3 border-b border-stone-200 pb-6 mb-8">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
             <ShieldIcon size={14} />
-            <span>Instant Digital Delivery</span>
+            <span>Digital Delivery</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight">
             Shipping &amp; Delivery Policy

@@ -543,7 +543,7 @@ https://www.arkado.store
 /**
  * The "link not ready yet" email — paid order, no Drive link exists for
  * any kit. Same sender/style as the delivery email, but NO download
- * cards: it promises the links within 1 hour on email and WhatsApp.
+ * cards: it promises the links within 1 hour by email.
  * This does NOT mark the order delivered — the admin send-link flow does
  * that when the link is added.
  */
@@ -614,7 +614,7 @@ export async function sendPendingLinkEmail(
               <h1 style="margin:0;font-size:22px;font-weight:800;color:#18181b;">Payment confirmed</h1>
               <p style="margin:10px 0 0;font-size:14px;line-height:1.7;color:#3f3f46;">Hi <strong>${safeName}</strong>,</p>
               <p style="margin:8px 0 0;font-size:14px;line-height:1.7;color:#3f3f46;">Your payment of <strong>&#8377;${amount}</strong> for order <strong>${safeOrderId}</strong> is confirmed.</p>
-              <p style="margin:8px 0 0;font-size:14px;line-height:1.7;color:#3f3f46;">Your download links will be sent <strong>within 1 hour</strong> on this email and on WhatsApp.</p>
+              <p style="margin:8px 0 0;font-size:14px;line-height:1.7;color:#3f3f46;">Your download links will be sent <strong>within 1 hour</strong> to this email address.</p>
             </td>
           </tr>
           <tr>
@@ -662,7 +662,7 @@ Your payment for order ${orderId} is confirmed!
 Course: ${courseTitle}
 Amount: Rs. ${amount} (Paid)
 
-Your download links will be sent within 1 hour on this email and on WhatsApp.
+Your download links will be sent within 1 hour to this email address.
 
 Track your order: https://www.arkado.store/track-order
 Need help? WhatsApp us at +91 78520 04401

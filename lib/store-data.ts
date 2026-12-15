@@ -288,12 +288,8 @@ export function hydrateSettingsWithEnv(settings: Record<string, any>) {
     val.includes("PLACEHOLDER") ||
     val.includes("example.com") ||
     val === "910000000000" ||
-    val === "+91 0000000000" ||
-    val === "arkado@upi";
+    val === "+91 0000000000";
 
-  if (process.env.DEFAULT_UPI_ID && isPlaceholder(settings.upi_id)) {
-    settings.upi_id = process.env.DEFAULT_UPI_ID;
-  }
   if (process.env.DEFAULT_WHATSAPP_NUMBER && isPlaceholder(settings.whatsapp_support_number)) {
     settings.whatsapp_support_number = process.env.DEFAULT_WHATSAPP_NUMBER;
   }

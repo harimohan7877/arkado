@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { getStoreData } from "@/lib/store-data";
+import { getPublicSettings } from "@/lib/home-data";
+import { deliveryFaq } from "@/lib/storefront-copy";
 import { DEFAULT_SETTINGS } from "@/lib/default-settings";
 import { getSiteUrl, toMetaDescription } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 const FALLBACK_FAQS = [
-  {
-    question: "How do I get my notes after payment?",
-    answer: "Pay securely with PhonePe (UPI, card or netbanking). Your download links appear instantly on screen and on your email — if a link is not ready yet, it will be sent within 1 hour on your email and WhatsApp.",
-  },
+  deliveryFaq,
   {
     question: "Can I print the PDFs?",
     answer: "Yes. All notes are print-ready A4 format. Print at any cyber cafe or e-mitra.",
@@ -28,7 +26,7 @@ const FALLBACK_FAQS = [
 
 async function getFaqs(): Promise<{ question: string; answer: string }[]> {
   try {
-    const settings = await getStoreData<any>("settings", "data/settings.json", DEFAULT_SETTINGS);
+    const settings = await getPublicSettings();
     const faqs = settings?.homepage?.faqs;
     if (Array.isArray(faqs) && faqs.length > 0) return faqs;
     const wa = settings?.contact?.whatsapp_number || DEFAULT_SETTINGS.whatsapp_support_number;
@@ -45,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   const title = "FAQ — Frequently Asked Questions | Arkado";
   const description = toMetaDescription(
-    "Answers about ordering, PhonePe payment, instant delivery on email and WhatsApp, printing PDFs and support."
+    "Answers about ordering, PhonePe payment, email delivery and order tracking, printing PDFs and support."
   );
   return {
     title,

@@ -17,7 +17,6 @@ export const env = {
   ADMIN_PASSCODE: isServer ? (process.env.ADMIN_PASSCODE || "") : "",
 
   // Merchant & fallback defaults
-  DEFAULT_UPI_ID: isServer ? (process.env.DEFAULT_UPI_ID || "") : "",
   DEFAULT_WHATSAPP_NUMBER: isServer ? (process.env.DEFAULT_WHATSAPP_NUMBER || "") : "",
   DEFAULT_SUPPORT_EMAIL: isServer ? (process.env.DEFAULT_SUPPORT_EMAIL || "") : "",
   DEFAULT_SUPPORT_PHONE: isServer ? (process.env.DEFAULT_SUPPORT_PHONE || "") : "",

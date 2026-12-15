@@ -386,7 +386,6 @@ export async function completePhonePeOrder(
     phone: String(order.customer_phone || order.phone || ""),
     course_title: String(order.course_title || "Course Bundle"),
     amount: Number(order.amount) || 0,
-    delivery_mode: String(order.delivery_mode || "both"),
     transaction_id: status.transactionId,
   }).catch(() => commerceEvent("delivery_email_failed", "smtp"));
 

@@ -61,13 +61,9 @@ export const DEFAULT_BUNDLE_CARD_STYLE: Required<BundleCardStyle> = {
 export const DEFAULT_SETTINGS = {
   site_name: "Arkado",
   site_tagline: "Deep-Level Exam Analysis & Pattern-Based Premium Notes",
-  merchant_name: "Arkado",
   currency: "INR",
-  upi_id: process.env.DEFAULT_UPI_ID || "arkado@upi",
   whatsapp_support_number: process.env.DEFAULT_WHATSAPP_NUMBER || "917852004401",
   gmail_support_email: process.env.DEFAULT_SUPPORT_EMAIL || "hello@arkado.store",
-  custom_qr_url: "",
-  payment_methods: ["PhonePe", "Paytm"],
 
   contact: {
     phone: process.env.DEFAULT_SUPPORT_PHONE || "+91 7852004401",
@@ -331,13 +327,6 @@ export function getDisplayPhone(settings?: any): string {
     settings?.contact?.phone ||
     DEFAULT_SETTINGS.contact.phone
   );
-}
-
-/**
- * Safe helper to retrieve active UPI ID
- */
-export function getActiveUpiId(settings?: any): string {
-  return settings?.upi_id || DEFAULT_SETTINGS.upi_id;
 }
 
 /**

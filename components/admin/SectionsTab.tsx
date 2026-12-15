@@ -591,7 +591,7 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
                 { key: "show_discount_badge", label: "Discount Ribbon (% OFF)" },
                 { key: "show_exam_tag", label: "Exam / Category Tag (Hides '5004', '5002')" },
                 { key: "show_pages_format", label: "Pages & Format" },
-                { key: "show_instant_access", label: "Instant Access Footer" },
+                { key: "show_instant_access", label: "Digital Delivery Footer" },
               ].map((item) => {
                 const isEnabled = Boolean(currentActiveStyle[item.key as keyof BundleCardStyle]);
                 return (
@@ -926,7 +926,7 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
 
                               {currentActiveStyle.show_instant_access && (
                                 <div className="text-[9px] text-center text-emerald-700 font-semibold truncate">
-                                  Instant Access
+                                  Digital delivery
                                 </div>
                               )}
                             </div>

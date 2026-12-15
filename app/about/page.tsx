@@ -28,8 +28,8 @@ export default function AboutPage() {
   const defaultHighlights = [
     "Topic-weightage analysis from last 5+ years of exam shifts",
     "PYQ-tagged MCQs with step-by-step reasoning",
-    "Instant digital delivery — typically 5-15 minutes",
-    "Secure online payment via PhonePe (UPI / Card / NetBanking) — instant delivery",
+    "Digital files sent by email",
+    "Secure online payment via PhonePe",
     `WhatsApp expert support — ${settings?.contact?.whatsapp_number || DEFAULT_SETTINGS.whatsapp_support_number}`,
     "Printable A4 PDFs — print at any cyber cafe"
   ];

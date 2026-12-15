@@ -234,8 +234,8 @@ function DownloadContent() {
               Payment Confirmed
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              Your download links will be sent <strong>within 1 hour</strong> on
-              your email and WhatsApp. No further action is needed from you.
+              Your download links will be sent <strong>within 1 hour</strong> by email.
+              No further action is needed from you.
             </p>
           </div>
           <Link

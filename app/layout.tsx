@@ -27,14 +27,14 @@ export const metadata: Metadata = {
     template: "%s — Arkado",
   },
   description:
-    "All-India exam preparation: pattern-decoded notes, topic-weightage analysis, 3000+ MCQs and full mock tests. Pay via UPI, submit the 12-digit UTR, get instant delivery on WhatsApp.",
+    "All-India exam preparation: pattern-decoded notes, topic-weightage analysis, 3000+ MCQs and full mock tests. Pay via PhonePe and receive links by email.",
   openGraph: {
     type: "website",
     locale: "en_IN",
     siteName: "Arkado",
     title: "Arkado — All-India Exam Notes, MCQs & Mock Tests",
     description:
-      "Pattern-decoded notes, topic-weightage analysis, 3000+ MCQs and mock tests for All-India exams. UPI payment, instant WhatsApp delivery.",
+      "Pattern-decoded notes, topic-weightage analysis, 3000+ MCQs and mock tests for All-India exams. PhonePe checkout and email delivery.",
     images: [{ url: "/icon.png", width: 512, height: 512, alt: "Arkado" }],
   },
   twitter: {

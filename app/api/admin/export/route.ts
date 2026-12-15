@@ -1,3 +1,4 @@
+import { withoutRetiredPaymentSettings } from "@/lib/settings-patch";
 import { NextRequest, NextResponse } from "next/server";
 import { getStoreData } from "@/lib/store-data";
 import { verifyAdminSession } from "@/lib/admin-auth";
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
     const backup = {
       exported_at: new Date().toISOString(),
       source: "arkado.store admin backup",
-      data: { courses, categories, featured, blog, settings },
+      data: { courses, categories, featured, blog, settings: withoutRetiredPaymentSettings(settings) },
     };
 
     const date = new Date().toISOString().slice(0, 10);

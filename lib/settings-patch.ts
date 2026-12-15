@@ -39,3 +39,16 @@ export function applySettingsPatch(current: SettingsObject, patch: SettingsObjec
   }
   return Object.fromEntries(entries);
 }
+
+/** Exclude retired checkout configuration from responses and incoming edits.
+ * Keep the stored document intact when merging unrelated changes.
+ */
+export function withoutRetiredPaymentSettings<T extends object>(settings: T): T {
+  const copy = { ...settings };
+  for (const key of Object.keys(copy)) {
+    if (/^(razorpay_.*|upi_id|merchant_name|custom_qr_url|payment_methods|order_messages)$/i.test(key)) {
+      Reflect.deleteProperty(copy, key);
+    }
+  }
+  return copy;
+}

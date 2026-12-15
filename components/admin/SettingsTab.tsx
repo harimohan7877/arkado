@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, startTransition, useRef } from "react";
-import {withCurrentDeliveryCopy} from "@/lib/storefront-copy";
+import { DEFAULT_TERMS_TEXT, DEFAULT_DELIVERY_TEXT } from "@/lib/legal";
+import { deliveryFaq, withCurrentDeliveryCopy } from "@/lib/storefront-copy";
 import PracticePreview from "../PracticePreview";
 import {studentDefaults,studentCopy} from "@/lib/student-ui";
 import { diffSettings } from "@/lib/settings-patch";
@@ -18,7 +19,6 @@ interface SettingsTabProps {
 
 type TabKey =
   | "contact"
-  | "messages"
   | "homepage"
   | "festival_offer"
   | "faqs_trust"
@@ -85,21 +85,18 @@ const DEFAULT_SETTINGS: Settings = {
         "3000-5000+ Topic MCQs",
         "Free Sample PDF",
         "Printable A4 Format",
-        "Instant Delivery",
+        "Digital Delivery",
       ],
     },
     trust_features: [
-      { title: "Instant Download", desc: "Get your files right away", icon: "download" },
+      { title: "Digital Delivery", desc: "Access files from your order", icon: "download" },
       { title: "Secure Payment", desc: "Secure PhonePe Payment", icon: "shield" },
       { title: "High Quality Material", desc: "Curated & pattern-decoded", icon: "file" },
       { title: "Easy Access", desc: "Anytime, anywhere on Google Drive", icon: "clock" },
       { title: "Customer Support", desc: "Quick WhatsApp response", icon: "support" },
     ],
     faqs: [
-      {
-        question: "How do I get my notes after payment?",
-        answer: "Pay securely with PhonePe (UPI, card or netbanking). Your download links appear instantly on screen and on your email — if a link is not ready yet, it will be sent within 1 hour on your email and WhatsApp.",
-      },
+      deliveryFaq,
       {
         question: "Can I print the PDFs?",
         answer: "Yes. All notes are print-ready A4 format. You can print them at any cyber cafe or e-mitra.",
@@ -121,22 +118,14 @@ const DEFAULT_SETTINGS: Settings = {
     address: "Ward No 14, Sardarshahar, Churu, Rajasthan - 331403",
     support_hours: "10:00 AM - 9:00 PM (All 7 Days)",
   },
-  order_messages: {
-    whatsapp_order_template:
-      "नमस्ते Arkado! मुझे \"{course_title}\" (₹{amount}) खरीदना है।\nकृपया नोट्स शेयर करें।",
-    whatsapp_after_payment_template:
-      "🛒 *नया ऑर्डर भुगतान विवरण — Arkado*\n\n🆔 *Order ID:* {order_id}\n👤 *नाम:* {name}\n📱 *डिलीवरी:* {recipient}\n📚 *कोर्स:* {course_title}\n💰 *राशि:* ₹{amount}\n\nमैंने पेमेंट कर दिया है, कृपया चेक करके Drive नोट्स का लिंक भेजें।",
-    gmail_subject: "Arkado Order Inquiry - {course_title}",
-    gmail_body: "नमस्ते Arkado Team,\n\nमुझे \"{course_title}\" (₹{amount}) खरीदना है।\n\nकृपया पेमेंट विवरण व QR कोड भेजें।",
-  },
   trending_searches: ["CET 2026", "Patwari", "REET Level 1", "Police Constable", "SSC CGL", "Banking", "UPSC CSE"],
   policies: {
     refund_policy:
       "Arkado पर उपलब्ध सभी उत्पाद डिजिटल स्टडी नोट्स, ई-बुक्स और मॉक टेस्ट PDF हैं। चूंकि डिजिटल उत्पादों को डाउनलोड या एक्सेस लिंक जारी होने के बाद वापस नहीं लिया जा सकता, इसलिए आम तौर पर खरीदारी के बाद रिफंड स्वीकार्य नहीं है। हालांकि, यदि आपने गलती से एक ही कोर्स के लिए दो बार भुगतान कर दिया है या भुगतान कटने के 24 घंटे के भीतर आपको नोट्स नहीं मिले हैं, तो आप तुरंत हमारे WhatsApp हेल्पलाइन (7852004401) पर संपर्क करें। हम 24 से 48 घंटे के भीतर आपकी समस्या का समाधान करेंगे।",
     privacy_policy:
       "Arkado आपकी व्यक्तिगत जानकारी की गोपनीयता और सुरक्षा का पूर्ण सम्मान करता है। हम केवल आपका नाम, ईमेल आईडी और मोबाइल नंबर एकत्र करते हैं ताकि हम आपको आपके द्वारा खरीदे गए नोट्स, Google Drive लिंक और ऑर्डर संबंधी महत्वपूर्ण अपडेट्स भेज सकें। हम आपकी जानकारी को किसी भी तीसरे पक्ष के साथ साझा, किराए पर या बेचते नहीं हैं। भुगतान विवरण प्रत्यक्ष यूपीआई ऐप या सुरक्षित पेमेंट गेटवे द्वारा प्रोसेस किया जाता है और हम कोई भी बैंकिंग पिन या पासवर्ड स्टोर नहीं करते।",
-    terms_of_service:
-      "Arkado वेबसाइट का उपयोग करके आप निम्नलिखित शर्तों से सहमत होते हैं:\n1. इस प्लेटफ़ॉर्म पर उपलब्ध सभी अध्ययन सामग्री, प्रश्न बैंक और नोट्स केवल आपके व्यक्तिगत अध्ययन के लिए हैं।\n2. किसी भी सामग्री को पुनः बेचना, वाणिज्यिक उपयोग करना या सार्वजनिक रूप से इंटरनेट पर साझा करना कॉपीराइट कानून के तहत सख्त वर्जित है।\n3. भुगतान के पश्चात डिजिटल सामग्री का लिंक आपके पंजीकृत WhatsApp या ईमेल पर भेजा जाता है।\n4. किसी भी कानूनी विवाद के लिए क्षेत्राधिकार सरदारशहर (चूरू, राजस्थान) रहेगा।",
+    terms_of_service: DEFAULT_TERMS_TEXT,
+    delivery_policy: DEFAULT_DELIVERY_TEXT,
   },
   about: {
     title: "About Arkado",
@@ -149,17 +138,17 @@ const DEFAULT_SETTINGS: Settings = {
     highlights: [
       "Topic-weightage analysis from last 5+ years of exam shifts",
       "PYQ-tagged MCQs with step-by-step reasoning",
-      "Instant digital delivery — typically 5-15 minutes",
-      "Direct UPI payment (PhonePe / Paytm) — 0% extra fees",
+      "Digital files sent by email",
+      "Secure online payment via PhonePe",
       "WhatsApp expert support — 7852004401",
       "Printable A4 PDFs — print at any cyber cafe",
     ],
   },
   course_page: {
-    instant_delivery_badge: "One-time payment • Instant WhatsApp & Gmail PDF access",
+    instant_delivery_badge: "One-time payment • Delivery by email",
     guarantees: [
       "Direct Google Drive PDF Download",
-      "Instant WhatsApp or Gmail Delivery",
+      "Order files sent by email",
       "100% Secure PhonePe Payment",
     ],
   },
@@ -194,7 +183,7 @@ const SECTION_INFO: Record<
     name: "ट्रस्ट व गारंटी स्ट्रिप",
     englishName: "Trust Badges Strip",
     icon: "🛡️",
-    desc: "डाउनलोड, सुरक्षित UPI, A4 प्रिंट आदि के 5 मुख्य गारंटी बैज।",
+    desc: "डाउनलोड, सुरक्षित PhonePe भुगतान, A4 प्रिंट आदि के 5 मुख्य गारंटी बैज।",
     defaultTitle: "Why Choose Arkado",
   },
   featured_bundles: {
@@ -284,7 +273,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
           faqs: data.homepage?.faqs || DEFAULT_SETTINGS.homepage?.faqs,
         },
         contact: { ...DEFAULT_SETTINGS.contact, ...data.contact },
-        order_messages: { ...DEFAULT_SETTINGS.order_messages, ...data.order_messages },
         trending_searches: data.trending_searches || DEFAULT_SETTINGS.trending_searches,
         policies: { ...DEFAULT_SETTINGS.policies, ...data.policies },
         about: {
@@ -322,7 +310,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleNestedChange = <T extends "brand" | "homepage" | "social" | "contact" | "order_messages" | "policies" | "about" | "course_page">(
+  const handleNestedChange = <T extends "brand" | "homepage" | "social" | "contact" | "policies" | "about" | "course_page">(
     section: T,
     key: string,
     value: unknown
@@ -572,7 +560,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
 
   const TAB_ITEMS: { id: TabKey; label: string; icon: string }[] = [
     { id: "contact", label: "संपर्क व पता", icon: "📞" },
-    { id: "messages", label: "संदेश टेम्पलेट्स", icon: "💬" },
     { id: "homepage", label: "होमपेज व सेक्शंस", icon: "🏠" },
     { id: "festival_offer", label: "फेस्टिवल ऑफर", icon: "🎉" },
     { id: "faqs_trust", label: "ट्रस्ट व FAQs", icon: "⭐" },
@@ -589,7 +576,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-stone-900">वेबसाइट सेटिंग्स (Settings Panel)</h2>
           <p className="text-stone-500 text-sm">
-            पूरी वेबसाइट का डेटा, संपर्क नंबर, WhatsApp संदेश, नीतियां व प्रोमो बैनर यहाँ से नियंत्रित करें।
+            पूरी वेबसाइट का डेटा, संपर्क नंबर, नीतियां व प्रोमो बैनर यहाँ से नियंत्रित करें।
           </p>
         </div>
         <button
@@ -652,7 +639,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>WhatsApp सपोर्ट / ऑर्डर नंबर *</label>
+              <label className={labelCls}>WhatsApp सपोर्ट नंबर *</label>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -776,82 +763,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   placeholder="https://www.whatsapp.com/channel/…"
                 />
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. ORDER MESSAGES TAB */}
-      {activeTab === "messages" && (
-        <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm">
-          <div className="border-b border-stone-200 pb-3">
-            <h3 className="text-base font-bold text-stone-900">ऑर्डर व WhatsApp संदेश टेम्पलेट्स</h3>
-            <p className="text-xs text-stone-500">
-              जब कोई छात्र &ldquo;Order on WhatsApp&rdquo; या पेमेंट के बाद WhatsApp पर संपर्क करता है, तो जाने वाला मैसेज यहाँ से कस्टमाइज़ करें।
-            </p>
-          </div>
-
-          {/* Dynamic Tags Helper */}
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-1.5">
-            <p className="text-xs font-bold text-amber-900">💡 उपलब्ध डायनामिक टैग्स (Dynamic Variables):</p>
-            <p className="text-xs text-amber-800 leading-relaxed font-mono">
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{course_title}`}</span> = कोर्स का नाम |{" "}
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{amount}`}</span> = राशि |{" "}
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{upi_id}`}</span> = UPI ID |{" "}
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{order_id}`}</span> = ऑर्डर ID |{" "}
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{name}`}</span> = छात्र का नाम |{" "}
-              <span className="bg-white px-1.5 py-0.5 rounded border border-amber-300 font-bold">{`{recipient}`}</span> = WhatsApp / Email
-            </p>
-          </div>
-
-          <div>
-            <label className={labelCls}>
-              1. सीधे WhatsApp पर ऑर्डर संदेश टेम्पलेट (Direct &ldquo;Order on WhatsApp&rdquo; Button)
-            </label>
-            <textarea
-              rows={4}
-              value={settings.order_messages?.whatsapp_order_template || ""}
-              onChange={(e) => handleNestedChange("order_messages", "whatsapp_order_template", e.target.value)}
-              className={`${inputCls} font-mono text-xs`}
-            />
-            <p className={descCls}>
-              जब छात्र चेकआउट ड्रॉअर में &ldquo;Order on WhatsApp&rdquo; पर क्लिक करेगा तो उसके WhatsApp में यह प्री-फिल्ड संदेश लोड होगा।
-            </p>
-          </div>
-
-          <div>
-            <label className={labelCls}>
-              2. पेमेंट के बाद पुष्टि संदेश टेम्पलेट (After Payment WhatsApp Confirmation)
-            </label>
-            <textarea
-              rows={6}
-              value={settings.order_messages?.whatsapp_after_payment_template || ""}
-              onChange={(e) => handleNestedChange("order_messages", "whatsapp_after_payment_template", e.target.value)}
-              className={`${inputCls} font-mono text-xs`}
-            />
-            <p className={descCls}>
-              जब छात्र PhonePe से भुगतान करेगा, तो सफलता स्क्रीन पर WhatsApp बटन दबाने से यह विवरण आपके WhatsApp पर आएगा।
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-stone-200 pt-4">
-            <div>
-              <label className={labelCls}>3. Gmail ऑर्डर विषय (Subject Template)</label>
-              <input
-                type="text"
-                value={settings.order_messages?.gmail_subject || ""}
-                onChange={(e) => handleNestedChange("order_messages", "gmail_subject", e.target.value)}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>4. Gmail ईमेल बॉडी (Body Template)</label>
-              <textarea
-                rows={3}
-                value={settings.order_messages?.gmail_body || ""}
-                onChange={(e) => handleNestedChange("order_messages", "gmail_body", e.target.value)}
-                className={inputCls}
-              />
             </div>
           </div>
         </div>
@@ -1430,7 +1341,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
             <h3 className="text-base font-bold text-stone-900">🎉 फेस्टिवल ऑफर (Festival Offer)</h3>
             <p className="text-xs text-stone-500">
               नवरात्रि/दिवाली जैसे ऑफर यहाँ से चलाएं — छूट % डालते ही हर प्रोडक्ट की कीमत
-              साइट पर अपने आप कम हो जाएगी (कार्ड, कोर्स पेज, कार्ट, UPI — सब जगह)। ऊपर की
+              साइट पर अपने आप कम हो जाएगी (कार्ड, कोर्स पेज, कार्ट, चेकआउट — सब जगह)। ऊपर की
               पट्टी सभी पेजों पर दिखेगी।
             </p>
           </div>
@@ -1538,7 +1449,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                       />
                       <span className="text-sm font-black text-stone-700">%</span>
                     </div>
-                    <p className={descCls}>0 = कोई छूट नहीं। जितना % डालेंगे, हर प्रोडक्ट की कीमत अपने आप उतनी कम दिखेगी — कार्ड, कोर्स पेज, कार्ट, UPI पेमेंट, सब जगह।</p>
+                    <p className={descCls}>0 = कोई छूट नहीं। जितना % डालेंगे, हर प्रोडक्ट की कीमत अपने आप उतनी कम दिखेगी — कार्ड, कोर्स पेज, कार्ट, चेकआउट पेमेंट, सब जगह।</p>
                   </div>
                 </div>
                 <div>
@@ -2009,6 +1920,14 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
               className={inputCls}
             />
           </div>
+          <div>
+            <label className={labelCls} htmlFor="delivery-policy">डिलीवरी नीति</label>
+            <textarea id="delivery-policy" rows={6} className={inputCls}
+              value={settings.policies?.delivery_policy || ""}
+              onChange={(e) => handleNestedChange("policies", "delivery_policy", e.target.value)}
+            />
+            <a href="/delivery" target="_blank" rel="noopener noreferrer" className="text-sm underline">डिलीवरी पेज देखें</a>
+          </div>
         </div>
       )}
 
@@ -2153,13 +2072,13 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
             </div>
 
             <div>
-              <label className={labelCls}>त्वरित डिलीवरी बैज (Instant Delivery Badge Text)</label>
+              <label className={labelCls}>डिलीवरी बैज (Delivery Badge Text)</label>
               <input
                 type="text"
                 value={settings.course_page?.instant_delivery_badge || ""}
                 onChange={(e) => handleNestedChange("course_page", "instant_delivery_badge", e.target.value)}
                 className={inputCls}
-                placeholder="One-time payment • Instant WhatsApp & Gmail PDF access"
+                placeholder="One-time payment • Delivery by email"
               />
             </div>
 

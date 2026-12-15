@@ -27,12 +27,13 @@ Missing vars fail silently at runtime — the site builds fine but features brea
 | `SMTP_FROM` | Email sender | **Leave UNSET** unless it equals `SMTP_USER`. A different value (e.g. `noreply@arkado.in`) lands customer mail in Spam |
 | `ADMIN_NOTIFY_EMAIL` | New-order alert recipient | |
 | `NEXT_PUBLIC_APP_URL` | Canonical URL | `https://arkado.store` |
-| `DEFAULT_UPI_ID` | Checkout UPI ID | |
+| `PHONEPE_ENV` | PhonePe checkout | `SANDBOX` for tests, `PRODUCTION` for live payments |
+| `PHONEPE_CLIENT_ID`, `PHONEPE_CLIENT_SECRET` | PhonePe PG v2 | Server only |
+| `PHONEPE_WEBHOOK_USERNAME`, `PHONEPE_WEBHOOK_PASSWORD` | PhonePe webhook | Server only |
 | `DEFAULT_WHATSAPP_NUMBER` | Support WhatsApp | `917852004401` |
 | `DEFAULT_SUPPORT_PHONE` | Support display | `+91 78520 04401` |
 | `DEFAULT_SUPPORT_EMAIL` | Support email | |
 | `NEXT_PUBLIC_APP_NAME` | Misc | |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Legacy | Razorpay route was deleted 2026-09-30; safe to remove these |
 
 To inspect a secret's value (Vercel dashboard has no View button): `vercel env pull` on a local PC.
 

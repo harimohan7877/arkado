@@ -15,7 +15,6 @@ describe("Admin notify helper", () => {
         phone: "9999999999",
         course_title: "Test Course",
         amount: 99,
-        delivery_mode: "both",
         transaction_id: "TXN1234567890",
       });
       expect(ok).toBe(false);

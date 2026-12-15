@@ -4,12 +4,7 @@ import { getSalePct, applySale } from "./sale-pricing";
 import { DEFAULT_SETTINGS } from "./default-settings";
 
 /**
- * Shared checkout helpers — gateway-agnostic (PhonePe).
- *
- * Price validation, input sanitization, order-id generation and the order
- * state machine. The old lib/payment-gateway.ts held these next to
- * Razorpay helpers; Razorpay + UTR are gone (PhonePe migration, Nov 2026),
- * so the reusable pieces live here.
+ * PhonePe checkout validation, pricing, order IDs and order state transitions.
  */
 
 export interface OrderValidationItem {

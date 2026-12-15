@@ -72,11 +72,11 @@ export const PHASE_INFO: Record<OrderPhase, { title: string; desc: string }> = {
   },
   approved: {
     title: "Payment confirmed!",
-    desc: "Your download links will be sent within 1 hour on your email and WhatsApp.",
+    desc: "Your download links will be sent within 1 hour by email.",
   },
   delivered: {
     title: "Delivered!",
-    desc: "Your study material link has been sent — please check your email and WhatsApp.",
+    desc: "Your study material link has been sent — please check your email and order page.",
   },
   failed: {
     title: "Order cancelled",

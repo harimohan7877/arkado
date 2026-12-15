@@ -140,12 +140,12 @@ function SuccessContent() {
                 </span>
                 <h1 className="text-xl font-black text-stone-900 mt-3">Payment Successful!</h1>
                 <p className="text-sm text-stone-600 mt-1 leading-relaxed">
-                  Your download links will be sent <strong>within 1 hour</strong> on your email and WhatsApp.
+                  Your download links will be sent <strong>within 1 hour</strong> by email.
                 </p>
               </div>
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-left">
                 <p className="text-xs text-amber-800 leading-relaxed">
-                  This study material is being prepared. You will receive the links on your email and WhatsApp within 1 hour — no further action is needed from you.
+                  We’re preparing your study material. You can track its status using your order ID.
                 </p>
               </div>
               <Link

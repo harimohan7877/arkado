@@ -215,7 +215,7 @@ export default function DashboardPage() {
                 No study notes purchased yet
               </h3>
               <p className="text-xs text-stone-500 max-w-md mx-auto mb-6">
-                Get instant access to top-rated handwritten notes, complete syllabus coverage, and PYQ mock tests for competitive exams.
+                Explore handwritten notes, complete syllabus coverage, and PYQ mock tests for competitive exams.
               </p>
               <Link
                 href="/exams"

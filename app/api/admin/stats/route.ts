@@ -197,10 +197,6 @@ export async function GET(req: NextRequest) {
   const stats = {
     incomplete,ordersReady,coursesReady,sources,
     previewsToCheck: activeCourses.filter(c=>hasIssue(c,"demo")).length,
-    totalUsers: 0,
-    totalPaidUsers: 0,
-    totalGuests: 0,
-    totalChats: 0,
     totalOrders: orders.length,
     totalRevenue: orders
       .filter((order) => order.payment_status === "paid")

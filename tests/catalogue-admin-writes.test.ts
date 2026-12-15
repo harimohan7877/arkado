@@ -96,6 +96,11 @@ describe("settings patches", () => {
     const result = await patchStoreSettings({ contact: { email: "help@example.test" } });
     expect(result).toMatchObject({ homepage: { title: "Other edit" }, contact: { email: "help@example.test" } });
     expect(db.update).toHaveBeenCalledTimes(2);
+    for (const [payload] of db.update.mock.calls) {
+      // Settings saves must not overwrite catalog, category, featured or order backups.
+      expect(Object.keys(payload).sort()).toEqual(["gemini_key", "updated_at"]);
+      expect(JSON.parse(payload.gemini_key).contact.email).toBe("help@example.test");
+    }
     expect(db.eq).toHaveBeenCalledWith("updated_at", oldTime);
     expect(db.eq).toHaveBeenCalledWith("updated_at", newTime);
   });

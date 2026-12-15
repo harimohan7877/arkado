@@ -31,8 +31,7 @@ Missing vars fail silently at runtime — the site builds fine but features brea
 | `DEFAULT_WHATSAPP_NUMBER` | Support WhatsApp | `917852004401` |
 | `DEFAULT_SUPPORT_PHONE` | Support display | `+91 78520 04401` |
 | `DEFAULT_SUPPORT_EMAIL` | Support email | |
-| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | AI job-guidance chat | |
-| `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_FREE_MESSAGES_LIMIT` | Misc | |
+| `NEXT_PUBLIC_APP_NAME` | Misc | |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Legacy | Razorpay route was deleted 2026-09-30; safe to remove these |
 
 To inspect a secret's value (Vercel dashboard has no View button): `vercel env pull` on a local PC.

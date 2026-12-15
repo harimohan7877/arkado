@@ -57,10 +57,6 @@ interface Stats {
   ordersReady:boolean;
   coursesReady:boolean;
   sources:Record<string,{source:string;timestamp:number}>;
-  totalUsers: number;
-  totalPaidUsers: number;
-  totalGuests: number;
-  totalChats: number;
   totalRevenue: number;
   totalOrders?: number;
   warning?: string;

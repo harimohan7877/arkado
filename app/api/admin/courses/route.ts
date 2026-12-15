@@ -1,3 +1,4 @@
+import { paperCbtKey } from "@/lib/free-mocks/papers";
 import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
@@ -112,6 +113,9 @@ export async function POST(req: NextRequest) {
     }
     const conflict = () => NextResponse.json({error:"Kit ID or slug already exists. Edit the existing kit or change the slug."},{status:409});
     if(courses.some(c=>[c.id,c.slug].some(k=>k && [slug,id.toLowerCase()].includes(String(k).toLowerCase())))) return conflict();
+    if (data.cbt_paper_code && !paperCbtKey(data.exam_id, data.cbt_paper_code)) {
+      return NextResponse.json({ error: "Choose a matching exam and valid paper code." }, { status: 400 });
+    }
     const price = Number(data.price);
     const originalPrice = Number(data.original_price || price);
     if(!Number.isSafeInteger(price) || price<1 || !Number.isSafeInteger(originalPrice) || originalPrice<price){

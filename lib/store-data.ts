@@ -322,7 +322,13 @@ export function hydrateSettingsWithEnv(settings: Record<string, any>) {
 }
 
 const PUBLIC_CATALOG_TAG = "arkado-public-catalog";
-const PUBLIC_CATALOG_PAGE_SIZE = 100;
+// Keep individual Next.js cache entries below the platform size limit.
+const PUBLIC_CATALOG_PAGE_SIZE = 300;
+const PUBLIC_READ_TIMEOUT_MS = 3_000;
+// Admin writes invalidate the tag immediately. This is the maximum age
+// before external catalogue changes trigger background revalidation.
+const PUBLIC_CATALOG_REVALIDATE_SECONDS = 900;
+const PUBLIC_SETTINGS_TAG = "arkado-public-settings";
 const PUBLIC_CATALOG_RETRY_DELAY_MS = 60_000;
 const PUBLIC_PRODUCT_COLUMNS =
   "id,title,description,sale_price,price,is_active,cover_image,language,exam_name,group_name,type,pages";
@@ -362,20 +368,30 @@ function publicCourse(course: Record<string, any>) {
 // Next.js's per-entry cache limit. Cache only successful public reads.
 const readPublicCatalogPage = unstable_cache(
   async (offset: number) => {
+    const started = performance.now();
     const { data, error, status } = await supabaseAdmin
       .from("marketplace_products")
       .select(PUBLIC_PRODUCT_COLUMNS)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
+      .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
       .range(offset, offset + PUBLIC_CATALOG_PAGE_SIZE - 1);
+    const metrics = {
+      event: "catalog_database_page",
+      milliseconds: Math.round(performance.now() - started),
+      rows: data?.length ?? 0,
+      approximateJsonBytes: Buffer.byteLength(JSON.stringify(data ?? [])),
+    };
     if (error) {
+      console.warn(JSON.stringify({ ...metrics, status }));
       commerceEvent("catalog_read_failed", "public_catalog", status);
       throw error;
     }
+    console.info(JSON.stringify(metrics));
     return (data ?? []).map((row) => publicCourse(mapMarketplaceProduct(row)));
   },
-  ["arkado-public-catalog-v2"],
-  { revalidate: 300, tags: [PUBLIC_CATALOG_TAG] },
+  ["arkado-public-catalog-v3"],
+  { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 
 let publicCatalogRead: Promise<Record<string, any>[]> | undefined;
@@ -398,7 +414,9 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
       if (Date.now() >= publicCatalogRetryAt) {
         try {
           const courses = [];
+          const started = performance.now();
           for (let offset = 0; ; offset += PUBLIC_CATALOG_PAGE_SIZE) {
+            if (performance.now() - started > 6000) throw new Error("Catalogue read deadline exceeded");
             const page = await readPublicCatalogPage(offset);
             courses.push(...page);
             if (page.length < PUBLIC_CATALOG_PAGE_SIZE) break;
@@ -657,11 +675,9 @@ export async function getStoreData<T>(
   // 2. SECONDARY FALLBACK: Supabase admin_settings targeted columns (Legacy compatibility)
   try {
     const colToFetch = KEY_COLUMN_MAP[key] || "openrouter_key, gemini_key, claude_key, openai_key";
-    const { data: rawRow } = await supabaseAdmin
-      .from("admin_settings")
-      .select(`id, ${colToFetch}` as any)
-      .limit(1)
-      .maybeSingle();
+    const query = supabaseAdmin.from("admin_settings").select(`id, ${colToFetch}` as any).limit(1);
+    if (options?.skipPrimaryCourseRead) query.abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS));
+    const { data: rawRow } = await query.maybeSingle();
 
     const adminRow = rawRow as Record<string, any> | null;
     if (adminRow) {
@@ -736,6 +752,50 @@ export async function getStoreData<T>(
   return defaultValue;
 }
 
+// Shared across storefront requests. Leave the admin and commerce settings
+// reads on their existing path and invalidate both paths after a save.
+const readCachedStorefrontSettings = unstable_cache(
+  async () => {
+    const { data, error } = await supabaseAdmin.from("admin_settings")
+      .select("gemini_key")
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.gemini_key) return null;
+    const settings: unknown = JSON.parse(data.gemini_key);
+    if (!isSettingsObject(settings)) throw new Error("Invalid storefront settings");
+    hydrateSettingsWithEnv(settings);
+    return settings;
+  },
+  ["arkado-public-settings-v1"],
+  { revalidate: 300, tags: [PUBLIC_SETTINGS_TAG] },
+);
+
+let settingsRetryAt = 0;
+let settingsGeneration = 0;
+let storefrontSettingsRead: ReturnType<typeof readCachedStorefrontSettings> | undefined;
+
+export async function readStorefrontSettings<T>(defaults: T): Promise<T> {
+  if (Date.now() < settingsRetryAt) return defaults;
+  const generation = settingsGeneration;
+  storefrontSettingsRead ??= readCachedStorefrontSettings().catch(() => {
+    if (generation === settingsGeneration) settingsRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
+    return null;
+  }).finally(() => {
+    if (generation === settingsGeneration) storefrontSettingsRead = undefined;
+  });
+  return (await storefrontSettingsRead as T | null) ?? defaults;
+}
+
+function invalidateStorefrontSettings() {
+  settingsGeneration++;
+  storefrontSettingsRead = undefined;
+  settingsRetryAt = 0;
+  revalidateTag(PUBLIC_SETTINGS_TAG, { expire: 0 });
+  for (const path of ["/api/settings", "/free-mock-tests", "/"]) revalidatePath(path);
+}
+
 /** Compare the saved version so two editors can safely patch different settings. */
 export async function patchStoreSettings(patch: Record<string, unknown>) {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -761,8 +821,7 @@ export async function patchStoreSettings(patch: Record<string, unknown>) {
     if (writeError) throw writeError;
     if (saved) {
       delete SERVER_STORE_CACHE.settings;
-      revalidatePath("/api/settings");
-      revalidatePath("/");
+      invalidateStorefrontSettings();
       return updated;
     }
   }
@@ -959,8 +1018,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
       revalidatePath("/api/exams");
       revalidatePath("/");
     } else if (key === "settings") {
-      revalidatePath("/api/settings");
-      revalidatePath("/");
+      invalidateStorefrontSettings();
     } else if (key === "orders") {
       revalidatePath("/api/admin/orders");
       revalidatePath("/api/admin/stats");

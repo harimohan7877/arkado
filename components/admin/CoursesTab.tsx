@@ -27,6 +27,7 @@ interface Course {
   slider_tagline: string;
   sample_pdf_url: string;
   drive_url: string;
+  cbt_paper_code?: string;
   demo_html_mock_enabled?: boolean;
   demo_html_mock_url?: string;
   verified_demo_html_mock_url?: string;
@@ -94,6 +95,7 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
     new_arrival_priority: 1,
     sample_pdf_url: "",
     drive_url: "",
+    cbt_paper_code: "",
     demo_html_mock_enabled: false,
     demo_html_mock_url: "",
     rating: 0,
@@ -206,6 +208,7 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
       new_arrival_priority: 1,
       sample_pdf_url: "",
       drive_url: "",
+      cbt_paper_code: "",
       demo_html_mock_enabled: false,
       demo_html_mock_url: "",
       rating: 0,
@@ -260,6 +263,7 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
       drive_url: "",
       sample_pdf_url: "",
       demo_html_mock_url: "",
+      cbt_paper_code: "",
       demo_html_mock_enabled: false,
       is_active: false,
       is_featured: false,
@@ -284,6 +288,7 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
     setFormData((prev) => ({
       ...prev,
       exam_id: examId,
+      cbt_paper_code: "",
       title: !editingCourse && (!prev.title || prev.title.endsWith(" - Complete Selection Kit")) ? `${selected.name} - Complete Selection Kit` : prev.title,
       slug: !editingCourse && prev.slug === `exam-${prev.exam_id}` ? `exam-${selected.id}` : prev.slug,
       verified_demo_html_mock_url: "",
@@ -1202,6 +1207,19 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
                       छात्र खरीदने से पहले इस लिंक से फ्री में 10-15 पेज सैंपल देख सकते हैं।
                     </p>
                   </div>
+
+                  <label className="block space-y-1 text-xs font-semibold text-stone-800">
+                    Shared CBT paper code
+                    <input
+                      value={formData.cbt_paper_code || ""}
+                      onChange={(event) => setFormData({ ...formData, cbt_paper_code: event.target.value })}
+                      placeholder="e.g. mains"
+                      maxLength={64}
+                      pattern="[a-z0-9][a-z0-9_-]*"
+                      className="block w-full rounded-xl border border-stone-300 bg-white p-2.5"
+                    />
+                    <span className="block font-normal">एक exam में कई papers हों तभी code डालें। Settings → Paper CBTs में वही code रखें।</span>
+                  </label>
 
                   {/* Interactive HTML Mock Test Demo Toggle & Setup */}
                   <div className="p-4 bg-gradient-to-r from-amber-500/10 via-amber-600/5 to-transparent rounded-2xl border border-amber-300/80 space-y-3">

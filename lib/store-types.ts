@@ -69,6 +69,7 @@ export interface Course {
   slider_tagline: string;
   sample_pdf_url: string;
   drive_url: string;
+  cbt_paper_code?: string;
   demo_html_mock_enabled?: boolean;
   demo_html_mock_url?: string;
   /** Exact public demo URL approved for this kit after content review. */
@@ -171,6 +172,7 @@ export interface BundleCardStyle {
 }
 
 export interface Settings {
+  paper_cbts?: import("./free-mocks/papers").PaperCbtRegistry;
   // DEPRECATED (Nov 2026, admin cleanup): the UPI/QR payment flow is gone
   // (PhonePe is the only gateway). The admin SettingsTab no longer writes
   // these fields. Keep them optional until old saved settings stop carrying

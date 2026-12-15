@@ -10,7 +10,7 @@
  * Everything here runs on the server only. Never import from client components.
  */
 
-import { getPublicCatalog, getStoreData } from "@/lib/store-data";
+import { getPublicCatalog, getStoreData, readStorefrontSettings } from "@/lib/store-data";
 import { DEFAULT_SETTINGS } from "@/lib/default-settings";
 import { withCurrentDeliveryCopy } from "@/lib/storefront-copy";
 import type { Settings } from "@/lib/store-types";
@@ -183,12 +183,12 @@ export function summarizeHomeCourse(course: any) {
   const {
     id, is_active, exam_id, category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
-    cover_image, sample_pdf_url, bundle_items, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
+    cover_image, sample_pdf_url, bundle_items, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   } = course;
   return {
     id, is_active, exam_id: String(exam_id ?? ""), category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
-    cover_image, sample_pdf_url, bundle_items,
+    cover_image, sample_pdf_url, bundle_items, cbt_paper_code,
     ...(demo_html_mock_enabled ? {demo_html_mock_enabled,demo_html_mock_url,verified_demo_html_mock_url}:{}),
   };
 }
@@ -226,7 +226,7 @@ export async function getPublicCategories(): Promise<any[]> {
 /** Public settings with defaults fallback. */
 export async function getPublicSettings(): Promise<Settings> {
   try {
-    const data = await getStoreData<Settings>("settings", "data/settings.json", DEFAULT_SETTINGS as unknown as Settings);
+    const data = await readStorefrontSettings(DEFAULT_SETTINGS as unknown as Settings);
     return withCurrentDeliveryCopy(data || DEFAULT_SETTINGS as unknown as Settings);
   } catch {
     return withCurrentDeliveryCopy(DEFAULT_SETTINGS as unknown as Settings);

@@ -37,11 +37,11 @@ interface CategoryRecord {
 function toCourseCard(course: Record<string, unknown>) {
   const {
     id, slug, title, exam_id, category_id, cover_image, badge, price,
-    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   } = course;
   return {
     id, slug, title, exam_id, category_id, cover_image, badge, price,
-    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
+    original_price, discount_percent, pages_count, format, is_active, bundle_items, language, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
   };
 }
 

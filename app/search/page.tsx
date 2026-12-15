@@ -72,7 +72,13 @@ function SearchPageInner() {
         </form>
 
         <div className="mb-4 grid gap-2"><MockLinks data={data}/></div>
-        {data.failed ? null : loading ? (
+        {data.failed ? (
+          <div role="alert" className="card-base space-y-3 p-5 text-stone-700">
+            <p>Search took too long or could not load. Please try again.</p>
+            <button type="button" className="min-h-11 rounded-lg bg-amber-800 px-4 font-semibold text-white"
+              onClick={() => window.location.reload()}>Retry search</button>
+          </div>
+        ) : loading ? (
           <div className="text-center py-16">
             <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-amber-700 animate-spin mx-auto" />
           </div>

@@ -28,14 +28,21 @@ export function useDiscovery(query: string, page = 0, enabled = true) {
     const controller = new AbortController();
     const timer = setTimeout(
       async () => {
+        const deadline = new AbortController();
+        const cancel = () => deadline.abort();
+        controller.signal.addEventListener("abort", cancel, { once: true });
+        const timeout = setTimeout(cancel, 10_000);
         try {
-          const response = await fetch(key, { signal: controller.signal });
+          const response = await fetch(key, { signal: deadline.signal });
           if (!response.ok) throw new Error();
           const data = await response.json();
           if (!Array.isArray(data.kits)) throw new Error();
           if (!controller.signal.aborted) setState({ key, data });
         } catch {
           if (!controller.signal.aborted) setState({ key, data: { ...empty, failed: true } });
+        } finally {
+          clearTimeout(timeout);
+          controller.signal.removeEventListener("abort", cancel);
         }
       },
       page ? 0 : 260

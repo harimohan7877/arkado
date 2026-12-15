@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getStoreData } from "@/lib/store-data";
+import { getPublicSettings } from "@/lib/home-data";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -10,10 +10,10 @@ import type { Settings } from "@/lib/store-types";
 
 export async function GET() {
   try {
-    const data = await getStoreData<Settings>("settings", "data/settings.json", DEFAULT_SETTINGS as unknown as Settings);
-    return NextResponse.json(withCurrentDeliveryCopy(data || DEFAULT_SETTINGS as unknown as Settings), {
+    const data = await getPublicSettings();
+    return NextResponse.json(data, {
       headers: {
-        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=300",
       },
     });
   } catch (err) {

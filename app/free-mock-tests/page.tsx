@@ -5,15 +5,15 @@ import PracticeList from "@/components/PracticeList";
 import { matchesText, searchTerms } from "@/lib/discovery";
 import { studentCopy } from "@/lib/student-ui";
 import { FREE_MOCKS } from "@/lib/free-mocks";
-import { listKitDemos } from "@/lib/free-mocks/library";
-import { getPublicCatalog } from "@/lib/store-data";
+import legacyPreviews from "@/data/legacy-cbt-previews.json";
+import { listPaperCbts, paginationNumbers } from "@/lib/free-mocks/papers";
 import { getPublicSettings } from "@/lib/home-data";
 import { getWhatsAppChannel } from "@/lib/public-social-links";
 
 export const metadata: Metadata = {
   title: "Free CBT Mock Tests",
   description:
-    "Explore free timed exam practice and search for CBT previews linked to Arkado study kits.",
+    "Explore free timed practice and verified CBTs by exam paper.",
   alternates: { canonical: "/free-mock-tests" },
 };
 
@@ -24,38 +24,35 @@ type Props = {
     q?: string | string[];
     page?: string | string[];
     lang?: string;
-    kind?: string;
   }>;
 };
 
-function pageHref(query: string, page: number, lang: string, kind: string) {
+function pageHref(query: string, page: number, lang: string) {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (lang) params.set("lang", lang);
-  if (kind) params.set("kind", kind);
   if (page > 1) params.set("page", String(page));
   return `/free-mock-tests${params.size ? `?${params}` : ""}#kit-demos`;
 }
 
 export default async function FreeMockTestsPage({ searchParams }: Props) {
-  const { q, page, lang: language, kind: type } = await searchParams;
+  const { q, page, lang: language } = await searchParams;
   const lang = language === "hi" || language === "en" ? language : "";
-  const kind = type === "mock" || type === "subject" ? type : "";
   const query = typeof q === "string" ? q.trim().slice(0, 100) : "";
   const terms = searchTerms(query);
-  const [catalogue, settings] = await Promise.all([
-    getPublicCatalog().catch(() => []),
-    getPublicSettings(),
-  ]);
+  const settings = await getPublicSettings();
   const whatsappChannel = getWhatsAppChannel(settings.social?.whatsapp_channel_url);
   const copy = studentCopy(settings);
-  const matches = listKitDemos(catalogue).filter(({ title, kit, language }) => {
-    if (lang === "hi" && !/hindi|हिन्?दी|हिंदी|bilingual/i.test(language)) return false;
-    if (lang === "en" && !/english|अंग्रेजी|bilingual/i.test(language)) return false;
-    if (kind === "mock" && !/mock test/i.test(title)) return false;
-    if (kind === "subject" && !/MCQs?/i.test(title)) return false;
-    return matchesText(title + " " + kit, terms);
-  });
+  const verified = listPaperCbts(settings.paper_cbts);
+  const verifiedPaths = new Set(verified.map(({ href }) => href));
+  const matches = [
+    ...verified.map((entry) => ({ ...entry, verified: true, terms: entry.title })),
+    ...legacyPreviews
+      .filter(({ href }) => !verifiedPaths.has(href))
+      .map((entry) => ({ ...entry, language: "" as const, verified: false })),
+  ].filter((entry) =>
+    (!lang || entry.language === lang || entry.language === "bilingual") && matchesText(entry.terms, terms)
+  );
   const practice = FREE_MOCKS.filter((m) =>
     matchesText(m.name + " " + m.group + " " + m.id, terms)
   );
@@ -72,7 +69,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
           {copy.library}
         </h1>
         <p className="mt-3 max-w-2xl leading-7 text-stone-700">
-          Find a CBT preview for your kit or start a 20-question exam practice set.
+          Find a verified CBT by exam paper or start a 20-question practice set.
         </p>
         {whatsappChannel && (
           <a
@@ -90,7 +87,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
               htmlFor="mock-search"
               className="mb-1 block text-sm font-semibold text-stone-800"
             >
-              Search by exam, subject or kit
+              Search by exam or paper
             </label>
             <input
               id="mock-search"
@@ -118,17 +115,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
               <option value="hi">Hindi</option>
               <option value="en">English</option>
             </select>
-            <select
-              name="kind"
-              aria-label="Kit type"
-              defaultValue={kind}
-              className="min-h-11 rounded-lg border border-stone-300 px-3"
-            >
-              <option value="">All kit types</option>
-              <option value="mock">Mock packs</option>
-              <option value="subject">MCQ books</option>
-            </select>
-            {(query || kind || lang) && (
+            {(query || lang) && (
               <Link href="/free-mock-tests" className="inline-flex min-h-11 items-center underline">
                 Clear filters
               </Link>
@@ -147,16 +134,15 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
         />
         <section id="kit-demos" aria-labelledby="kit-demos-heading" className="mt-10 scroll-mt-28">
           <h2 id="kit-demos-heading" className="text-xl font-bold text-stone-950">
-            {copy.kit_previews}
+            Paper CBTs and kit previews
           </h2>
           <p className="mt-1 text-sm text-stone-600">
-            {matches.length} {matches.length === 1 ? "kit" : "kits"} with a preview
-            {query ? ` matching “${query}”` : ""}. Some kits share an exam preview.
+            {matches.length} {matches.length === 1 ? "result" : "results"}{query ? ` matching “${query}”` : ""}
           </p>
           {results.length === 0 ? (
             <p className="mt-3 text-sm text-stone-700">
               {query
-                ? "Try a broader exam or subject name."
+                ? "Try a broader exam or paper name."
                 : "You can still try the exam practice sets above."}{" "}
               {query && (
                 <Link href="/free-mock-tests#kit-demos" className="font-semibold underline">
@@ -166,52 +152,40 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
             </p>
           ) : (
             <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {results.map(({ kit, title, language, href,shared }) => (
-                <li key={kit} className="rounded-xl border border-stone-200 bg-white p-4">
+              {results.map(({ title, language, href, verified }) => (
+                <li key={href} className="rounded-xl border border-stone-200 bg-white p-4">
                   <h3 className="font-bold text-stone-950">{title}</h3>
-                  {shared && <span className="inline-block rounded bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{copy.shared}</span>}
-                  {language && <p className="mt-1 text-sm text-stone-600">{language}</p>}
-                  <div className="mt-2 flex flex-wrap gap-x-4 text-sm font-semibold text-amber-900">
-                    <a href={href} className="inline-flex min-h-11 items-center underline">
-                      Open CBT preview<span className="sr-only"> for {title}</span>
-                    </a>
-                    <Link
-                      href={`/course/${kit}`}
-                      prefetch={false}
-                      className="inline-flex min-h-11 items-center underline"
-                    >
-                      View kit<span className="sr-only">: {title}</span>
-                    </Link>
-                  </div>
+                  <p className="text-xs text-stone-600">{verified ? "Verified paper CBT" : "Kit preview"}</p>
+                  {language && <p className="mt-1 text-sm text-stone-600">
+                    {{ en: "English", hi: "Hindi", bilingual: "Hindi & English" }[language]}
+                  </p>}
+                  <a href={href} className="mt-2 inline-flex min-h-11 items-center font-semibold text-amber-900 underline">
+                    Start CBT<span className="sr-only"> for {title}</span>
+                  </a>
                 </li>
               ))}
             </ul>
           )}
           {totalPages > 1 && (
-            <nav
-              aria-label="Kit preview pages"
-              className="mt-5 flex items-center gap-4 text-sm font-semibold text-stone-800"
-            >
+            <nav aria-label="Paper CBT pages" className="mt-5 flex flex-wrap items-center gap-1 text-sm font-semibold text-stone-800">
               {currentPage > 1 && (
-                <Link
-                  prefetch={false}
-                  href={pageHref(query, currentPage - 1, lang, kind)}
-                  className="inline-flex min-h-11 items-center underline"
-                >
-                  Previous
-                </Link>
+                <Link prefetch={false} href={pageHref(query, currentPage - 1, lang)}
+                  aria-label="Previous page" className="grid h-11 w-9 place-items-center rounded border" >‹</Link>
               )}
-              <span>
-                Page {currentPage} of {totalPages}
-              </span>
+              {paginationNumbers(currentPage, totalPages).map((pageNumber) => {
+                if (typeof pageNumber !== "number") return <span key={pageNumber} aria-hidden="true">…</span>;
+                if (pageNumber === currentPage) return (
+                  <span key={pageNumber} aria-current="page"
+                    className="grid h-11 min-w-9 place-items-center rounded bg-amber-800 px-1 text-white">{pageNumber}</span>
+                );
+                return (
+                  <Link key={pageNumber} prefetch={false} href={pageHref(query, pageNumber, lang)}
+                    aria-label={`Page ${pageNumber}`} className="grid h-11 min-w-9 place-items-center rounded border px-1">{pageNumber}</Link>
+                );
+              })}
               {currentPage < totalPages && (
-                <Link
-                  prefetch={false}
-                  href={pageHref(query, currentPage + 1, lang, kind)}
-                  className="inline-flex min-h-11 items-center underline"
-                >
-                  Next
-                </Link>
+                <Link prefetch={false} href={pageHref(query, currentPage + 1, lang)}
+                  aria-label="Next page" className="grid h-11 w-9 place-items-center rounded border">›</Link>
               )}
             </nav>
           )}

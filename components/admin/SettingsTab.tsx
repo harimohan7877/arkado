@@ -9,6 +9,7 @@ import Link from "next/link";
 import { Settings } from "@/lib/store-types";
 import { DEFAULT_SECTION_ORDER, SectionKey, getOrderedSectionKeys } from "@/lib/default-settings";
 import { NAVRATRI_DAYS } from "@/lib/navratri";
+import PaperCbtSettings from "@/components/admin/PaperCbtSettings";
 import BundleCardSettings from "@/components/admin/BundleCardSettings";
 
 interface SettingsTabProps {
@@ -23,7 +24,8 @@ type TabKey =
   | "faqs_trust"
   | "policies"
   | "about_course"
-  | "brand";
+  | "brand"
+  | "paper_cbts";
 
 const DEFAULT_SETTINGS: Settings = {
   whatsapp_support_number: "917852004401",
@@ -505,6 +507,15 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
   const handleSave = async () => {
     if (!baselineSettings.current) return;
     const patch = diffSettings({ ...baselineSettings.current }, { ...settings });
+    if (Object.hasOwn(patch, "paper_cbts")) {
+      const previous = baselineSettings.current.paper_cbts ?? {};
+      const next = settings.paper_cbts ?? {};
+      patch.paper_cbts = Object.fromEntries(
+        [...new Set([...Object.keys(previous), ...Object.keys(next)])]
+          .filter((key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]))
+          .map((key) => [key, next[key] ?? null]),
+      );
+    }
     if (!Object.keys(patch).length) return;
     setSaving(true);
     setMessage(null);
@@ -567,6 +578,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
     { id: "faqs_trust", label: "ट्रस्ट व FAQs", icon: "⭐" },
     { id: "policies", label: "नीतियां (Policies)", icon: "📜" },
     { id: "about_course", label: "About व कोर्स पेज", icon: "ℹ️" },
+    { id: "paper_cbts", label: "Paper CBTs", icon: "📝" },
     { id: "brand", label: "ब्रांड व लोगो", icon: "🏷️" },
   ];
 
@@ -846,6 +858,11 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
       )}
 
       {/* 4. HOMEPAGE TAB */}
+      {activeTab === "paper_cbts" && (
+        <PaperCbtSettings value={settings.paper_cbts ?? {}} getAuthHeaders={getAuthHeaders}
+          onChange={(paper_cbts) => setSettings((previous) => ({ ...previous, paper_cbts }))} />
+      )}
+
       {activeTab === "homepage" && (
         <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-6 shadow-sm">
           <div className="border-b border-stone-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

@@ -1,3 +1,4 @@
+import { paperCbtKey } from "@/lib/free-mocks/papers";
 import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
@@ -13,7 +14,7 @@ interface Course {
 }
 
 const editableFields = new Set([
-  "name", "exam_id", "title", "slug", "badge", "short_description", "description", "meta_title",
+  "name", "exam_id", "cbt_paper_code", "title", "slug", "badge", "short_description", "description", "meta_title",
   "meta_description", "price", "original_price", "highlights", "subjects", "syllabus_preview",
   "pages_count", "format", "language", "cover_image", "show_in_slider", "slider_tagline",
   "is_featured", "featured_priority", "is_new_arrival", "new_arrival_priority", "sample_pdf_url",
@@ -83,6 +84,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         updates[key] = value.toString();
       }
     }
+  }
+
+  if (updates.cbt_paper_code && !paperCbtKey(updates.exam_id, updates.cbt_paper_code)) {
+    return NextResponse.json({ error: "Choose a matching exam and valid paper code." }, { status: 400 });
+  }
+  if (String(updates.exam_id) !== String(course.exam_id) && updates.cbt_paper_code === course.cbt_paper_code) {
+    updates.cbt_paper_code = "";
   }
 
   // Never persist the bare Drive homepage as a link: delivery treats any

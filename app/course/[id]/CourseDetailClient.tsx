@@ -28,7 +28,7 @@ function KitCover({ src, title, onError }: { src: string; title: string; onError
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
-import {reviewedKitMockPath} from "@/lib/free-mocks/library";
+import { kitCbt } from "@/lib/free-mocks/papers";
 import {validSample,studentCopy} from "@/lib/student-ui";
 import {RecentKit} from "@/components/StudentShelf";
 import KitBuilder from "@/components/KitBuilder";
@@ -273,7 +273,8 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
   const salePct = settings ? getSalePct(settings) : initialSalePct;
   const saleLive = salePct > 0;
 
-  const demo = reviewedKitMockPath({...course});
+  const { paper, subject } = kitCbt({ ...course }, settings?.paper_cbts);
+  const demo = paper?.href ?? subject;
   const copy=studentCopy(settings);
   const sample=validSample(course.sample_pdf_url);
   const price=applySale(course.price,salePct);
@@ -813,7 +814,8 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
               <div className="space-y-2.5">
                 {(sample || demo) && <div className="grid gap-2">
                 {sample && <a href={course.sample_pdf_url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 text-sm font-bold">Open Sample PDF ↗</a>}
-                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="hidden min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900 lg:flex">{copy.try_demo} ↗</a>}
+                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="hidden min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900 lg:flex">{paper ? "Try paper CBT" : copy.try_demo} ↗</a>}
+                {paper && subject && <a href={subject} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
               <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
               <button

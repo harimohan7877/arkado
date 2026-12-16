@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import { getDriveImportToken, ImportError, parseFolderPolicy, parseImportInput, readDriveImport, readLegacyLogo } from "@/lib/drive-r2-import";
@@ -6,10 +7,22 @@ import { isR2Configured, r2Upload } from "@/lib/r2";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+function verifyPreviewImporterToken(req: NextRequest): boolean {
+  if (process.env.VERCEL_ENV !== "preview" ||
+    process.env.VERCEL_GIT_COMMIT_REF !== "dot/drive-r2-preview") return false;
+  const secret = process.env.ARKADO_DRIVE_IMPORT_PREVIEW_TOKEN;
+  const supplied = req.headers.get("x-arkado-import-token");
+  const tokenPattern = /^[a-f0-9]{64}$/;
+  if (!secret || !supplied || !tokenPattern.test(secret) || !tokenPattern.test(supplied)) return false;
+  return timingSafeEqual(Buffer.from(secret, "hex"), Buffer.from(supplied, "hex"));
+}
+
 export async function POST(req: NextRequest) {
   const response = (data: unknown, status = 200) =>
     NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
-  if (!(await verifyAdminSession(req))) return response({ error: "Unauthorized" }, 401);
+  const previewTokenRequest = req.headers.has("x-arkado-import-token");
+  const authenticated = previewTokenRequest ? verifyPreviewImporterToken(req) : await verifyAdminSession(req);
+  if (!authenticated) return response({ error: "Unauthorized" }, 401);
   // Reject cross-origin writes even if the browser has an admin cookie.
   if (req.headers.get("origin") !== req.nextUrl.origin) return response({ error: "Invalid origin" }, 403);
   if (!req.headers.get("content-type")?.startsWith("application/json")) return response({ error: "Expected JSON" }, 415);
@@ -31,6 +44,9 @@ export async function POST(req: NextRequest) {
     return response({ error: error instanceof ImportError ? error.message : "Invalid request" }, 400);
   } finally {
     await stream.cancel().catch(() => {});
+  }
+  if (previewTokenRequest && input.items.some(item => item.kind === "legacy-logo")) {
+    return response({ error: "Legacy logos require an admin session" }, 403);
   }
   if (input.mode === "copy" && !isR2Configured()) return response({ error: "R2 import is not configured" }, 503);
   let sources: ReturnType<typeof parseFolderPolicy> = { pdf: [], html: [], logo: [] };

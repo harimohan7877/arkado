@@ -15,12 +15,15 @@ import { r2Upload } from "@/lib/r2";
 
 const origin = "https://www.arkado.store";
 const fileId = "demo_file_1234567";
-const makeRequest = (mode = "check", from = origin) => new NextRequest(origin + "/api/admin/drive-r2", {
-  method: "POST", headers: { origin: from, "Content-Type": "application/json" },
-  body: JSON.stringify({ mode, items: [{ fileId, kind: "html" }] }),
+const makeRequest = (mode = "check", from = origin, token?: string, kind = "html") => new NextRequest(origin + "/api/admin/drive-r2", {
+  method: "POST", headers: { origin: from, "Content-Type": "application/json", ...(token !== undefined ? { "x-arkado-import-token": token } : {}) },
+  body: JSON.stringify({ mode, items: [{ fileId: kind === "legacy-logo" ? "5125" : fileId, kind }] }),
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "");
+  vi.stubEnv("ARKADO_DRIVE_IMPORT_PREVIEW_TOKEN", "");
   vi.stubEnv("ARKADO_DRIVE_IMPORT_FOLDERS", '{"pdf":[],"html":["demo_folder_1234"],"logo":[]}');
   vi.stubEnv("ARKADO_DRIVE_IMPORT_SERVICE_ACCOUNT", "test-only");
   vi.mocked(verifyAdminSession).mockResolvedValue(true);
@@ -47,5 +50,47 @@ describe("Drive to R2 admin route", () => {
     expect((await (await POST(makeRequest("copy"))).json()).results[0].status).toBe("copied");
     expect(r2Upload).toHaveBeenCalledWith("drive-import/demos/test.html", expect.any(Buffer), "text/html",
       expect.objectContaining({ contentDisposition: "attachment" }));
+  });
+
+  describe("scoped Preview importer token", () => {
+    const token = "a".repeat(64);
+
+    beforeEach(() => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      vi.stubEnv("VERCEL_GIT_COMMIT_REF", "dot/drive-r2-preview");
+      vi.stubEnv("ARKADO_DRIVE_IMPORT_PREVIEW_TOKEN", token);
+      vi.mocked(verifyAdminSession).mockResolvedValue(false);
+    });
+
+    it("allows an exact token for a check without creating or using an admin session", async () => {
+      expect((await POST(makeRequest("check", origin, token))).status).toBe(200);
+      expect(verifyAdminSession).not.toHaveBeenCalled();
+      expect(readDriveImport).toHaveBeenCalledOnce();
+      expect(r2Upload).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["VERCEL_ENV", "production"],
+      ["VERCEL_GIT_COMMIT_REF", "other-preview"],
+      ["ARKADO_DRIVE_IMPORT_PREVIEW_TOKEN", ""],
+    ])("rejects the token when %s is %s", async (name, value) => {
+      vi.stubEnv(name, value);
+      expect((await POST(makeRequest("check", origin, token))).status).toBe(401);
+      expect(getDriveImportToken).not.toHaveBeenCalled();
+    });
+
+    it("rejects wrong or malformed tokens before touching Drive", async () => {
+      for (const invalid of ["b".repeat(64), "bad", ""]) {
+        expect((await POST(makeRequest("check", origin, invalid))).status).toBe(401);
+      }
+      expect(getDriveImportToken).not.toHaveBeenCalled();
+    });
+
+    it("keeps the origin and legacy-source restrictions", async () => {
+      expect((await POST(makeRequest("check", "https://another.example", token))).status).toBe(403);
+      expect((await POST(makeRequest("copy", origin, token, "legacy-logo"))).status).toBe(403);
+      expect(getDriveImportToken).not.toHaveBeenCalled();
+      expect(r2Upload).not.toHaveBeenCalled();
+    });
   });
 });

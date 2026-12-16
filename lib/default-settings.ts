@@ -112,34 +112,13 @@ export const DEFAULT_SETTINGS = {
     },
     bundle_card_style: { ...DEFAULT_BUNDLE_CARD_STYLE },
     festival_offer: {
-      enabled: true,
+      enabled: false,
       strip_enabled: true,
-      strip_text: "🪔 नवरात्रि महोत्सव — सभी कोर्स पर 20% छूट",
-      title: "नवरात्रि महोत्सव ऑफर",
-      subtitle: "छूट सभी कीमतों पर अपने आप लागू — कोई कोड नहीं चाहिए",
-      discount_percent: 20,
-      discount_line1: "सभी कोर्स पर 20% छूट",
-      discount_line2: "पूरा बंडल लेने पर अतिरिक्त 5% छूट",
-      badge_template: "🪔 नवरात्रि • दिन {day}",
-      sale_line_template: "🎉 सभी कोर्स पर {pct}% छूट — कीमतों पर अपने आप लागू",
-      countdown_label: "⏳ ऑफर खत्म होने में:",
+      strip_text: "Save {pct}% on study kits",
+      discount_percent: 0,
       cart_sale_label: "🎉 Sale discount ({pct}% OFF):",
-      devi_images: [
-        "/images/navratri/devi-shailputri.jpg",
-        "/images/navratri/devi-brahmacharini.jpg",
-        "/images/navratri/devi-chandraghanta.jpg",
-        "/images/navratri/devi-kushmanda.jpg",
-        "/images/navratri/devi-skandamata.jpg",
-        "/images/navratri/devi-katyayani.jpg",
-        "/images/navratri/devi-kalaratri.jpg",
-        "/images/navratri/devi-mahagauri.jpg",
-        "/images/navratri/devi-siddhidatri.jpg",
-      ],
-      coupon_code: "",
-      sale_ends_at: "2026-10-19T23:59:59+05:30",
-      cta_text: "कोर्स देखें",
+      sale_ends_at: "",
       cta_link: "/exams",
-      redeem_note: "छूट checkout पर अपने आप लागू होगी",
     },
   },
 } as const;
@@ -149,21 +128,10 @@ export const FESTIVAL_OFFER_FIELDS = [
   "enabled",
   "strip_enabled",
   "strip_text",
-  "title",
-  "subtitle",
   "discount_percent",
-  "discount_line1",
-  "discount_line2",
-  "badge_template",
-  "sale_line_template",
-  "countdown_label",
   "cart_sale_label",
-  "devi_images",
-  "coupon_code",
   "sale_ends_at",
-  "cta_text",
   "cta_link",
-  "redeem_note",
 ] as const;
 
 export type FestivalOffer = {
@@ -171,46 +139,42 @@ export type FestivalOffer = {
     ? boolean
     : K extends "discount_percent"
       ? number
-      : K extends "devi_images"
-        ? string[]
-        : string;
+      : string;
 };
 
 /**
  * Merged festival-offer config: saved settings over defaults.
- * Used by the Navratri campaign section and the site-wide OfferStrip.
  */
 export function getFestivalOffer(settings?: any): FestivalOffer {
-  const d: any = (DEFAULT_SETTINGS as any).homepage?.festival_offer || {};
+  const d = DEFAULT_SETTINGS.homepage.festival_offer;
   const s: any = settings?.homepage?.festival_offer || {};
   return {
-    enabled: s.enabled ?? d.enabled ?? true,
+    enabled: s.enabled === true,
     strip_enabled: s.strip_enabled ?? d.strip_enabled ?? true,
     strip_text: s.strip_text ?? d.strip_text ?? "",
-    title: s.title ?? d.title ?? "",
-    subtitle: s.subtitle ?? d.subtitle ?? "",
     discount_percent: Number(s.discount_percent ?? d.discount_percent ?? 0) || 0,
-    discount_line1: s.discount_line1 ?? d.discount_line1 ?? "",
-    discount_line2: s.discount_line2 ?? d.discount_line2 ?? "",
-    badge_template: s.badge_template ?? d.badge_template ?? "",
-    sale_line_template: s.sale_line_template ?? d.sale_line_template ?? "",
-    countdown_label: s.countdown_label ?? d.countdown_label ?? "",
     cart_sale_label: s.cart_sale_label ?? d.cart_sale_label ?? "",
-    devi_images: Array.isArray(s.devi_images) && s.devi_images.length > 0 ? s.devi_images : (d.devi_images ?? []),
-    coupon_code: s.coupon_code ?? d.coupon_code ?? "",
     sale_ends_at: s.sale_ends_at ?? d.sale_ends_at ?? "",
-    cta_text: s.cta_text ?? d.cta_text ?? "",
     cta_link: s.cta_link ?? d.cta_link ?? "/exams",
-    redeem_note: s.redeem_note ?? d.redeem_note ?? "",
   };
+}
+
+export function activeSalePercent(offer: FestivalOffer): number {
+  const pct = offer.discount_percent;
+  return offer.enabled && isFestivalSaleLive(offer) && pct > 0 && pct <= 90 ? Math.round(pct) : 0;
+}
+
+export function applySale(price: number, pct: number): number {
+  if (!pct || pct <= 0) return price;
+  return Math.max(1, Math.round(price * (1 - pct / 100)));
 }
 
 /** True while the configured sale is still running. */
 export function isFestivalSaleLive(offer: Pick<FestivalOffer, "sale_ends_at">, nowMs: number = Date.now()): boolean {
   if (!offer.sale_ends_at) return true;
   const t = new Date(offer.sale_ends_at).getTime();
-  if (Number.isNaN(t)) return true;
-  return nowMs <= t;
+  if (!Number.isFinite(t)) return false;
+  return nowMs < t;
 }
 
 /**
@@ -256,7 +220,7 @@ export function getSectionVisibility(
   // when shoppers actually have a live storewide discount.
   if (sectionKey === "hot_deals") {
     const offer = getFestivalOffer(settings);
-    if (!offer.enabled || offer.discount_percent <= 0 || !isFestivalSaleLive(offer)) {
+    if (!activeSalePercent(offer)) {
       return { isVisible: false, className: "hidden" };
     }
   }
@@ -289,24 +253,6 @@ export function getSectionVisibility(
   return { isVisible: true, className: "" };
 }
 
-/**
- * Safe helper to check if a homepage section is enabled (defaults to true)
- */
-export function isSectionEnabled(
-  settings: any,
-  sectionKey:
-    | "hero"
-    | "trust_strip"
-    | "featured_bundles"
-    | "promo_banner"
-    | "categories"
-    | "all_products"
-    | "hot_deals"
-    | "new_arrivals"
-    | "faq"
-): boolean {
-  return getSectionVisibility(settings, sectionKey as SectionKey).isVisible;
-}
 
 /**
  * Safe helper to retrieve WhatsApp phone number (cleaned digits only for wa.me URLs)

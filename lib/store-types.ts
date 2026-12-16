@@ -65,8 +65,6 @@ export interface Course {
   format: string;
   language: string;
   cover_image: string;
-  show_in_slider: boolean;
-  slider_tagline: string;
   sample_pdf_url: string;
   drive_url: string;
   cbt_paper_code?: string;
@@ -235,40 +233,22 @@ export interface Settings {
     };
     bundle_card_style?: BundleCardStyle;
     sections_card_styles?: Record<string, BundleCardStyle>;
-    newsletter_title?: string;
-    newsletter_subtitle?: string;
-    newsletter_placeholder?: string;
-    newsletter_button_text?: string;
     promo_banner?: {
       enabled?: boolean;
       title?: string;
       subtitle?: string;
       bullets?: string[];
     };
-    /** Admin-managed festival offer — drives the site-wide OfferStrip + Navratri campaign offer block */
+    /** Admin-managed festival offer — drives the site-wide OfferStrip */
     festival_offer?: {
       enabled?: boolean;
       strip_enabled?: boolean;
       strip_text?: string;
-      title?: string;
-      subtitle?: string;
       /** Site-wide automatic discount % applied to every product price */
       discount_percent?: number;
-      discount_line1?: string;
-      discount_line2?: string;
-      /** Text templates — {day} and {pct} are replaced automatically */
-      badge_template?: string;
-      sale_line_template?: string;
-      countdown_label?: string;
       cart_sale_label?: string;
-      /** Admin-uploaded Devi images (index 0 = Day 1). Overrides bundled defaults. */
-      devi_images?: string[];
-      coupon_code?: string;
-      /** ISO datetime with IST offset, e.g. "2026-10-19T23:59:59+05:30" */
       sale_ends_at?: string;
-      cta_text?: string;
       cta_link?: string;
-      redeem_note?: string;
     };
     trust_features?: {
       title: string;

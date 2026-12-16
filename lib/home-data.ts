@@ -4,8 +4,7 @@
  * Single source of truth for the homepage's public datasets. Used by:
  *  - app/page.tsx (async Server Component) — renders HTML with data already in it,
  *    so first paint on a phone doesn't wait for 6 client-side API round trips.
- *  - app/api/courses/route.ts — the public API branches (featured / new_arrivals /
- *    slider) delegate to the same functions, so API and SSR can never drift apart.
+ *  - app/api/courses/route.ts — the public API branches (featured / new_arrivals) delegate to the same functions, so API and SSR can never drift apart.
  *
  * Everything here runs on the server only. Never import from client components.
  */
@@ -148,19 +147,6 @@ export function buildNewArrivalCourses(
 
   result.sort((a, b) => (a.new_arrival_priority || 99) - (b.new_arrival_priority || 99));
   return sanitizePublicCourses(result, isAdmin);
-}
-
-/** Homepage hero slider courses. */
-export function buildSliderCourses(
-  allCourses: any[],
-  includeInactive = false,
-  isAdmin = false
-): any[] {
-  let sliderList = allCourses.filter((c) => (includeInactive || c.is_active) && c.show_in_slider);
-  if (sliderList.length === 0) {
-    sliderList = allCourses.filter((c) => c.is_active).slice(0, 4);
-  }
-  return sanitizePublicCourses(sliderList, isAdmin);
 }
 
 /** All public courses, priority-sorted (the "All Bundles" grid). */

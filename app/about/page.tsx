@@ -5,7 +5,7 @@ import CartNavbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
 import { Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
-import { ShieldIcon, ZapIcon, DownloadIcon, MessageSquareIcon, WhatsappIcon, CheckCircleIcon, BarChartIcon } from "@/components/icons";
+import { WhatsappIcon, CheckCircleIcon } from "@/components/icons";
 
 export default function AboutPage() {
   const [settings, setSettings] = useState<Settings | null>(null);

@@ -16,7 +16,7 @@ interface Course {
 const editableFields = new Set([
   "name", "exam_id", "cbt_paper_code", "title", "slug", "badge", "short_description", "description", "meta_title",
   "meta_description", "price", "original_price", "highlights", "subjects", "syllabus_preview",
-  "pages_count", "format", "language", "cover_image", "show_in_slider", "slider_tagline",
+  "pages_count", "format", "language", "cover_image",
   "is_featured", "featured_priority", "is_new_arrival", "new_arrival_priority", "sample_pdf_url",
   "drive_url", "verified_demo_html_mock_url", "demo_html_mock_enabled", "demo_html_mock_url",
   "rating", "rating_count", "is_active", "priority",
@@ -72,7 +72,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         continue;
       } else if (["highlights", "subjects", "syllabus_preview"].includes(key)) {
         updates[key] = JSON.parse(value.toString() || "[]");
-      } else if (["is_active", "show_in_slider", "is_featured", "is_new_arrival", "demo_html_mock_enabled"].includes(key)) {
+      } else if (["is_active", "is_featured", "is_new_arrival", "demo_html_mock_enabled"].includes(key)) {
         updates[key] = value === "true";
       } else if (
         ["original_price", "price", "discount_percent", "rating", "priority", "featured_priority", "new_arrival_priority"].includes(

@@ -21,10 +21,6 @@ export async function getAllCourses(): Promise<Course[]> {
   return coursesCache;
 }
 
-export async function getSliderCourses(): Promise<Course[]> {
-  return fetchCourses("slider=true");
-}
-
 export async function getCourseById(id: string): Promise<Course | undefined> {
   const courses = await getAllCourses();
   return courses.find(c => c.id === id || c.exam_id === id || c.slug === id);

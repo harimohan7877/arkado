@@ -1,10 +1,9 @@
 "use client";
 
 import { deliveryFaq } from "@/lib/storefront-copy";
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
-import { DEFAULT_SETTINGS, isSectionEnabled, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
+import { DEFAULT_SETTINGS, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
 import {StudentShelf,HomeExtras} from "./StudentShelf";
 import PracticeList from "./PracticeList";
 import {studentCopy} from "@/lib/student-ui";
@@ -16,12 +15,10 @@ import Footer from "@/components/Footer";
 import CategoriesSection from "@/components/CategoriesSection";
 import TrustStrip from "@/components/TrustStrip";
 import FeaturedGrid from "@/components/FeaturedGrid";
-import NavratriSection from "@/components/NavratriSection";
 import { useCart } from "@/components/CartProvider";
-import { SearchIcon, CloseIcon, SparklesIcon, CheckIcon } from "@/components/icons";
+import { SearchIcon, SparklesIcon, CheckIcon } from "@/components/icons";
 
 // Lazy load heavy modals and drawers (only loaded when interacted with)
-const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface HomeClientProps {
@@ -49,19 +46,12 @@ export default function HomeClient({
 }: HomeClientProps) {
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
-  const [selectedCourseForSample, setSelectedCourseForSample] = useState<Course | null>(null);
-  const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
   const featuredDeals=apiFeatured;
   const newArrivals=apiNewArrivals;
   const latestProducts=allCourses;
 
   const handleBuyNow = (course: Course) => {
     addToCart(course);
-  };
-
-  const handleOpenSample = (course: Course) => {
-    setSelectedCourseForSample(course);
-    setIsSampleModalOpen(true);
   };
 
   const sections = settings?.homepage?.sections;
@@ -77,9 +67,6 @@ export default function HomeClient({
   const promoTitle = sections?.promo_banner?.title || settings?.homepage?.promo_banner?.title || "Crack Any Exam with Deep-Level Analysis";
   const faqTitle = sections?.faq?.title || settings?.homepage?.faq_section_title || "Common Questions";
   const allProductsTitle = sections?.all_products?.title || settings?.homepage?.products_section_title || "All Exam Bundles";
-  const newsletterTitle = settings?.homepage?.newsletter_title || "Get Free Exam Updates";
-  const newsletterPlaceholder = settings?.homepage?.newsletter_placeholder || "Your Email Address";
-  const newsletterBtn = settings?.homepage?.newsletter_button_text || "Subscribe";
 
   const copy=studentCopy(settings);
   const config=settings?.homepage?.discovery_hero;
@@ -111,7 +98,6 @@ export default function HomeClient({
               title={featuredTitle}
               courses={featuredDeals.length > 0 ? featuredDeals : latestProducts}
               onBuyNow={handleBuyNow}
-              onOpenSample={handleOpenSample}
               viewAllHref="/search"
               cardStyle={getBundleCardStyle(settings, "featured_bundles")}
             />
@@ -224,7 +210,6 @@ export default function HomeClient({
                       key={course.id}
                       course={course}
                       onBuyNow={handleBuyNow}
-                      onOpenSample={handleOpenSample}
                       cardStyle={allProductsStyle}
                     />
                   ))}
@@ -244,7 +229,6 @@ export default function HomeClient({
               title={hotDealsTitle}
               courses={featuredDeals}
               onBuyNow={handleBuyNow}
-              onOpenSample={handleOpenSample}
               cardStyle={getBundleCardStyle(settings, "hot_deals")}
             />
           </section>
@@ -258,7 +242,6 @@ export default function HomeClient({
               title={newArrivalsTitle}
               courses={newArrivals.length > 0 ? newArrivals : allCourses.slice(0, 5)}
               onBuyNow={handleBuyNow}
-              onOpenSample={handleOpenSample}
               viewAllHref="/search"
               cardStyle={getBundleCardStyle(settings, "new_arrivals")}
             />
@@ -339,8 +322,6 @@ export default function HomeClient({
       />
 
       <main className="flex-1">
-        {/* Shardiya Navratri 2026 campaign — auto shows 11–19 Oct, auto hides after */}
-        <NavratriSection />
         {orderedSections.map(sectionKey=><div key={sectionKey}>
           {renderSection(sectionKey)}
           {sectionKey==="categories" && <>
@@ -353,16 +334,6 @@ export default function HomeClient({
           {sectionKey==="featured_bundles" && <HomeExtras settings={settings} courses={pinned} categories={categories}/>}
         </div>)}
       </main>
-
-      <SampleModal
-        course={selectedCourseForSample}
-        isOpen={isSampleModalOpen}
-        onClose={() => {
-          setIsSampleModalOpen(false);
-          setSelectedCourseForSample(null);
-        }}
-        onBuyNow={handleBuyNow}
-      />
 
       <CartDrawer
         isOpen={isCartOpen}

@@ -4,7 +4,6 @@ import { verifyAdminSession } from "@/lib/admin-auth";
 import {
   buildFeaturedCourses,
   buildNewArrivalCourses,
-  buildSliderCourses,
   sanitizePublicCourses,
 } from "@/lib/home-data";
 
@@ -47,10 +46,10 @@ function toCourseCard(course: Record<string, unknown>) {
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
+  if (searchParams.get("slider") === "true") return NextResponse.json([], { status: 410 });
   const exam = searchParams.get("exam");
   const category = searchParams.get("category");
   const related = searchParams.get("related");
-  const slider = searchParams.get("slider");
   const featured = searchParams.get("featured");
   const newArrivals = searchParams.get("new_arrivals");
   const includeInactive = searchParams.get("all") === "true";
@@ -114,13 +113,6 @@ export async function GET(req: NextRequest) {
     if (newArrivals === "true") {
       return NextResponse.json(
         buildNewArrivalCourses(allMergedCourses, featuredConfig, includeInactive, isAdmin),
-        { headers: cacheHeaders }
-      );
-    }
-
-    if (slider === "true") {
-      return NextResponse.json(
-        buildSliderCourses(allMergedCourses, includeInactive, isAdmin),
         { headers: cacheHeaders }
       );
     }

@@ -72,7 +72,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
         setOrders(data);
         setAvailable(true);
       } else throw new Error("Unavailable");
-    } catch (err) {
+    } catch {
       setAvailable(false);
       setMessage({ type: "error", text: "ऑर्डर्स लोड करने में त्रुटि आई।" });
     } finally {

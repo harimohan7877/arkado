@@ -13,10 +13,9 @@ import { Category, Exam, Course } from "@/lib/store-types";
 import { fetchWithCache, useSettings } from "@/lib/store-hooks";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
 import { getCleanWhatsAppNumber, getBundleCardStyle } from "@/lib/default-settings";
-import { SearchIcon, CloseIcon, ChevronRightIcon, ArrowRightIcon, SparklesIcon, CheckIcon } from "@/components/icons";
+import { SearchIcon, CloseIcon } from "@/components/icons";
 import { useCart } from "@/components/CartProvider";
 
-const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface CategoryPageProps {
@@ -39,8 +38,6 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
   // Cart & Sample states
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
-  const [selectedCourseForSample, setSelectedCourseForSample] = useState<Course | null>(null);
-  const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
   const [failedCatImage, setFailedCatImage] = useState(false);
   const [failedExamImages, setFailedExamImages] = useState<Record<string, boolean>>({});
 
@@ -97,11 +94,6 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
 
   const handleBuyNow = (course: Course) => {
     addToCart(course);
-  };
-
-  const handleOpenSample = (course: Course) => {
-    setSelectedCourseForSample(course);
-    setIsSampleModalOpen(true);
   };
 
   if (loading && !category) {
@@ -444,7 +436,6 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                       key={course.id}
                       course={course}
                       onBuyNow={handleBuyNow}
-                      onOpenSample={handleOpenSample}
                       cardStyle={catCardStyle}
                     />
                   ))}
@@ -454,16 +445,6 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
           </section>
         )}
       </main>
-
-      <SampleModal
-        course={selectedCourseForSample}
-        isOpen={isSampleModalOpen}
-        onClose={() => {
-          setIsSampleModalOpen(false);
-          setSelectedCourseForSample(null);
-        }}
-        onBuyNow={handleBuyNow}
-      />
 
       <CartDrawer
         isOpen={isCartOpen}

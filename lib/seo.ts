@@ -6,7 +6,7 @@ import { readPublicProduct, getPublicCatalog, getStoreData, readStorefrontSettin
 import {
   DEFAULT_SETTINGS,
   getFestivalOffer,
-  isFestivalSaleLive,
+  activeSalePercent,
 } from "@/lib/default-settings";
 
 export { examSlug, findExamBySlug };
@@ -122,26 +122,14 @@ export function toMetaDescription(text: string, maxLen = 155): string {
 
 /**
  * Active site-wide discount %, or 0 when no sale is running. Never throws.
- *
- * NOTE: this mirrors getSalePct() in lib/sale-pricing.ts (the sale engine,
- * single source of truth) because sale-pricing imports a "use client" module
- * (./store-hooks) and server code cannot import functions from it. If the
- * sale rules change, update both.
  */
 export async function fetchSalePctServer(): Promise<number> {
   try {
     const settings = await readStorefrontSettings(DEFAULT_SETTINGS);
-    const offer = getFestivalOffer(settings);
-    if (!offer.enabled || !isFestivalSaleLive(offer)) return 0;
-    const pct = Number((offer as { discount_percent?: unknown }).discount_percent) || 0;
-    return pct > 0 && pct <= 90 ? Math.round(pct) : 0;
+    return activeSalePercent(getFestivalOffer(settings));
   } catch {
     return 0;
   }
 }
 
-/** Price after applying the sale %. Mirror of applySale() in lib/sale-pricing.ts. */
-export function applySaleServer(price: number, pct: number): number {
-  if (!pct || pct <= 0) return price;
-  return Math.max(1, Math.round(price * (1 - pct / 100)));
-}
+export { applySale as applySaleServer } from "@/lib/default-settings";

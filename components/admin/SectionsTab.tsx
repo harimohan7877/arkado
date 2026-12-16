@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { diffSettings } from "@/lib/settings-patch";
-import Image from "next/image";
 import { BundleCardStyle, Settings } from "@/lib/store-types";
 import { DEFAULT_BUNDLE_CARD_STYLE } from "@/lib/default-settings";
 import { ShoppingBagIcon } from "@/components/icons";
@@ -99,7 +98,7 @@ export default function SectionsTab({ getAuthHeaders }: SectionsTabProps) {
             setSectionOverrides(data.homepage.sections_card_styles);
           }
         }
-      } catch (err) {
+      } catch {
         setToast({message:"Could not load saved styles. Reload before editing.",type:"error"});
       } finally {
         setLoading(false);

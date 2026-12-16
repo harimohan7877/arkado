@@ -10,7 +10,6 @@ interface FeaturedGridProps {
   title: string;
   courses: CourseBundle[];
   onBuyNow: (course: CourseBundle) => void;
-  onOpenSample: (course: CourseBundle) => void;
   viewAllHref?: string;
   accent?: "red" | "amber";
   cardStyle?: BundleCardStyle;
@@ -48,7 +47,6 @@ export default function FeaturedGrid({
   title,
   courses,
   onBuyNow,
-  onOpenSample,
   viewAllHref,
   cardStyle,
   loading = false,
@@ -101,7 +99,6 @@ export default function FeaturedGrid({
             key={course.id}
             course={course}
             onBuyNow={onBuyNow}
-            onOpenSample={onOpenSample}
             cardStyle={cardStyle}
           />
         ))}

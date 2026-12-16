@@ -41,7 +41,6 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
   // missing target. Defaults to visible while settings are loading.
   const showHotDeals = getSectionVisibility(settings, "hot_deals").isVisible;
 
-  const logoText = brand.logo_text || "Arkado";
   const footerTagline = brand.footer_tagline || "All-India exam preparation — deep-level analysis & pattern-based notes.";
 
   const whatsappUrl = social.whatsapp_url || DEFAULT_SETTINGS.social.whatsapp_url;
@@ -192,7 +191,7 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
             </Link>
           </div>
 
-          {/* Contact + Newsletter */}
+          {/* Contact */}
           <div className="space-y-3 col-span-2 md:col-span-1">
             <h4 className="text-white font-bold uppercase tracking-wider text-xs">
               Get in Touch
@@ -227,11 +226,6 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
               </div>
             </div>
 
-            {/* Newsletter signup REMOVED (ticket 11): the form had no onSubmit/action
-                and no backend exists (no /api/newsletter route) — submitting it only
-                reloaded the page while the live copy advertised WhatsApp. The footer
-                keeps its working WhatsApp Chat link above. Restore this block only
-                with a real, labelled subscribe flow (format validation + feedback). */}
           </div>
         </div>
 

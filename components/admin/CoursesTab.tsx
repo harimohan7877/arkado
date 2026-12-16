@@ -23,8 +23,6 @@ interface Course {
   format: string;
   language: string;
   cover_image: string;
-  show_in_slider: boolean;
-  slider_tagline: string;
   sample_pdf_url: string;
   drive_url: string;
   cbt_paper_code?: string;
@@ -87,8 +85,6 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
     format: "Printable PDF",
     language: "Hindi",
     cover_image: "",
-    show_in_slider: false,
-    slider_tagline: "",
     is_featured: false,
     featured_priority: 1,
     is_new_arrival: false,
@@ -163,19 +159,6 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
     }
   };
 
-  const selectPresetCover = (url: string) => {
-    if (formData.cover_image === url) {
-      // Toggle off if already selected
-      setFormData((prev) => ({ ...prev, cover_image: "" }));
-      setCoverFile(null);
-      setCoverPreview(null);
-    } else {
-      setFormData((prev) => ({ ...prev, cover_image: url }));
-      setCoverFile(null);
-      setCoverPreview(url);
-    }
-  };
-
   const removeCoverImage = () => {
     setFormData((prev) => ({ ...prev, cover_image: "" }));
     setCoverFile(null);
@@ -200,8 +183,6 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
       format: "Printable PDF",
       language: "हिन्दी (Hindi)",
       cover_image: defaultCover,
-      show_in_slider: false,
-      slider_tagline: "",
       is_featured: false,
       featured_priority: 1,
       is_new_arrival: false,
@@ -635,17 +616,12 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
 
                 <td className="p-4 text-center">
                   <div className="flex items-center justify-center gap-1 flex-wrap">
-                    {course.show_in_slider && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                        स्लाइडर
-                      </span>
-                    )}
                     {course.is_featured && (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                         फीचर्ड
                       </span>
                     )}
-                    {!course.show_in_slider && !course.is_featured && !course.is_new_arrival && (
+                    {!course.is_featured && !course.is_new_arrival && (
                       <span className="text-stone-400 text-[11px]">—</span>
                     )}
                   </div>
@@ -948,28 +924,6 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
                         </div>
                       )}
                     </div>
-                  </div>
-
-                  {/* Slider toggle */}
-                  <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formData.show_in_slider || false}
-                        onChange={(e) => setFormData({ ...formData, show_in_slider: e.target.checked })}
-                        className="w-4 h-4 rounded text-amber-600"
-                      />
-                      <span className="text-xs font-bold text-stone-900">🖼️ होमपेज टॉप हीरो स्लाइडर में शामिल करें</span>
-                    </label>
-                    {formData.show_in_slider && (
-                      <input
-                        type="text"
-                        value={formData.slider_tagline || ""}
-                        onChange={(e) => setFormData({ ...formData, slider_tagline: e.target.value })}
-                        placeholder="स्लाइडर टैगलाइन (उदा. सलेक्शन का पक्का साथी — 80% छूट)"
-                        className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg bg-white"
-                      />
-                    )}
                   </div>
 
                   <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl border border-stone-200">

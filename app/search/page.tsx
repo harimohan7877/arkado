@@ -1,19 +1,17 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import CartDrawer from "@/components/CartDrawer";
-import SampleModal from "@/components/SampleModal";
-import { Course } from "@/lib/store-types";
 import {studentCopy} from "@/lib/student-ui";
 import {useDiscovery, MockLinks} from "@/components/DiscoveryResults";
 import { useSettings } from "@/lib/store-hooks";
 import { getBundleCardStyle } from "@/lib/default-settings";
-import { SearchIcon, WhatsappIcon } from "@/components/icons";
+import { SearchIcon } from "@/components/icons";
 import { useCart } from "@/components/CartProvider";
 
 function SearchPageInner() {
@@ -25,8 +23,6 @@ function SearchPageInner() {
   const href=(n:number)=>"/search?q="+encodeURIComponent(q)+"&page="+n;
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
-  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  const [isSampleOpen, setIsSampleOpen] = useState(false);
   const { settings } = useSettings();
 
   const copy=studentCopy(settings);
@@ -105,10 +101,6 @@ function SearchPageInner() {
                 onBuyNow={(c) => {
                   addToCart(c);
                 }}
-                onOpenSample={(c) => {
-                  setSelectedCourse(c);
-                  setIsSampleOpen(true);
-                }}
                 cardStyle={searchCardStyle}
               />
             ))}
@@ -119,18 +111,6 @@ function SearchPageInner() {
           {page*24<data.total && <Link href={href(page+1)}>Next kits →</Link>}
         </nav>}
       </main>
-
-      <SampleModal
-        course={selectedCourse}
-        isOpen={isSampleOpen}
-        onClose={() => {
-          setIsSampleOpen(false);
-          setSelectedCourse(null);
-        }}
-        onBuyNow={(c) => {
-          addToCart(c);
-        }}
-      />
 
       <CartDrawer
         isOpen={isCartOpen}

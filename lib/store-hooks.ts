@@ -142,37 +142,6 @@ export function useCourses(examId?: string) {
   return { courses, loading };
 }
 
-export function useSliderCourses() {
-  const url = `/api/courses?slider=true`;
-  const [courses, setCourses] = useState<Course[]>(() => {
-    return (CLIENT_CACHE.get(url)?.data as Course[]) || [];
-  });
-  const [loading, setLoading] = useState(() => courses.length === 0);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchWithCache<Course[]>(url)
-      .then((data) => {
-        if (mounted) {
-          setCourses(Array.isArray(data) ? data : []);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setCourses([]);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [url]);
-
-  return { courses, loading };
-}
-
 export function useSettings() {
   const url = `/api/settings`;
   const [settings, setSettings] = useState<Settings | null>(() => {

@@ -55,10 +55,6 @@ export const ArrowRightIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
 );
 
-export const StarIcon = (p: IconProps) => (
-  <svg {...base(p)} fill="currentColor" stroke="none"><path d="M12 2 15.1 8.6 22 9.3l-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-.7Z" /></svg>
-);
-
 export const CheckIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M20 6 9 17l-5-5" /></svg>
 );
@@ -99,36 +95,8 @@ export const GridIcon = (p: IconProps) => (
   <svg {...base(p)}><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></svg>
 );
 
-export const TrendingUpIcon = (p: IconProps) => (
-  <svg {...base(p)}><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></svg>
-);
-
 export const SparklesIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M12 3v3m0 12v3m-9-9h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1" /></svg>
-);
-
-export const FlameIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 17c1.4 0 2.5-1.1 2.5-2.5 0-2.5-2.5-3.5-2.5-5.5C11 7 12 5 12 5s3 2 3 6c0 1.7-.6 3-1.5 3.5" /><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5 0 4-3 5-5 6.5-1.5 1.1-2 2.5-2 4a4 4 0 0 0 4 4Z" /></svg>
-);
-
-export const TagIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
-);
-
-export const FilterIcon = (p: IconProps) => (
-  <svg {...base(p)}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
-);
-
-export const PlusIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M12 5v14" /><path d="M5 12h14" /></svg>
-);
-
-export const TrashIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-);
-
-export const EditIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" /></svg>
 );
 
 export const EyeIcon = (p: IconProps) => (
@@ -155,10 +123,6 @@ export const PackageIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="m7.5 4.27 9 5.15" /><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></svg>
 );
 
-export const LogOutIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
-);
-
 export const SettingsIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
 );
@@ -167,38 +131,13 @@ export const HomeIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
 );
 
-export const UsersIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-);
-
 export const ShoppingBagIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
-);
-
-export const BarChartIcon = (p: IconProps) => (
-  <svg {...base(p)}><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg>
 );
 
 export const MessageSquareIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
 );
-
-export const DatabaseIcon = (p: IconProps) => (
-  <svg {...base(p)}><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5V19A9 3 0 0 0 21 19V5" /><path d="M3 12A9 3 0 0 0 21 12" /></svg>
-);
-
-export const ImageIcon = (p: IconProps) => (
-  <svg {...base(p)}><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg>
-);
-
-export const LinkIcon = (p: IconProps) => (
-  <svg {...base(p)}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
-);
-
-export const CopyIcon = (p: IconProps) => (
-  <svg {...base(p)}><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
-);
-
 
 export const MessageCircleIcon = (p: IconProps) => (
   <svg {...base(p)}>
@@ -223,5 +162,3 @@ export const LandmarkIcon = (p: IconProps) => (
 export const GraduationCapIcon = (p: IconProps) => (
   <svg {...base(p)}><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg>
 );
-
-export const SparkleIcon = SparklesIcon;

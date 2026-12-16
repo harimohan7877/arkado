@@ -36,7 +36,7 @@
         "enabled": true,
         "show_on_mobile": true,
         "show_on_desktop": true,
-        "title": "Hero Slider & Sidebar"
+        "title": "Exam search"
       },
       "trust_strip": {
         "enabled": true,
@@ -87,10 +87,6 @@
         "title": "Common Questions"
       }
     },
-    "newsletter_title": "🎯 सीधे WhatsApp व Email पर पाएं फ्री अपडेट्स व नए नोट्स!",
-    "newsletter_subtitle": "हजारों छात्रों का भरोसा — कोई स्पैम नहीं, सिर्फ परीक्षा उपयोगी अपडेट्स व स्पेशल छूट।",
-    "newsletter_placeholder": "अपना Email या WhatsApp Number दर्ज करें...",
-    "newsletter_button_text": "जुड़ें",
     "promo_banner": {
       "enabled": true,
       "title": "Crack Any Exam with Deep-Level Analysis",

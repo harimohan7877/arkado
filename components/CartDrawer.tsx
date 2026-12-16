@@ -77,14 +77,11 @@ export default function CartDrawer({
 
   const [support, setSupport] = useState<{
     whatsapp_support: string;
-    support_email: string;
   }>({
     whatsapp_support: DEFAULT_SETTINGS.whatsapp_support_number,
-    support_email: DEFAULT_SETTINGS.contact.email,
   });
 
   const whatsappSupportNumber = support.whatsapp_support;
-  const supportEmail = support.support_email || DEFAULT_SETTINGS.contact.email;
 
   const handleDrawerClose = () => {
     setAuthPassword("");
@@ -129,7 +126,6 @@ export default function CartDrawer({
           if (data && !data.error) {
             setSupport({
               whatsapp_support: data.contact?.whatsapp_number || data.whatsapp_support_number || DEFAULT_SETTINGS.whatsapp_support_number,
-              support_email: data.contact?.email || data.gmail_support_email || DEFAULT_SETTINGS.contact.email,
             });
           }
         })

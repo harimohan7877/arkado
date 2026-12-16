@@ -8,27 +8,6 @@ import { isRealDriveLink } from "@/lib/deliver-order";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-interface CategoryRecord {
-  id: string;
-  name: string;
-  boards?: {
-    name: string;
-    short_name?: string;
-    exams?: {
-      id: string;
-      name: string;
-      short_name?: string;
-      logo_url?: string;
-      is_active?: boolean;
-      priority?: number;
-      eligibility?: string;
-      exam_pattern?: string;
-      viral_subtext?: string;
-      notes_link?: string;
-    }[];
-  }[];
-}
-
 function readCourses() {
   return getStoreData<any[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true });
 }
@@ -76,7 +55,6 @@ export async function POST(req: NextRequest) {
           data[key] = Number(value);
         } else if (
           [
-            "show_in_slider",
             "is_featured",
             "is_new_arrival",
             "is_active",
@@ -166,8 +144,6 @@ export async function POST(req: NextRequest) {
       format: data.format || "Printable PDF",
       language: data.language || "Hindi",
       cover_image: coverImage,
-      show_in_slider: Boolean(data.show_in_slider),
-      slider_tagline: data.slider_tagline || "",
       is_featured: Boolean(data.is_featured),
       featured_priority: Number(data.featured_priority || 1),
       is_new_arrival: Boolean(data.is_new_arrival),

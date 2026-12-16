@@ -8,8 +8,7 @@ import {studentDefaults,studentCopy} from "@/lib/student-ui";
 import { diffSettings } from "@/lib/settings-patch";
 import Link from "next/link";
 import { Settings } from "@/lib/store-types";
-import { DEFAULT_SECTION_ORDER, SectionKey, getOrderedSectionKeys } from "@/lib/default-settings";
-import { NAVRATRI_DAYS } from "@/lib/navratri";
+import { getFestivalOffer, DEFAULT_SECTION_ORDER, SectionKey, getOrderedSectionKeys } from "@/lib/default-settings";
 import PaperCbtSettings from "@/components/admin/PaperCbtSettings";
 import BundleCardSettings from "@/components/admin/BundleCardSettings";
 
@@ -71,10 +70,6 @@ const DEFAULT_SETTINGS: Settings = {
       trust_strip: { enabled: true, show_on_mobile: true, show_on_desktop: true, title: "Why Choose Arkado" },
       faq: { enabled: true, show_on_mobile: true, show_on_desktop: true, title: "Common Questions" },
     },
-    newsletter_title: "🎯 सीधे WhatsApp व Email पर पाएं फ्री अपडेट्स व नए नोट्स!",
-    newsletter_subtitle: "हजारों छात्रों का भरोसा — कोई स्पैम नहीं, सिर्फ परीक्षा उपयोगी अपडेट्स व स्पेशल छूट।",
-    newsletter_placeholder: "अपना Email या WhatsApp Number दर्ज करें...",
-    newsletter_button_text: "जुड़ें",
     promo_banner: {
       enabled: true,
       title: "Crack Any Exam with Deep-Level Analysis",
@@ -247,7 +242,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
   const [loadError, setLoadError] = useState(false);
   const [newTagInput, setNewTagInput] = useState("");
   const [phonePreview,setPhonePreview]=useState(false);
-  const [uploadingDevi, setUploadingDevi] = useState<number | null>(null);
 
   const fetchSettings = async () => {
     try {
@@ -265,10 +259,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
             ...DEFAULT_SETTINGS.homepage?.promo_banner,
             ...data.homepage?.promo_banner,
           },
-          festival_offer: {
-            ...DEFAULT_SETTINGS.homepage?.festival_offer,
-            ...data.homepage?.festival_offer,
-          },
+          festival_offer: getFestivalOffer(data),
           trust_features: data.homepage?.trust_features || DEFAULT_SETTINGS.homepage?.trust_features,
           faqs: data.homepage?.faqs || DEFAULT_SETTINGS.homepage?.faqs,
         },
@@ -329,36 +320,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
     handleNestedChange("homepage", "festival_offer", {
       ...(settings.homepage?.festival_offer || {}),
       [key]: value,
-    });
-  };
-
-  const handleSectionToggle = (key: string, enabled: boolean) => {
-    setSettings((prev) => {
-      const currentSections = prev.homepage?.sections || {};
-      const currentSec = (currentSections as Record<string, any>)[key] || {};
-      return {
-        ...prev,
-        homepage: {
-          ...prev.homepage,
-          sections: {
-            ...currentSections,
-            [key]: {
-              ...currentSec,
-              enabled,
-              show_on_mobile: enabled,
-              show_on_desktop: enabled,
-            },
-          },
-          ...(key === "promo_banner"
-            ? {
-                promo_banner: {
-                  ...prev.homepage?.promo_banner,
-                  enabled,
-                },
-              }
-            : {}),
-        },
-      };
     });
   };
 
@@ -1298,39 +1259,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
             </div>
           </div>
 
-          {/* Newsletter Box */}
-          <div className="border border-stone-200 rounded-xl p-4 bg-stone-50 space-y-3">
-            <h4 className="font-bold text-stone-900 text-sm">न्यूज़लेटर बॉक्स (Newsletter Box)</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className={labelCls}>शीर्षक (Title)</label>
-                <input
-                  type="text"
-                  value={settings.homepage?.newsletter_title || ""}
-                  onChange={(e) => handleNestedChange("homepage", "newsletter_title", e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>बटन टेक्स्ट (Button Text)</label>
-                <input
-                  type="text"
-                  value={settings.homepage?.newsletter_button_text || ""}
-                  onChange={(e) => handleNestedChange("homepage", "newsletter_button_text", e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-            </div>
-            <div>
-              <label className={labelCls}>उपशीर्षक (Subtitle)</label>
-              <textarea
-                rows={2}
-                value={settings.homepage?.newsletter_subtitle || ""}
-                onChange={(e) => handleNestedChange("homepage", "newsletter_subtitle", e.target.value)}
-                className={inputCls}
-              />
-            </div>
-          </div>
         </div>
       )}
 
@@ -1340,7 +1268,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
           <div className="border-b border-stone-200 pb-3">
             <h3 className="text-base font-bold text-stone-900">🎉 फेस्टिवल ऑफर (Festival Offer)</h3>
             <p className="text-xs text-stone-500">
-              नवरात्रि/दिवाली जैसे ऑफर यहाँ से चलाएं — छूट % डालते ही हर प्रोडक्ट की कीमत
+              सेल ऑफर यहाँ से चलाएं — छूट % डालते ही हर प्रोडक्ट की कीमत
               साइट पर अपने आप कम हो जाएगी (कार्ड, कोर्स पेज, कार्ट, चेकआउट — सब जगह)। ऊपर की
               पट्टी सभी पेजों पर दिखेगी।
             </p>
@@ -1350,39 +1278,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
             const offer = settings.homepage?.festival_offer || {};
             const toLocal = (iso?: string) => (iso ? iso.slice(0, 16) : "");
 
-            /** Upload a Devi image for a day (admin panel, no GitHub needed) */
-            const handleDeviImageUpload = async (day: number, file: File) => {
-              if (file.size > 3 * 1024 * 1024) {
-                setMessage({ type: "error", text: "इमेज 3MB से कम होनी चाहिए।" });
-                return;
-              }
-              setUploadingDevi(day);
-              try {
-                const formData = new FormData();
-                formData.append("file", file);
-                formData.append("folder", "navratri");
-                const res = await fetch("/api/admin/upload", {
-                  method: "POST",
-                  
-                  body: formData,
-                });
-                if (!res.ok) throw new Error("upload failed");
-                const data = await res.json();
-                if (data.url) {
-                  const imgs = [...((offer.devi_images as string[]) || [])];
-                  while (imgs.length < 9) imgs.push("");
-                  imgs[day - 1] = data.url;
-                  handleOfferChange("devi_images", imgs);
-                  setMessage({ type: "success", text: `दिन ${day} की इमेज अपलोड हो गई! ऊपर "सेव करें" दबाना न भूलें।` });
-                } else {
-                  throw new Error("no url");
-                }
-              } catch {
-                setMessage({ type: "error", text: "इमेज अपलोड नहीं हुई, दोबारा कोशिश करें।" });
-              } finally {
-                setUploadingDevi(null);
-              }
-            };
             return (
               <div className="space-y-6">
                 {/* On/Off */}
@@ -1390,13 +1285,13 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={offer.enabled !== false}
+                      checked={offer.enabled === true}
                       onChange={(e) => handleOfferChange("enabled", e.target.checked)}
                       className="mt-0.5 h-5 w-5 accent-amber-600"
                     />
                     <span>
                       <span className="block text-sm font-bold text-stone-900">ऑफर चालू करें</span>
-                      <span className={descCls}>बंद करने पर पट्टी और ऑफर ब्लॉक दोनों हट जाएंगे।</span>
+                      <span className={descCls}>बंद करने पर पट्टी और छूट दोनों बंद हो जाएँगी।</span>
                     </span>
                   </label>
                   <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer">
@@ -1421,21 +1316,12 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                     value={offer.strip_text || ""}
                     onChange={(e) => handleOfferChange("strip_text", e.target.value)}
                     className={inputCls}
-                    placeholder="🪔 नवरात्रि महोत्सव — सभी कोर्स पर 20% छूट | कोड: NAVRATRI2026"
+                    placeholder="Save {pct}% on study kits"
                   />
                 </div>
 
                 {/* Offer block */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelCls}>ऑफर शीर्षक (Title)</label>
-                    <input
-                      type="text"
-                      value={offer.title || ""}
-                      onChange={(e) => handleOfferChange("title", e.target.value)}
-                      className={inputCls}
-                    />
-                  </div>
                   <div>
                     <label className={labelCls}>छूट % (सभी प्रोडक्ट पर अपने आप लागू)</label>
                     <div className="flex items-center gap-2">
@@ -1452,72 +1338,6 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                     <p className={descCls}>0 = कोई छूट नहीं। जितना % डालेंगे, हर प्रोडक्ट की कीमत अपने आप उतनी कम दिखेगी — कार्ड, कोर्स पेज, कार्ट, चेकआउट पेमेंट, सब जगह।</p>
                   </div>
                 </div>
-                <div>
-                  <label className={labelCls}>उपशीर्षक (Subtitle)</label>
-                  <input
-                    type="text"
-                    value={offer.subtitle || ""}
-                    onChange={(e) => handleOfferChange("subtitle", e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelCls}>छूट पंक्ति 1</label>
-                    <input
-                      type="text"
-                      value={offer.discount_line1 || ""}
-                      onChange={(e) => handleOfferChange("discount_line1", e.target.value)}
-                      className={inputCls}
-                      placeholder="सभी कोर्स पर 20% छूट"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>छूट पंक्ति 2</label>
-                    <input
-                      type="text"
-                      value={offer.discount_line2 || ""}
-                      onChange={(e) => handleOfferChange("discount_line2", e.target.value)}
-                      className={inputCls}
-                      placeholder="पूरा बंडल लेने पर अतिरिक्त 5% छूट"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelCls}>बैज टेक्स्ट (दिन वाला)</label>
-                    <input
-                      type="text"
-                      value={offer.badge_template || ""}
-                      onChange={(e) => handleOfferChange("badge_template", e.target.value)}
-                      className={inputCls}
-                      placeholder="🪔 नवरात्रि • दिन {day}"
-                    />
-                    <p className={descCls}>{"{day} की जगह अपने आप दिन नंबर आएगा।"}</p>
-                  </div>
-                  <div>
-                    <label className={labelCls}>सेल लाइन (छूट वाली)</label>
-                    <input
-                      type="text"
-                      value={offer.sale_line_template || ""}
-                      onChange={(e) => handleOfferChange("sale_line_template", e.target.value)}
-                      className={inputCls}
-                      placeholder="🎉 सभी कोर्स पर {pct}% छूट — कीमतों पर अपने आप लागू"
-                    />
-                    <p className={descCls}>{"{pct} की जगह अपने आप छूट % आएगा।"}</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelCls}>उलटी गिनती लेबल</label>
-                    <input
-                      type="text"
-                      value={offer.countdown_label || ""}
-                      onChange={(e) => handleOfferChange("countdown_label", e.target.value)}
-                      className={inputCls}
-                      placeholder="⏳ ऑफर खत्म होने में:"
-                    />
-                  </div>
                   <div>
                     <label className={labelCls}>कार्ट में छूट लेबल</label>
                     <input
@@ -1529,83 +1349,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                     />
                     <p className={descCls}>{"कार्ट में दिखने वाली छूट लाइन। {pct} = छूट %।"}</p>
                   </div>
-                </div>
-
-                {/* Devi Images — admin upload, GitHub not needed */}
-                <div>
-                  <label className={labelCls}>देवी इमेज (9 दिन) — यहीं से अपलोड करें</label>
-                  <p className={descCls}>
-                    हर दिन की देवी की फोटो यहाँ से बदलें — GitHub पर upload करने की जरूरत नहीं।
-                    खाली रहने पर डिफॉल्ट इमेज दिखेगी। ऊपर "सेव करें" दबाना न भूलें।
-                  </p>
-                  <div className="grid grid-cols-3 gap-2.5 mt-2">
-                    {NAVRATRI_DAYS.map((d) => {
-                      const imgs = ((offer.devi_images as string[]) || []);
-                      const url = imgs[d.day - 1] || "";
-                      const inputId = `devi-upload-${d.day}`;
-                      return (
-                        <div key={d.day} className="rounded-xl border border-stone-200 overflow-hidden bg-stone-50">
-                          <div className="aspect-[3/4] w-full bg-amber-50">
-                            {url ? (
-                              <img src={url} alt={d.deviHindi} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-400">
-                                <span className="text-2xl">🪔</span>
-                                <span className="text-[10px] font-bold">दिन {d.day}</span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="p-1.5">
-                            <p className="text-[10px] font-black text-stone-700 truncate text-center">{d.deviShort}</p>
-                            <label
-                              htmlFor={inputId}
-                              className="mt-1 block cursor-pointer rounded-lg bg-amber-600 px-2 py-1 text-center text-[10px] font-black text-white transition hover:bg-amber-700 active:scale-95"
-                            >
-                              {uploadingDevi === d.day ? "अपलोड..." : url ? "बदलें" : "अपलोड"}
-                            </label>
-                            <input
-                              id={inputId}
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleDeviImageUpload(d.day, f);
-                                e.target.value = "";
-                              }}
-                            />
-                            {url && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nimgs = [...((offer.devi_images as string[]) || [])];
-                                  while (nimgs.length < 9) nimgs.push("");
-                                  nimgs[d.day - 1] = "";
-                                  handleOfferChange("devi_images", nimgs);
-                                }}
-                                className="mt-1 w-full cursor-pointer text-[10px] font-bold text-stone-400 transition hover:text-red-600"
-                              >
-                                डिफॉल्ट करें
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className={labelCls}>कैसे मिलेगा (Redeem note)</label>
-                  <input
-                    type="text"
-                    value={offer.redeem_note || ""}
-                    onChange={(e) => handleOfferChange("redeem_note", e.target.value)}
-                    className={inputCls}
-                    placeholder="ऑर्डर करते समय WhatsApp पर कोड बताएं"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className={labelCls}>सेल खत्म (तारीख व समय)</label>
                     <input
@@ -1616,19 +1360,10 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                       }
                       className={inputCls}
                     />
-                    <p className={descCls}>इस समय के बाद उलटी गिनती व ऑफर अपने आप हट जाएंगे।</p>
+                    <p className={descCls}>भारतीय समय। खाली रखने पर छूट मैन्युअल रूप से बंद करनी होगी।</p>
                   </div>
                   <div>
-                    <label className={labelCls}>बटन टेक्स्ट</label>
-                    <input
-                      type="text"
-                      value={offer.cta_text || ""}
-                      onChange={(e) => handleOfferChange("cta_text", e.target.value)}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>बटन लिंक</label>
+                    <label className={labelCls}>पट्टी का लिंक</label>
                     <input
                       type="text"
                       value={offer.cta_link || ""}
@@ -1644,7 +1379,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   <label className={labelCls}>पट्टी का प्रीव्यू</label>
                   <div className="rounded-xl overflow-hidden border border-stone-200">
                     <div className="bg-gradient-to-r from-[#7c2d12] via-[#b45309] to-[#7c2d12] px-4 py-2 text-center">
-                      <p className="text-[13px] font-bold text-amber-50">{offer.strip_text || "—"}</p>
+                      <p className="text-[13px] font-bold text-amber-50">{offer.strip_text?.replaceAll("{pct}", String(Math.round(offer.discount_percent || 0))) || "—"}</p>
                     </div>
                   </div>
                 </div>

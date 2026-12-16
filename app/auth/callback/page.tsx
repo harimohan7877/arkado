@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 export default function AuthCallback() {
-  const [status, setStatus] = useState("Verifying your login...");
+  const status = "Verifying your login...";
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

@@ -55,7 +55,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function FaqPage() {
-  const siteUrl = getSiteUrl();
   const faqs = await getFaqs();
 
   const jsonLd = {

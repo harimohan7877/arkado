@@ -14,7 +14,7 @@ import { useSiteSale } from "@/lib/sale-pricing";
  */
 export default function OfferStrip() {
   const { settings } = useSettings();
-  const { isLive: saleLive } = useSiteSale();
+  const { isLive: saleLive, pct } = useSiteSale();
   const [dismissed, setDismissed] = useState(false);
 
   const offer = getFestivalOffer(settings);
@@ -46,7 +46,7 @@ export default function OfferStrip() {
           href={offer.cta_link || "/exams"}
           className="truncate text-center text-[12px] font-bold text-amber-50 hover:underline sm:text-[13px]"
         >
-          {offer.strip_text}
+          {offer.strip_text.replaceAll("{pct}", String(pct))}
         </Link>
         <button
           onClick={dismiss}

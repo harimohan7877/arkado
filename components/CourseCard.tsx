@@ -22,14 +22,12 @@ import {
 interface CourseCardProps {
   course: CourseBundle;
   onBuyNow: (course: CourseBundle) => void;
-  onOpenSample?: (course: CourseBundle) => void;
   cardStyle?: BundleCardStyle;
 }
 
 export default function CourseCard({
   course,
   onBuyNow,
-  onOpenSample,
   cardStyle,
 }: CourseCardProps) {
   const [imgError, setImgError] = useState(false);

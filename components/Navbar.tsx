@@ -47,7 +47,6 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
   const [showCatDropdown, setShowCatDropdown] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
 
   // Phase 1 (item 2): hide the desktop navbar search on the homepage while
@@ -109,7 +108,6 @@ export default function Navbar({ cartCount = 0, onCartClick, categories: categor
     };
   }, [showMobileMenu]);
 
-  const logoText = settings?.brand?.logo_text || settings?.site_name || "Arkado";
   const tagline = settings?.brand?.tagline || "Study kits for exams across India";
 
   // Anchor targets exist only when the homepage section renders — a nav link

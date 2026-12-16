@@ -12,7 +12,7 @@ import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import { Category } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
-import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
+import { getCleanWhatsAppNumber } from "@/lib/default-settings";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
 import { useCart } from "@/components/CartProvider";
 
@@ -913,7 +913,6 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
                     key={siblingKit.id}
                     course={siblingKit}
                     onBuyNow={handleBuyNow}
-                    onOpenSample={handleOpenSample}
                   />
                 ))}
             </div>

@@ -10,7 +10,7 @@ import Footer from "@/components/Footer";
 import { Category, Exam } from "@/lib/store-types";
 import { examSlug } from "@/lib/exam-slug";
 import { fetchWithCache } from "@/lib/store-hooks";
-import { SearchIcon, CloseIcon, GridIcon, ChevronDownIcon, ChevronRightIcon, ArrowRightIcon } from "@/components/icons";
+import { SearchIcon, CloseIcon, ChevronDownIcon, ChevronRightIcon } from "@/components/icons";
 
 export default function ExamsClient() {
   const {pct} = useSiteSale();

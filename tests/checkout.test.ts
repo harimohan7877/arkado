@@ -19,6 +19,7 @@ vi.mock("@/lib/store-data", () => ({
     if (key === "settings") return mockSettings;
     return fallback;
   }),
+  readCheckoutKits: async () => mockCourses,
   setStoreData: vi.fn(async () => true),
 }));
 
@@ -29,7 +30,6 @@ import {
   validateStatusTransitions,
   validateTermsAcceptance,
   validateCheckoutOrder,
-  validateOrderPrices,
   insertMarketplaceOrderWithColumnFallback,
 } from "@/lib/checkout";
 
@@ -234,20 +234,16 @@ describe("Checkout helpers (PhonePe migration)", () => {
     });
   });
 
-  describe("validateOrderPrices (raw catalog prices, tamper flag)", () => {
-    it("should return raw prices and flag a tampered total", async () => {
-      const r = await validateOrderPrices([{ productId: "kit-c" }], 1);
-      expect(r.isValid).toBe(true);
-      expect(r.totalAmount).toBe(89);
-      expect(r.tamperingDetected).toBe(true);
-    });
-
-    it("should not flag a matching total", async () => {
-      const r = await validateOrderPrices([{ productId: "kit-c" }], 89);
-      expect(r.isValid).toBe(true);
-      expect(r.tamperingDetected).toBe(false);
-    });
+  it("rejects a partially missing bundle even if its remaining price matches", async () => {
+    const item = { productId: "bundle-test", bundle_items: ["kit-a", "missing"] };
+    expect((await validateCheckoutOrder([item], 95)).isValid).toBe(false);
   });
+
+  it("rejects duplicate kit IDs inside a bundle", async () => {
+    const item = { productId: "bundle-test", bundle_items: ["kit-a", "kit-a"] };
+    expect((await validateCheckoutOrder([item], 190)).isValid).toBe(false);
+  });
+
 });
 
 describe("insertMarketplaceOrderWithColumnFallback", () => {

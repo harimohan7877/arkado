@@ -17,6 +17,7 @@ vi.mock("@/lib/store-data", () => ({
     if (key === "courses") return mockData.courses;
     return [];
   },
+  readCheckoutKits: async () => mockData.courses,
   setStoreData: vi.fn(),
 }));
 

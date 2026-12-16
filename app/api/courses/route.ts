@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPublicCatalog, getStoreData, setStoreData } from "@/lib/store-data";
+import { isFallbackCatalog, getPublicCatalog, getStoreData, setStoreData } from "@/lib/store-data";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import {
   buildFeaturedCourses,
@@ -64,10 +64,13 @@ export async function GET(req: NextRequest) {
       : await getPublicCatalog();
     const allMergedCourses: any[] = [...customCourses];
 
+    const fallback = !includeInactive && isFallbackCatalog(customCourses);
     const cacheHeaders = {
+      "X-Arkado-Catalog": includeInactive ? "admin" : fallback ? "fallback" : "primary",
       "Cache-Control": includeInactive
         ? "no-store, no-cache, must-revalidate"
-        : "public, s-maxage=3600, stale-while-revalidate=86400",
+        : fallback ? "public, s-maxage=30, must-revalidate"
+        : "public, s-maxage=900, stale-while-revalidate=60",
     };
 
     if (related && !includeInactive) {

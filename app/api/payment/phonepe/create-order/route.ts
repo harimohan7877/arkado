@@ -51,12 +51,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, error: "Invalid checkout request." }, { status: 400 });
+    }
     const rawName = body.name;
     const rawPhone = body.phone;
     const rawEmail = body.email;
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const clientAmount = body.totalAmount;
+    if (!Number.isFinite(clientAmount) || clientAmount <= 0 ||
+        rawItems.some((item: unknown) => !item || typeof item !== "object")) {
+      return NextResponse.json({ success: false, error: "Please refresh your cart." }, { status: 400 });
+    }
     const rawVisitorId = body.visitor_id;
     const rawSessionId = body.session_id;
     const rawUtmSource = body.utm_source;
@@ -149,7 +156,7 @@ export async function POST(req: NextRequest) {
     if (!validation.isValid) {
       return NextResponse.json(
         { success: false, error: validation.error || "Order items could not be verified. Please try again." },
-        { status: 400 }
+        { status: validation.unavailable ? 503 : 400 }
       );
     }
     const authoritativeAmount = validation.totalAmount;
@@ -199,11 +206,15 @@ export async function POST(req: NextRequest) {
     // column is still named razorpay_order_id (legacy) — it now holds the
     // PhonePe merchant order id. Fallback retries keep the order alive
     // when an optional column migration hasn't run yet.
+    let savedPrimary = false;
+    let needsBackupItems = false;
     try {
       const basePayload: Record<string, any> = {
         customer_name: `${cleanName} (${cleanPhone})`,
         customer_email: finalEmail,
-        product_id: matchedProduct?.id || "",
+        // Synthetic bundle IDs are not marketplace_products foreign keys.
+        // Each real kit and the bundle ID remain in the validated items.
+        product_id: matchedProduct.bundle_items?.length ? null : matchedProduct.id,
         course_title: matchedProduct?.title || "Course Bundle",
         drive_url: secureDriveUrl,
         amount: authoritativeAmount,
@@ -228,7 +239,7 @@ export async function POST(req: NextRequest) {
       // group named in each error and retries until success or nothing
       // strippable remains.
       let insertStatus: number | undefined;
-      const { error: insertErr } =
+      const { error: insertErr, strippedGroups } =
         await insertMarketplaceOrderWithColumnFallback(
           async (row) => {
             const { error, status } = await supabaseAdmin
@@ -239,6 +250,8 @@ export async function POST(req: NextRequest) {
           },
           basePayload
         );
+      savedPrimary = !insertErr;
+      needsBackupItems = strippedGroups.includes("items");
       if (insertErr) {
         commerceEvent("order_write_failed", "persist_order", insertStatus);
       }
@@ -246,20 +259,30 @@ export async function POST(req: NextRequest) {
       commerceEvent("order_write_failed", "persist_order");
     }
 
-    // Dual-write backup: JSON order store.
-    const orders = await readOrders();
-    orders.unshift(newOrder);
-    await writeOrders(orders);
-
-    // VERIFY persistence — never start a payment for an order we can't find.
+    // A local JSON file or a cached list cannot confirm a payable order.
+    // Verify the primary record directly before using the backup writer.
     let persisted = false;
-    try {
-      const checkOrders = await readOrders();
-      persisted = checkOrders.some(
-        (o: { order_id?: string; id?: string }) =>
-          o.order_id === merchantOrderId || o.id === merchantOrderId
-      );
-    } catch { /* verification best-effort */ }
+    if (savedPrimary) {
+      try {
+        const { data, error } = await supabaseAdmin.from("marketplace_orders")
+          .select("razorpay_order_id,amount,payment_status,customer_email")
+          .eq("razorpay_order_id", merchantOrderId)
+          .maybeSingle();
+        persisted = !error && data?.razorpay_order_id === merchantOrderId &&
+          data.payment_status === "pending" && Number(data.amount) === authoritativeAmount &&
+          data.customer_email === finalEmail;
+        if (persisted) {
+          const orders = await readOrders();
+          await writeOrders([newOrder, ...orders.filter(o => (o.order_id || o.id) !== merchantOrderId)]);
+          if (needsBackupItems) {
+            const saved = (await readOrders()).find(o => (o.order_id || o.id) === merchantOrderId);
+            persisted = Array.isArray(saved?.items) && saved.items.length === validation.items.length;
+          }
+        }
+      } catch {
+        persisted = false;
+      }
+    }
     if (!persisted) {
       commerceEvent("checkout_failed", "persist_order", 500);
       return NextResponse.json(

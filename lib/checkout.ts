@@ -1,115 +1,11 @@
 import crypto from "crypto";
-import { getStoreData } from "@/lib/store-data";
+import { getStoreData, readCheckoutKits } from "@/lib/store-data";
 import { getSalePct, applySale } from "./sale-pricing";
 import { DEFAULT_SETTINGS } from "./default-settings";
 
 /**
  * PhonePe checkout validation, pricing, order IDs and order state transitions.
  */
-
-export interface OrderValidationItem {
-  productId: string;
-  quantity?: number;
-}
-
-export interface ValidatedOrderResult {
-  isValid: boolean;
-  totalAmount: number;
-  currency: string;
-  items: Array<{
-    id: string;
-    title: string;
-    price: number;
-    drive_url?: string;
-  }>;
-  tamperingDetected: boolean;
-  error?: string;
-}
-
-/**
- * Server-Authoritative Price Validation (Anti-Price Tampering).
- * NEVER trust the client amount. Returns the RAW catalog price — callers
- * that charge the customer must apply the sale % themselves (see
- * validateCheckoutOrder, which does exactly that).
- */
-export async function validateOrderPrices(
-  items: OrderValidationItem[],
-  clientReportedTotal?: number
-): Promise<ValidatedOrderResult> {
-  if (!items || items.length === 0) {
-    return {
-      isValid: false,
-      totalAmount: 0,
-      currency: "INR",
-      items: [],
-      tamperingDetected: false,
-      error: "No products specified in checkout.",
-    };
-  }
-
-  try {
-    const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
-    const courseMap = new Map<string, any>();
-    for (const c of courses) {
-      if (c.id) courseMap.set(c.id, c);
-      if (c.slug) courseMap.set(c.slug, c);
-    }
-
-    let computedTotal = 0;
-    const validatedItems: Array<{ id: string; title: string; price: number; drive_url?: string }> = [];
-
-    for (const reqItem of items) {
-      const found = courseMap.get(reqItem.productId);
-      if (!found) {
-        return {
-          isValid: false,
-          totalAmount: 0,
-          currency: "INR",
-          items: [],
-          tamperingDetected: false,
-          error: `Product ${reqItem.productId} not found in catalog.`,
-        };
-      }
-
-      // Authoritative server-side price (sale_price priority, fallback to price or 99)
-      const authoritativePrice = Number(found.price || found.sale_price || 99);
-      const qty = Math.max(1, Math.min(reqItem.quantity || 1, 10)); // Clamp 1 to 10
-      computedTotal += authoritativePrice * qty;
-
-      validatedItems.push({
-        id: found.id,
-        title: found.title || found.name || "Course Bundle",
-        price: authoritativePrice,
-        drive_url: found.drive_url,
-      });
-    }
-
-    // Check if client tried to submit a modified total
-    let tamperingDetected = false;
-    if (clientReportedTotal !== undefined && Math.abs(clientReportedTotal - computedTotal) > 0.5) {
-      console.warn(`[SECURITY ALERT] Price tampering detected! Client reported: ₹${clientReportedTotal}, Server computed: ₹${computedTotal}`);
-      tamperingDetected = true;
-    }
-
-    return {
-      isValid: true,
-      totalAmount: computedTotal,
-      currency: "INR",
-      items: validatedItems,
-      tamperingDetected,
-    };
-  } catch (err) {
-    console.error("[checkout] Price validation error:", err);
-    return {
-      isValid: false,
-      totalAmount: 0,
-      currency: "INR",
-      items: [],
-      tamperingDetected: false,
-      error: "Failed to validate order pricing.",
-    };
-  }
-}
 
 export interface CheckoutOrderItem {
   productId: string;
@@ -133,6 +29,7 @@ export interface ValidatedCheckoutOrder {
   totalAmount: number;
   currency: string;
   items: ValidatedCheckoutLine[];
+  unavailable?: boolean;
   error?: string;
 }
 
@@ -173,12 +70,10 @@ export async function validateCheckoutOrder(
       return typeof bc?.discount_percent === "number" ? bc.discount_percent : 5;
     })();
 
-    const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
-    const courseMap = new Map<string, any>();
-    for (const c of courses) {
-      if (c.id) courseMap.set(c.id, c);
-      if (c.slug) courseMap.set(c.slug, c);
-    }
+    const ids = items.flatMap(item => item.productId.startsWith("bundle-")
+      ? (item.bundle_items ?? []).map(String) : [item.productId]);
+    const courses = await readCheckoutKits(ids);
+    const courseMap = new Map(courses.map(kit => [kit.id, kit]));
 
     const lines: ValidatedCheckoutLine[] = [];
     let computedTotal = 0;
@@ -191,8 +86,8 @@ export async function validateCheckoutOrder(
         const kitIds: string[] = Array.isArray(reqItem.bundle_items)
           ? reqItem.bundle_items.map(String)
           : [];
-        const kits = kitIds.map((kid) => courseMap.get(kid)).filter(Boolean);
-        if (kits.length === 0) {
+        const kits = kitIds.map(kid => courseMap.get(kid)).filter(kit => kit !== undefined);
+        if (!kits.length || kits.length !== kitIds.length || new Set(kitIds).size !== kitIds.length) {
           return {
             isValid: false,
             totalAmount: 0,
@@ -202,7 +97,7 @@ export async function validateCheckoutOrder(
           };
         }
         const kitSum = kits.reduce(
-          (s: number, k: any) => s + applySale(Number(k.price) || 0, salePct),
+          (s, k) => s + applySale(k.price, salePct),
           0
         );
         const serverPrice = Math.max(
@@ -217,25 +112,24 @@ export async function validateCheckoutOrder(
           ),
           price: serverPrice,
           drive_url: "",
-          bundle_items: kits.map((k: any) => ({
+          bundle_items: kits.map(k => ({
             id: k.id,
             title: k.title,
             drive_url: k.drive_url || "",
           })),
         });
       } else {
-        const check = await validateOrderPrices([{ productId: itemId }]);
-        const mp = check.items[0];
-        if (!check.isValid || !mp) {
+        const mp = courseMap.get(itemId);
+        if (!mp) {
           return {
             isValid: false,
             totalAmount: 0,
             currency: "INR",
             items: [],
-            error: check.error || `Product ${itemId} not found in catalog.`,
+            error: `Product ${itemId} not found in catalog.`,
           };
         }
-        const linePrice = applySale(Number(mp.price) || 0, salePct);
+        const linePrice = applySale(mp.price, salePct);
         computedTotal += linePrice * qty;
         lines.push({
           id: itemId,
@@ -276,7 +170,8 @@ export async function validateCheckoutOrder(
       totalAmount: 0,
       currency: "INR",
       items: [],
-      error: "Failed to validate order pricing.",
+      unavailable: true,
+      error: "We could not confirm prices. Please try again shortly.",
     };
   }
 }
@@ -380,9 +275,8 @@ export function validateStatusTransitions(
  * at least one column, so the loop always terminates (max 5 attempts).
  *
  * Returns the final error (null on success), the groups stripped, and the
- * payload that was actually inserted. Callers log a loud error on
- * failure; the checkout's tolerate-and-continue behaviour (JSON backup +
- * persistence verify) is unchanged.
+ * payload that was actually inserted. Checkout must verify persistence
+ * before starting payment.
  */
 export interface OrderInsertResult {
   error: { message: string } | null;

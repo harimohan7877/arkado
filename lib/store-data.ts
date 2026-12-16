@@ -1,3 +1,4 @@
+import { sanitizePublicCourse } from "./public-course";
 import { commerceEvent } from "@/lib/commerce-events";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
@@ -355,9 +356,29 @@ function mapMarketplaceProduct(p: Record<string, any>) {
   };
 }
 
-function publicCourse(course: Record<string, any>) {
-  const { drive_url, promo_video_status, promo_video_url, ...safe } = course;
-  return safe;
+/** Checkout uses canonical cart IDs and only current primary rows. No public snapshot. */
+export async function readCheckoutKits(ids: string[]) {
+  const unique = [...new Set(ids)];
+  const kits: Array<{id: string; title: string; price: number; drive_url: string}> = [];
+  const signal = AbortSignal.timeout(6000);
+  for (let start = 0; start < unique.length; start += 20) {
+    const batch = unique.slice(start, start + 20);
+    const { data, error } = await supabaseAdmin.from("marketplace_products")
+      // Older stores keep delivery metadata only in description.
+      .select("*")
+      .in("id", batch)
+      .eq("is_active", true)
+      .abortSignal(signal)
+      .retry(false);
+    if (error || !data) throw new Error("Checkout catalog unavailable");
+    for (const row of data) {
+      const price = Number(row.sale_price);
+      if (!row.is_active || !Number.isFinite(price) || price <= 0) continue;
+      const kit = mapMarketplaceProduct(row);
+      kits.push({ id: String(kit.id), title: kit.title, price, drive_url: kit.drive_url });
+    }
+  }
+  return kits;
 }
 
 // A cold product render must not wait through SDK retries or a catalog download.
@@ -369,7 +390,7 @@ async function snapshotProduct(id: string) {
     const index = new Map<string, Record<string, unknown>>();
     for (const row of JSON.parse(raw)) {
       if (!row.is_active) continue;
-      const item = publicCourse({ ...row, cover_image: coverToR2(row.cover_image) });
+      const item = sanitizePublicCourse({ ...row, cover_image: coverToR2(row.cover_image) });
       for (const key of [row.id, row.slug]) {
         if (key) index.set(String(key).toLowerCase(), item);
       }
@@ -394,7 +415,7 @@ export async function readPublicProduct(id: string) {
       // A successful miss can be a slug alias. Never revive a hidden product.
       if (!data) return null;
       const course = mapMarketplaceProduct(data);
-      return course.is_active ? publicCourse(course) : undefined;
+      return course.is_active ? sanitizePublicCourse(course) : undefined;
     }
   } catch {
     // Transport failure. Use only the bundled storefront copy.
@@ -426,9 +447,9 @@ const readPublicCatalogPage = unstable_cache(
       throw error;
     }
     console.info(JSON.stringify(metrics));
-    return (data ?? []).map((row) => publicCourse(mapMarketplaceProduct(row)));
+    return (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceProduct(row)));
   },
-  ["arkado-public-catalog-v3"],
+  ["arkado-public-catalog-v4"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 
@@ -443,6 +464,13 @@ function clearWarmCatalog(){
   publicCatalogRead=undefined;
   catalogGeneration++;
   publicCatalogRetryAt=0;
+}
+
+// Track provenance without adding fields to courses or retaining old snapshots.
+const fallbackCatalogs = new WeakSet<object>();
+
+export function isFallbackCatalog(rows: object): boolean {
+  return fallbackCatalogs.has(rows);
 }
 
 export function getPublicCatalog(): Promise<Record<string, any>[]> {
@@ -460,7 +488,8 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
             courses.push(...page);
             if (page.length < PUBLIC_CATALOG_PAGE_SIZE) break;
           }
-          if (courses.length) return courses;
+          // An empty primary result is authoritative. Never revive unpublished kits.
+          return courses;
         } catch {
           if(generation===catalogGeneration) publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
         }
@@ -468,9 +497,14 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
       const fallback = await getStoreData<Record<string, any>[]>(
         "courses", "data/courses.json", [], { skipPrimaryCourseRead: true },
       );
-      return fallback.map(publicCourse);
+      const rows = fallback.map(sanitizePublicCourse);
+      fallbackCatalogs.add(rows);
+      return rows;
     })().then(rows=>{
-      if(generation===catalogGeneration && rows.length)warmCatalog={rows,until:Date.now()+CACHE_TTL_MS};
+      if (generation === catalogGeneration && rows.length) {
+        const until = Date.now() + CACHE_TTL_MS;
+        warmCatalog = { rows, until: isFallbackCatalog(rows) ? Math.min(until, publicCatalogRetryAt) : until };
+      }
       return rows;
     }).finally(() => { if(generation===catalogGeneration)publicCatalogRead = undefined; });
   }

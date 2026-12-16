@@ -25,7 +25,7 @@ async function resolveId(params: PageProps["params"]): Promise<string> {
 }
 
 // Build on first visit so a catalogue update never requires pre-rendering thousands of kits.
-export const revalidate = 86400;
+export const revalidate = 900;
 export function generateStaticParams() { return []; }
 
 export async function generateMetadata({

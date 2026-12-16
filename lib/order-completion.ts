@@ -29,6 +29,7 @@ import {
   deliverOrder,
   findMissingKitTitles,
   normalizeGatewayRows,
+  deliveryCatalog,
   resolveDeliverableKits,
   sendPendingLinkEmail,
   type DeliverableKit,
@@ -71,7 +72,15 @@ async function loadOrder(
       commerceEvent("order_lookup_failed", "order_lookup", status);
     }
     if (Array.isArray(rows) && rows.length > 0) {
-      const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+      // On older schemas the validated bundle/cart lives only in the backup.
+      if (!Object.hasOwn(rows[0], "items")) {
+        const backup = (await readOrders()).find(o => (o.order_id || o.id) === merchantOrderId);
+        if (Array.isArray(backup?.items) && backup.items.length) {
+          rows[0] = { ...rows[0], items: backup.items };
+        }
+      }
+      const courses = Array.isArray(rows[0]?.items) && rows[0].items.length
+        ? [] : await getStoreData<any[]>("courses", "data/courses.json", []);
       return { order: normalizeGatewayRows(rows, courses), fromSupabase: true };
     }
   } catch {
@@ -217,11 +226,7 @@ async function deliverPaidOrder(
         fresh.order.delivery_status || fresh.order.status || "pending"
       ).toLowerCase();
       if (freshDel === "delivered") {
-        const courses = await getStoreData<Array<Record<string, unknown>>>(
-          "courses",
-          "data/courses.json",
-          []
-        );
+        const courses = await deliveryCatalog(fresh.order);
         const kits = resolveDeliverableKits(
           fresh.order,
           courses,
@@ -236,7 +241,7 @@ async function deliverPaidOrder(
     return { pendingLink: true, deliveredItems: [] };
   }
 
-  const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+  const courses = await deliveryCatalog(order);
   const kits = resolveDeliverableKits(order, courses, String(order.drive_url || ""));
 
   // Partial bundle: some kits linked, some not. Never deliver half a
@@ -306,7 +311,7 @@ export async function completePhonePeOrder(
   // Already paid — idempotent: just report the current delivery state.
   if (payStatus === "paid") {
     if (delStatus === "delivered") {
-      const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+      const courses = await deliveryCatalog(order);
       const kits = resolveDeliverableKits(order, courses, String(order.drive_url || ""));
       return {
         ok: true,

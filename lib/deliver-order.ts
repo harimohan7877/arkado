@@ -130,7 +130,7 @@ export function normalizeGatewayRows(
     customer_phone: first.customer_phone || "",
     phone: first.customer_phone || "",
     amount: rows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0),
-    course_id: first.product_id || "",
+    course_id: first.product_id || storedItems[0]?.id || "",
     course_title: first.course_title || items[0]?.title || "Course Bundle",
     drive_url: first.drive_url || "",
     items,
@@ -168,6 +168,12 @@ export function findMissingKitTitles(
     }
   }
   return missing;
+}
+
+/** Complete line items already contain every delivery link. Keep legacy lookup for older orders. */
+export async function deliveryCatalog(order: NormalizedOrder): Promise<any[]> {
+  if (Array.isArray(order.items) && order.items.length && !findMissingKitTitles(order, []).length) return [];
+  return getStoreData<any[]>("courses", "data/courses.json", []);
 }
 
 /** Deliverable kits for an order — each becomes one download card. */
@@ -253,7 +259,7 @@ export async function deliverOrder(
 
   // Already delivered and not a resend: never email twice.
   if (!isResend && (order.delivery_status || "").toLowerCase() === "delivered") {
-    const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+    const courses = await deliveryCatalog(order);
     const kits = resolveDeliverableKits(order, courses, String(order.drive_url || ""));
     return { ok: true, messageId: "", kits, order, alreadyDelivered: true };
   }
@@ -267,7 +273,7 @@ export async function deliverOrder(
     };
   }
 
-  const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
+  const courses = await deliveryCatalog(order);
   const matchedCourse = courses.find(
     (c: any) => c.id === order.course_id || c.slug === order.course_id
   );

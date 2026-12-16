@@ -52,7 +52,8 @@ export function r2PublicUrl(key: string): string | null {
 export async function r2Upload(
   key: string,
   body: Buffer,
-  contentType: string
+  contentType: string,
+  options?: { contentDisposition?: string; onlyIfAbsent?: boolean; abortSignal?: AbortSignal },
 ): Promise<string | null> {
   const s3 = getClient();
   if (!s3) return null;
@@ -63,10 +64,15 @@ export async function r2Upload(
         Key: key,
         Body: body,
         ContentType: contentType,
-      })
+        ContentDisposition: options?.contentDisposition,
+        IfNoneMatch: options?.onlyIfAbsent ? "*" : undefined,
+      }),
+      { abortSignal: options?.abortSignal },
     );
     return r2PublicUrl(key);
   } catch (err) {
+    if (options?.onlyIfAbsent && err && typeof err === "object" &&
+      "name" in err && err.name === "PreconditionFailed") return r2PublicUrl(key);
     console.warn("[r2] upload failed for", key, err);
     return null;
   }

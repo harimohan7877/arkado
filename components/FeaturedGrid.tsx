@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import { BundleCardStyle } from "@/lib/store-types";
 import { ArrowRightIcon } from "@/components/icons";
 import CourseCard from "./CourseCard";

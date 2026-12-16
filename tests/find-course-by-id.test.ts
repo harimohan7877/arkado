@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { findCourseById } from "@/lib/seo";
-import type { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 
 // Ticket 08: a bare exam id must NOT resolve to a course. /course/5004 used
 // to serve the first exam_id:5004 kit (MTS Maths book, HTTP 200, Maths

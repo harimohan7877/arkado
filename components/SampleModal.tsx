@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import Image from "next/image";
-import { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import { getExamLabel } from "@/lib/exam-labels";
 import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import {

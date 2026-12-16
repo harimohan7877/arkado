@@ -309,3 +309,6 @@ export interface Settings {
   };
   updated_at: string;
 }
+
+/** Historical UI alias for a catalog item, including single kits. */
+export type CourseBundle = Course;

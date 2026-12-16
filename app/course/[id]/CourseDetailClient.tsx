@@ -6,7 +6,7 @@ import { preload } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import CartNavbar from "@/components/CartNavbar";
-import { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";

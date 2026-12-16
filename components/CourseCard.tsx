@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import { BundleCardStyle } from "@/lib/store-types";
 import { DEFAULT_BUNDLE_CARD_STYLE } from "@/lib/default-settings";
 import { getExamLabel } from "@/lib/exam-labels";

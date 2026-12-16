@@ -6,7 +6,6 @@ import {hasIssue,ageMinutes,oldestFirst} from "@/lib/admin-queue";
 import type {ReadInfo} from "@/lib/store-data";
 import {isR2Configured,r2BucketUsage} from "@/lib/r2";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Sum of local JSON store files (data/*.json). */
 async function getJsonStoreBytes(): Promise<number> {
@@ -30,7 +29,7 @@ async function getJsonStoreBytes(): Promise<number> {
 
 /** Recursively count files + bytes in the uploads bucket (capped, best-effort).
  *  R2 first (primary storage now); Supabase walk as fallback while it recovers. */
-async function getBucketUsage() {
+async function scanBucketUsage() {
   const r2 = await r2BucketUsage();
   if (r2) return {...r2,source:"R2"};
   if(isR2Configured())return null;
@@ -58,6 +57,27 @@ async function getBucketUsage() {
   return {...out,source:"Supabase"};
 }
 
+// Storage is informational. Never hold order alerts behind a slow bucket walk.
+type BucketUsage = Awaited<ReturnType<typeof scanBucketUsage>>;
+let bucketCache: { value: BucketUsage; until: number } | undefined;
+let scanning: Promise<BucketUsage> | undefined;
+
+async function getBucketUsage(): Promise<BucketUsage> {
+  if (bucketCache && bucketCache.until > Date.now()) return bucketCache.value;
+  scanning ??= scanBucketUsage().catch(() => null).then(value => {
+    bucketCache = { value, until: Date.now() + (value ? 300_000 : 30_000) };
+    return value;
+  }).finally(() => { scanning = undefined; });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([scanning, new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), 1500);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getDbRowCounts(): Promise<{ orders: number|null; products: number|null }> {
   const counts:{orders:number|null;products:number|null} = { orders: null, products: null };
   try {
@@ -69,40 +89,6 @@ async function getDbRowCounts(): Promise<{ orders: number|null; products: number
     counts.products = count ?? null;
   } catch { /* ignore */ }
   return counts;
-}
-
-interface VisitorDay { date: string; views: number; }
-
-/** Last 14 days of page views. available=false until the migration is run. */
-async function getVisitors(): Promise<{ available: boolean; days: VisitorDay[]; total: number; today: number }> {
-  const days: VisitorDay[] = [];
-  const now = new Date();
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * DAY_MS);
-    days.push({ date: d.toISOString().slice(0, 10), views: 0 });
-  }
-  try {
-    const since = new Date(now.getTime() - 14 * DAY_MS).toISOString();
-    const { data, error } = await supabaseAdmin
-      .from("page_views")
-      .select("created_at")
-      .gte("created_at", since)
-      .limit(20000);
-    if (error) throw error;
-    const byDate = new Map<string, number>();
-    for (const row of data || []) {
-      const d = String((row as { created_at?: string }).created_at || "").slice(0, 10);
-      byDate.set(d, (byDate.get(d) || 0) + 1);
-    }
-    let total = 0;
-    for (const day of days) {
-      day.views = byDate.get(day.date) || 0;
-      total += day.views;
-    }
-    return { available: true, days, total, today: days[days.length - 1].views };
-  } catch {
-    return { available: false, days, total: 0, today: 0 };
-  }
 }
 
 interface CategoryRecord {
@@ -153,14 +139,13 @@ export async function GET(req: NextRequest) {
 
   const sources:Record<string,ReadInfo>={};
   const track = (key:string)=>({onRead:(info:ReadInfo)=>{sources[key]=info}});
-  const [orders, courses, categories, jsonBytes, bucket, dbRows, visitors] = await Promise.all([
+  const [orders, courses, categories, jsonBytes, bucket, dbRows] = await Promise.all([
     getStoreData<OrderRecord[]>("orders", "data/orders.json", [],track("orders")),
     getStoreData<CourseRecord[]>("courses", "data/courses.json", [],track("courses")),
     getStoreData<CategoryRecord[]>("categories", "data/categories.json", [],track("categories")),
     getJsonStoreBytes(),
     getBucketUsage(),
     getDbRowCounts(),
-    getVisitors(),
   ]);
 
   const now = Date.now();
@@ -218,7 +203,6 @@ export async function GET(req: NextRequest) {
       uploads: bucket, // { files, bytes } in the arkado-uploads bucket
       dbRows,
     },
-    visitors,
   };
 
   return NextResponse.json(stats,{headers:{"Cache-Control":"private, no-store"}});

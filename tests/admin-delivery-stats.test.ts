@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
+const tables = vi.hoisted(() => vi.fn());
+const listing = vi.hoisted(() => vi.fn(async () => ({ data: [] })));
 const fixture = vi.hoisted(() => ({ fallback: "", count: 0 as number | null, orders: [] as Record<string, unknown>[] }));
 vi.mock("@/lib/admin-auth", () => ({ verifyAdminSession: async () => true }));
 vi.mock("@/lib/store-data", () => ({
@@ -11,13 +13,14 @@ vi.mock("@/lib/store-data", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
-    from: () => ({
+    from: (table: string) => ({
+      table: tables(table),
       select: () => ({
         count: fixture.count,
-        gte: () => ({ limit: async () => ({ data: [] }) }),
+
       }),
     }),
-    storage: { from: () => ({ list: async () => ({ data: [] }) }) },
+    storage: { from: () => ({ list: listing }) },
   },
 }));
 
@@ -58,6 +61,9 @@ describe("admin delivery alerts", () => {
     const response = await GET(new NextRequest("http://localhost/api/admin/stats"));
     const result = await response.json();
 
+    expect(result).not.toHaveProperty("visitors");
+    expect(tables).not.toHaveBeenCalledWith("page_views");
+    expect(listing).toHaveBeenCalledTimes(1);
     expect(result.pendingDelivery).toBe(12);
     expect(result.alerts.undeliveredPaid.count).toBe(12);
     expect(result.alerts.undeliveredPaid.items).toHaveLength(10);

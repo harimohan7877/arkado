@@ -5,6 +5,7 @@ import { DEFAULT_TERMS_TEXT, DEFAULT_DELIVERY_TEXT } from "@/lib/legal";
 import { deliveryFaq, withCurrentDeliveryCopy } from "@/lib/storefront-copy";
 import PracticePreview from "../PracticePreview";
 import {studentDefaults,studentCopy} from "@/lib/student-ui";
+import { clearClientStoreCache } from "@/lib/store-hooks";
 import { diffSettings } from "@/lib/settings-patch";
 import Link from "next/link";
 import { Settings } from "@/lib/store-types";
@@ -476,6 +477,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
       });
       if (res.ok) {
         setMessage({ type: "success", text: "✅ सभी सेटिंग्स सफलतापूर्वक सेव हो गईं!" });
+        clearClientStoreCache();
         baselineSettings.current = settings;
       } else {
         const err = await res.json();

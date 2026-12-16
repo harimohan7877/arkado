@@ -1,5 +1,5 @@
 import { cache } from "react";
-import type { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import type { Category, Exam } from "@/lib/store-types";
 import { examSlug, findExamBySlug } from "@/lib/exam-slug";
 import { readPublicProduct, getPublicCatalog, getStoreData, readStorefrontSettings } from "@/lib/store-data";

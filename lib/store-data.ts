@@ -663,21 +663,7 @@ export async function getStoreData<T>(
                 new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
             );
           }
-        } catch { /* backup merge is best-effort */ }
-
-        // Merge admin-only fields from the admin_settings JSON backup.
-        // Covers deployments where the admin_note / items column migrations
-        // haven't run yet — writeOrders() always persists the full order
-        // array (notes AND validated line items) there.
-        try {
-          const { data: settingsRow } = await supabaseAdmin
-            .from("admin_settings")
-            .select("openai_key")
-            .limit(1)
-            .maybeSingle();
-          const raw = (settingsRow as { openai_key?: unknown } | null)?.openai_key;
-          const backup = typeof raw === "string" ? JSON.parse(raw) : raw;
-          const backupOrders = (backup as { orders?: unknown })?.orders;
+          // Reuse the same snapshot for notes and validated delivery items.
           if (Array.isArray(backupOrders)) {
             const notesById = new Map<string, string>();
             const itemsById = new Map<string, unknown>();

@@ -7,7 +7,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
-import { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 
 const STORAGE_KEY = "arkado_cart_v1";
 

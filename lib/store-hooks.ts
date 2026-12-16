@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Category, Exam, Course, Settings } from "@/lib/store-types";
+import { Settings } from "@/lib/store-types";
 
 // Client-side memory cache and in-flight request deduplication
 const CLIENT_CACHE = new Map<string, { data: any; timestamp: number }>();
 const PENDING_REQUESTS = new Map<string, Promise<any>>();
-const CACHE_TTL_MS = 300 * 1000; // 5 minutes client cache — catalog/categories/exams/settings change rarely; admin saves purge the edge, browser copy refreshes within 5 min
+const CACHE_TTL_MS = 300 * 1000;
 
 export function clearClientStoreCache() {
   CLIENT_CACHE.clear();
+  PENDING_REQUESTS.clear();
 }
 
 export async function fetchWithCache<T>(url: string, bypassCache = false): Promise<T> {
@@ -29,117 +30,19 @@ export async function fetchWithCache<T>(url: string, bypassCache = false): Promi
       return res.json();
     })
     .then((data) => {
-      CLIENT_CACHE.set(url, { data, timestamp: Date.now() });
-      PENDING_REQUESTS.delete(url);
+      if (PENDING_REQUESTS.get(url) === promise) {
+        CLIENT_CACHE.set(url, { data, timestamp: Date.now() });
+        PENDING_REQUESTS.delete(url);
+      }
       return data;
     })
     .catch((err) => {
-      PENDING_REQUESTS.delete(url);
+      if (PENDING_REQUESTS.get(url) === promise) PENDING_REQUESTS.delete(url);
       throw err;
     });
 
   PENDING_REQUESTS.set(url, promise);
   return promise as Promise<T>;
-}
-
-export function useCategories(scope: "public" | "all" = "public") {
-  const [categories, setCategories] = useState<Category[]>(() => {
-    const key = scope === "all" ? `/api/categories?scope=all` : `/api/categories?scope=public`;
-    return (CLIENT_CACHE.get(key)?.data as Category[]) || [];
-  });
-  const [loading, setLoading] = useState(() => categories.length === 0);
-
-  useEffect(() => {
-    let mounted = true;
-    const bypass = scope === "all";
-    const url = bypass ? `/api/categories?scope=all&t=${Date.now()}` : `/api/categories?scope=public`;
-    
-    fetchWithCache<Category[]>(url, bypass)
-      .then((data) => {
-        if (mounted) {
-          setCategories(Array.isArray(data) ? data : []);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setCategories([]);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [scope]);
-
-  return { categories, loading };
-}
-
-export function useExams(categoryId?: string, scope: "public" | "all" = "public") {
-  const bypass = scope === "all";
-  const url = categoryId
-    ? (bypass ? `/api/exams?category=${categoryId}&scope=all&t=${Date.now()}` : `/api/exams?category=${categoryId}&scope=public`)
-    : (bypass ? `/api/exams?scope=all&t=${Date.now()}` : `/api/exams?scope=public`);
-
-  const [exams, setExams] = useState<Exam[]>(() => {
-    return (CLIENT_CACHE.get(url)?.data as Exam[]) || [];
-  });
-  const [loading, setLoading] = useState(() => exams.length === 0);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchWithCache<Exam[]>(url, bypass)
-      .then((data) => {
-        if (mounted) {
-          setExams(Array.isArray(data) ? data : []);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setExams([]);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [categoryId, scope, url, bypass]);
-
-  return { exams, loading };
-}
-
-export function useCourses(examId?: string) {
-  const url = examId ? `/api/courses?exam=${encodeURIComponent(examId)}` : `/api/courses`;
-  const [courses, setCourses] = useState<Course[]>(() => {
-    return (CLIENT_CACHE.get(url)?.data as Course[]) || [];
-  });
-  const [loading, setLoading] = useState(() => courses.length === 0);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchWithCache<Course[]>(url)
-      .then((data) => {
-        if (mounted) {
-          setCourses(Array.isArray(data) ? data : []);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setCourses([]);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [examId, url]);
-
-  return { courses, loading };
 }
 
 export function useSettings() {

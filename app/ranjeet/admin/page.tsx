@@ -53,12 +53,6 @@ interface Stats {
     uploads: { files: number; bytes: number; source:string } | null;
     dbRows: { orders: number|null; products: number|null };
   };
-  visitors?: {
-    available: boolean;
-    days: { date: string; views: number }[];
-    total: number;
-    today: number;
-  };
 }
 
 function formatBytes(bytes: number): string {
@@ -368,7 +362,7 @@ export default function AdminDashboardPage() {
                 </div>
                 <div className="p-4 bg-stone-50 rounded-xl border border-stone-200">
                   <div className="text-lg font-extrabold text-stone-900">{stats.storage.uploads ? formatBytes(stats.storage.uploads.bytes) : "—"}</div>
-                  <div className="text-xs text-stone-500 mt-1">{stats.storage.uploads ? `${stats.storage.uploads.source} · ${stats.storage.uploads.files} files` : "स्टोरेज की पुष्टि नहीं हुई"}</div>
+                  <div className="text-xs text-stone-500 mt-1">{stats.storage.uploads ? `${stats.storage.uploads.source} · ${stats.storage.uploads.files} files · अधिकतम 5 मिनट पुराना` : "स्टोरेज की पुष्टि नहीं हुई"}</div>
                 </div>
                 <div className="p-4 bg-stone-50 rounded-xl border border-stone-200">
                   <div className="text-lg font-extrabold text-stone-900">{stats.incomplete ? "—" : Number(stats.storage.dbRows.orders) + Number(stats.storage.dbRows.products)}</div>

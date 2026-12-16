@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import CourseDetailClient from "./CourseDetailClient";
-import type { CourseBundle } from "@/lib/courses";
+import type { CourseBundle } from "@/lib/store-types";
 import { sanitizePublicCourse } from "@/lib/home-data";
 import {
   getSiteUrl,

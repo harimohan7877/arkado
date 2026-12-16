@@ -96,6 +96,16 @@ export default async function ExamPage({ params }: PageProps) {
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))
     : 0;
   const examUrl = `${siteUrl}/exams/${canonicalSlug}`;
+  const isR2Pilot = process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "dot/drive-r2-preview" &&
+    String(exam.id) === "5125";
+  const pilotR2Base = process.env.R2_PUBLIC_URL?.replace(/\/+$/, "");
+  const heroLogo = isR2Pilot && pilotR2Base
+    ? `${pilotR2Base}/images/exams/5125.jpg`
+    : exam.logo_url;
+  const demoPdf = isR2Pilot && pilotR2Base
+    ? `${pilotR2Base}/r2-pilot-095ff9e2594e/Rajasthan%20Patwari.pdf`
+    : null;
 
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -144,10 +154,10 @@ export default async function ExamPage({ params }: PageProps) {
               <span className="text-amber-400 font-bold">{exam.name}</span>
             </div>
             <div className="flex flex-col md:flex-row md:items-start gap-5">
-              {exam.logo_url && (
+              {heroLogo && (
                 <div className="w-16 h-16 rounded-2xl bg-white p-2 shrink-0 flex items-center justify-center overflow-hidden">
                   <Image
-                    src={exam.logo_url}
+                    src={heroLogo}
                     alt={exam.name}
                     width={56}
                     height={56}
@@ -182,6 +192,16 @@ export default async function ExamPage({ params }: PageProps) {
                     "Study material for this exam is being prepared."
                   )}
                 </p>
+                {demoPdf && (
+                  <a
+                    href={demoPdf}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-stone-950 hover:bg-amber-300"
+                  >
+                    फ्री डेमो PDF खोलें
+                  </a>
+                )}
               </div>
             </div>
           </div>

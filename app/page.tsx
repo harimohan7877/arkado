@@ -1,3 +1,5 @@
+import {reviewedCalendar} from "@/lib/calendar-data";
+import {istDate,publicDates,rankCalendar,daysTo} from "@/lib/exam-calendar";
 import {practiceInfo} from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import { FREE_MOCKS } from "@/lib/free-mocks";
@@ -58,6 +60,10 @@ export default async function HomePage() {
   }
 
   const config = data.settings?.homepage?.discovery_hero;
+  const today=istDate();
+  const eligible=publicDates(reviewedCalendar,today).filter(e=>daysTo(e.start,today)<=30);
+  const candidates=rankCalendar(eligible,data.courses,today);
+  const dates=[...new Set([...candidates.map(row=>row.entry),...eligible.slice(0,24)])];
   const picks = new Set(
     [config?.sample_course, ...(config?.upcoming_ids || "").split(",")]
       .map((value) => value?.trim())
@@ -73,18 +79,21 @@ export default async function HomePage() {
     }
   }
   const pinned = data.courses.filter((c) => picks.has(c.id) || picks.has(c.slug));
-  const featuredIds = new Set(data.featured.map((c) => c.id));
+  const managed = new Set(reviewedCalendar.filter(e=>e.kitId&&e.ready).map(e=>e.kitId));
+  const curated = data.featured.filter(c=>!managed.has(c.id)).slice(0,10);
+  const featuredIds = new Set([...curated.map(c=>c.id),...managed]);
   const uniqueNew = data.newArrivals.filter((c) => !featuredIds.has(c.id));
   const cards = data.courses.filter((c) => !featuredIds.has(c.id)).slice(0, 8);
   return (
     <HomeClient
+      calendar={{today,dates,candidates:candidates.map(({kit})=>kit)}}
       practice={FREE_MOCKS.map(practiceInfo)}
       courses={cards.length ? cards : data.courses.slice(0, 8)}
       total={data.courses.length}
       pinned={pinned}
       index={[...examNames].sort((a, b) => a[1].localeCompare(b[1]))}
-      featured={data.featured.slice(0, 10)}
-      newArrivals={(uniqueNew.length ? uniqueNew : data.newArrivals).slice(0, 10)}
+      featured={curated}
+      newArrivals={uniqueNew.slice(0, 10)}
       categories={data.categories}
       settings={data.settings}
     />

@@ -122,23 +122,14 @@ export function buildNewArrivalCourses(
   }
 
   if (result.length === 0) {
-    // Auto-fallback: most recently updated products first.
-    // This keeps New Arrivals fresh forever — no manual curation needed,
-    // and the section can never go stale again.
+    // Editing an existing kit or changing its price is not a launch.
+    const launch = (c: Record<string, unknown>) => Date.parse(String(c.published_at || c.created_at || ""));
+    const now = Date.now();
     const recent = allCourses
-      .filter((c) => includeInactive || c.is_active)
-      .sort(
-        (a, b) =>
-          new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()
-      )
-      .slice(0, 12);
-    if (recent.length > 0) {
-      return sanitizePublicCourses(recent, isAdmin);
-    }
-    return sanitizePublicCourses(
-      allCourses.filter((c) => c.is_active).slice(0, 4),
-      isAdmin
-    );
+      .filter((c) => (includeInactive || c.is_active) && launch(c) <= now && launch(c) >= now - 30 * 86400000)
+      .sort((a,b) => launch(b) - launch(a))
+      .slice(0,12);
+    return sanitizePublicCourses(recent, isAdmin);
   }
 
   result.sort((a, b) => (a.new_arrival_priority || 99) - (b.new_arrival_priority || 99));

@@ -1,0 +1,177 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { daysTo, istDate, publicDates, type Entry } from "@/lib/exam-calendar";
+import { readLocal } from "@/lib/study-progress";
+import { studentDefaults } from "@/lib/student-ui";
+
+export function useCalendarDay(initial: string) {
+  const [today, setDay] = useState(initial);
+  useEffect(() => {
+    if (!initial) return;
+    let timer: number;
+    function refresh() {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const day = istDate(now);
+      setDay(day);
+      timer = window.setTimeout(refresh, Date.parse(day + "T00:00:00+05:30") + 86400050 - now);
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [initial]);
+  return today;
+}
+export default function CalendarDates({
+  entries,
+  initial,
+  compact = false,
+  personal = false,
+  copy = studentDefaults,
+}: {
+  entries: Entry[];
+  initial: string;
+  compact?: boolean;
+  personal?: boolean;
+  copy?: typeof studentDefaults;
+}) {
+  const today = useCalendarDay(initial);
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState(0);
+  const [exam, setExam] = useState("");
+  useEffect(() => {
+    if (!personal) return;
+    const sync = () => setExam(readLocal("exam", ""));
+    sync();
+    window.addEventListener("arkado-exam", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("arkado-exam", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [personal]);
+  const dates = publicDates(entries, today)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .filter(
+      (e) =>
+        (!compact || daysTo(e.start, today) <= 30) &&
+        (!range || daysTo(e.start, today) <= range) &&
+        (e.name + " " + e.paper + " " + e.cycle).toLowerCase().includes(query.trim().toLowerCase())
+    );
+  if (compact && !dates.length) return null;
+  const seen = new Set<string>();
+  const cards = compact
+    ? dates
+        .sort((a, b) => Number(b.examId === exam) - Number(a.examId === exam))
+        .filter((e) => !seen.has(e.examId) && seen.add(e.examId))
+        .slice(0, 6)
+    : dates;
+  return (
+    <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      {compact ? (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-bold tracking-tight">{copy.upcoming}</h2>
+          <Link
+            prefetch={false}
+            className="py-3 text-sm font-bold text-orange-800"
+            href="/exam-calendar"
+          >
+            {copy.exam_calendar} →
+          </Link>
+        </div>
+      ) : (
+        <div className="mb-5 flex flex-wrap gap-2">
+          <input
+            type="search"
+            aria-label={copy.filter_exam}
+            placeholder={copy.filter_exam}
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-stone-300 px-3"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            className="min-h-11 rounded-xl border border-stone-300 px-3"
+            aria-label={copy.calendar_range}
+            value={range}
+            onChange={(e) => setRange(+e.target.value)}
+          >
+            <option value={0}>{copy.all}</option>
+            <option value={7}>{copy.week}</option>
+            <option value={30}>{copy.month_window}</option>
+          </select>
+        </div>
+      )}
+      <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {cards.map((e) => {
+          const n = daysTo(e.start, today);
+          const stamp = (d: string) =>
+            new Date(d).toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            });
+          return (
+            <li
+              key={JSON.stringify([e.examId, e.paper, e.cycle])}
+              className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-4 text-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <time dateTime={e.start} className="font-semibold text-stone-700">
+                  {stamp(e.start)}
+                  {e.start !== e.end && " – " + stamp(e.end)}
+                </time>
+                <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
+                  {n < 0
+                    ? copy.ongoing
+                    : n === 0
+                      ? copy.today
+                      : n === 1
+                        ? copy.tomorrow
+                        : n + " " + copy.days_left}
+                </span>
+              </div>
+              <h3 className="text-lg font-bold leading-tight">{e.name}</h3>
+              <p className="text-stone-600">
+                {e.paper} · {e.cycle}
+              </p>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+                <a
+                  href={e.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-3 underline underline-offset-4"
+                >
+                  {copy.notice} ↗
+                </a>
+                <Link
+                  prefetch={false}
+                  href={
+                    "/search?q=" +
+                    encodeURIComponent(
+                      e.name
+                        .replace(/^UPSC EPFO APFC$/, "EPFO APFC")
+                        .replace(/^CSIR UGC NET$/, "CSIR NET")
+                    )
+                  }
+                  className="font-bold text-orange-800"
+                >
+                  {n >= 0 && n <= 7 ? copy.revision : copy.find_kits} →
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {!cards.length && (
+        <p role="status" className="py-8">
+          {copy.no_dates}
+        </p>
+      )}
+    </section>
+  );
+}

@@ -2,7 +2,10 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 
+import CalendarPlanner from "./CalendarPlanner";
+
 interface SearchItem {
+  examId?: string;
   id: string;
   title: string;
   subtitle: string;
@@ -83,6 +86,7 @@ export default function FeaturedTab({ getAuthHeaders }: FeaturedTabProps) {
               if (!c.is_active) continue;
               items.push({
                 id: c.id,
+                examId:String(c.exam_id??""),
                 title: c.title,
                 subtitle: `₹${c.price || 0} • ${c.exam_name || c.exam_id || "Study Bundle"}`,
                 cover_image: c.cover_image || "",
@@ -358,6 +362,7 @@ export default function FeaturedTab({ getAuthHeaders }: FeaturedTabProps) {
         </div>
       )}
 
+      <details className="rounded-xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer font-bold">Exam calendar · Preview & export</summary><CalendarPlanner items={allItems}/></details>
       {/* SECTION 1: FEATURED PRODUCTS */}
       <div className="bg-white border border-stone-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="p-5 border-b border-stone-200 bg-amber-50/40">

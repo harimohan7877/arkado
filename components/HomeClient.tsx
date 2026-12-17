@@ -5,6 +5,9 @@ import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
 import {StudentShelf,HomeExtras} from "./StudentShelf";
+import CalendarDates,{useCalendarDay} from "./CalendarDates";
+import {studentCopy} from "@/lib/student-ui";
+import {rankCalendar,type Entry} from "@/lib/exam-calendar";
 import type {Practice} from "@/lib/practice-dashboard";
 
 import Link from "next/link";
@@ -22,6 +25,7 @@ import { SearchIcon, SparklesIcon, CheckIcon } from "@/components/icons";
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface HomeClientProps {
+  calendar:{today:string;dates:Entry[];candidates:Course[]};
   practice:Practice[];
   total:number;
   pinned:Course[];
@@ -38,7 +42,7 @@ interface HomeClientProps {
 }
 
 export default function HomeClient({
-  practice, total, pinned, index, courses: allCourses,
+  calendar, practice, total, pinned, index, courses: allCourses,
   featured: apiFeatured,
   newArrivals: apiNewArrivals,
   categories,
@@ -46,9 +50,13 @@ export default function HomeClient({
 }: HomeClientProps) {
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
-  const featuredDeals=apiFeatured;
-  const newArrivals=apiNewArrivals;
-  const latestProducts=allCourses;
+  const day=useCalendarDay(calendar.dates.length?calendar.today:"");
+  const promoted=rankCalendar(calendar.dates,calendar.candidates,day).map(row=>row.kit);
+  const autoIds=new Set(calendar.candidates.map(c=>c.id));
+  const featuredDeals=[...promoted,...apiFeatured.filter(c=>!autoIds.has(c.id))].slice(0,10);
+  const newArrivals=apiNewArrivals.filter(c=>!autoIds.has(c.id));
+  const preferences=settings?.homepage?.discovery_hero;
+  const latestProducts=allCourses.filter(c=>!autoIds.has(c.id));
 
   const handleBuyNow = (course: Course) => {
     addToCart(course);
@@ -234,11 +242,12 @@ export default function HomeClient({
         break;
 
       case "new_arrivals":
+        if(!newArrivals.length)return null;
         content = (
           <section id="new-arrivals" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <FeaturedGrid
               title={newArrivalsTitle}
-              courses={newArrivals.length > 0 ? newArrivals : allCourses.slice(0, 5)}
+              courses={newArrivals}
               onBuyNow={handleBuyNow}
               viewAllHref="/search"
               cardStyle={getBundleCardStyle(settings, "new_arrivals")}
@@ -322,6 +331,7 @@ export default function HomeClient({
       <main className="flex-1">
         {orderedSections.map(sectionKey=><div key={sectionKey}>
           {renderSection(sectionKey)}
+          {sectionKey==="categories" && calendar.dates.length>0 && !preferences?.upcoming_ids?.trim() && <CalendarDates entries={calendar.dates} initial={calendar.today} compact personal={preferences?.personal!==false} copy={studentCopy(settings)}/>}
           {sectionKey==="categories" && <StudentShelf index={index} settings={settings} practice={practice}/>}
           {sectionKey==="featured_bundles" && <HomeExtras settings={settings} courses={pinned} categories={categories}/>}
         </div>)}

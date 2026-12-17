@@ -98,6 +98,7 @@ export function StudentShelf({
   const choose = (id: string) => {
     setExam(id);
     saveLocal("exam", id || null);
+    window.dispatchEvent(new Event("arkado-exam"));
     picker.current?.close();
     setFilter("");
   };

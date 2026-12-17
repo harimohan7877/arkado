@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
 import {StudentShelf,HomeExtras} from "./StudentShelf";
-import PracticeList from "./PracticeList";
-import {studentCopy} from "@/lib/student-ui";
+import type {Practice} from "@/lib/practice-dashboard";
+
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import SearchHero from "@/components/SearchHero";
@@ -22,7 +22,7 @@ import { SearchIcon, SparklesIcon, CheckIcon } from "@/components/icons";
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface HomeClientProps {
-  practice:{id:string;name:string;minutes:number;group:string;count:number}[];
+  practice:Practice[];
   total:number;
   pinned:Course[];
   index:[string,string][];
@@ -68,8 +68,6 @@ export default function HomeClient({
   const faqTitle = sections?.faq?.title || settings?.homepage?.faq_section_title || "Common Questions";
   const allProductsTitle = sections?.all_products?.title || settings?.homepage?.products_section_title || "All Exam Bundles";
 
-  const copy=studentCopy(settings);
-  const config=settings?.homepage?.discovery_hero;
   const orderedSections = getOrderedSectionKeys(settings);
 
   const renderSection = (sectionKey: SectionKey) => {
@@ -324,13 +322,7 @@ export default function HomeClient({
       <main className="flex-1">
         {orderedSections.map(sectionKey=><div key={sectionKey}>
           {renderSection(sectionKey)}
-          {sectionKey==="categories" && <>
-            {config?.personal!==false && <StudentShelf index={index} settings={settings} />}
-            {config?.practice_enabled!==false && <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-              <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">{copy.practice}</h2><Link className="text-sm font-bold text-amber-900" href="/free-mock-tests">{copy.mock_label} →</Link></div>
-              <PracticeList mocks={practice} compact/>
-            </section>}
-          </>}
+          {sectionKey==="categories" && <StudentShelf index={index} settings={settings} practice={practice}/>}
           {sectionKey==="featured_bundles" && <HomeExtras settings={settings} courses={pinned} categories={categories}/>}
         </div>)}
       </main>

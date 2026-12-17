@@ -1,3 +1,4 @@
+import { KIT_PAGE_SIZE } from "@/lib/pagination";
 import { prefixInitial } from "@/lib/discovery";
 import { NextResponse } from "next/server";
 import { getPublicCatalog } from "@/lib/store-data";
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const terms = searchTerms(params.get("q") ?? "");
   const page = Math.max(1, Math.min(10000, Math.floor(Number(params.get("page"))) || 1));
-  const size = params.get("view") === "grid" ? 24 : 5;
+  const size = params.get("view") === "grid" ? KIT_PAGE_SIZE : 5;
   const view = params.get("view");
   try {
     if (view === "shelf") {
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
       const items = index.shelf(exam, ids);
       return NextResponse.json(
         {
-          kits: items.slice(0, 6).map(({ id, slug, title }) => ({ id, slug, title })),
+          kits: items.slice(0, 6).map(({ id, slug, title, cover_image }) => ({ id, slug, title, cover_image })),
           total: items.length,
         },
         { headers: { "Cache-Control": "private, no-store" } }

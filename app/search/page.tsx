@@ -1,14 +1,15 @@
 "use client";
 
-import { Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { KIT_PAGE_SIZE, paginationNumbers, kitPageHref } from "@/lib/pagination";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import CartDrawer from "@/components/CartDrawer";
-import {studentCopy} from "@/lib/student-ui";
-import {useDiscovery, MockLinks} from "@/components/DiscoveryResults";
+import { studentCopy } from "@/lib/student-ui";
+import { useDiscovery, MockLinks } from "@/components/DiscoveryResults";
 import { useSettings } from "@/lib/store-hooks";
 import { getBundleCardStyle } from "@/lib/default-settings";
 import { SearchIcon } from "@/components/icons";
@@ -16,65 +17,101 @@ import { useCart } from "@/components/CartProvider";
 
 function SearchPageInner() {
   const params = useSearchParams();
-  const q = (params.get("q") || "").slice(0,100);
-  const page = Math.max(1,Math.min(10000,Math.floor(Number(params.get("page")))||1));
-  const data=useDiscovery(q,page);
-  const {kits:results, loading}=data;
-  const href=(n:number)=>"/search?q="+encodeURIComponent(q)+"&page="+n;
+  const q = (params.get("q") || "").slice(0, 100);
+  const page = Math.max(1, Math.min(10000, Math.floor(Number(params.get("page"))) || 1));
+  const data = useDiscovery(q, page);
+  const { kits: results, loading } = data;
+  const router = useRouter();
+  const pages = Math.max(1, Math.ceil(data.total / KIT_PAGE_SIZE));
+  const outOfRange = !loading && !data.failed && page > pages;
+  useEffect(() => {
+    if (outOfRange) router.replace(kitPageHref(q, pages));
+  }, [outOfRange, pages, q, router]);
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const { settings } = useSettings();
 
-  const copy=studentCopy(settings);
+  const copy = studentCopy(settings);
   const searchCardStyle = getBundleCardStyle(settings, "all_products");
   const sMobileCols = searchCardStyle.mobile_grid_cols === 3 ? "grid-cols-3" : "grid-cols-2";
+  // Half-card tracks keep the incomplete row centred in the five-column layout.
   const sDesktopCols =
     searchCardStyle.desktop_grid_cols === 6
       ? "lg:grid-cols-6"
       : searchCardStyle.desktop_grid_cols === 4
-      ? "lg:grid-cols-4"
-      : searchCardStyle.desktop_grid_cols === 3
-      ? "lg:grid-cols-3"
-      : "lg:grid-cols-5";
+        ? "lg:grid-cols-4"
+        : searchCardStyle.desktop_grid_cols === 3
+          ? "lg:grid-cols-3"
+          : "lg:grid-cols-10 lg:[&>article]:col-span-2 lg:[&>article:nth-child(5n+1):nth-last-child(4)]:col-start-2 lg:[&>article:nth-child(5n+1):nth-last-child(3)]:col-start-3 lg:[&>article:nth-child(5n+1):nth-last-child(2)]:col-start-4 lg:[&>article:nth-child(5n+1):last-child]:col-start-5";
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
       <Navbar cartCount={cart.length} onCartClick={openCart} />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
+      <main
+        id="kits"
+        tabIndex={-1}
+        className="scroll-mt-32 outline-none flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full"
+      >
         <div className="mb-5">
-          <h1 className="text-2xl font-black text-slate-900">
+          <h1 className="break-words text-2xl font-black text-slate-900">
             {q ? `Search results for "${q}"` : copy.all_products}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {loading ? copy.loading : data.failed ? "" : `${data.total} ${copy.kit_count}`}
+          <p role="status" className="text-sm text-stone-600 mt-1">
+            {loading || outOfRange ? (
+              copy.loading
+            ) : data.failed ? (
+              ""
+            ) : (
+              <>
+                {data.total.toLocaleString("en-IN")} {copy.kit_count}
+                {pages > 1 && (
+                  <span className="ml-3 border-l border-stone-300 pl-3">
+                    {copy.page_label} {page} / {pages}
+                  </span>
+                )}
+              </>
+            )}
           </p>
         </div>
 
         <form action="/search" method="GET" className="mb-6 flex max-w-2xl">
           <input
-            name="q" key={q} aria-label="Search study kits" maxLength={100}
+            name="q"
+            key={q}
+            aria-label="Search study kits"
+            maxLength={100}
             type="text"
             defaultValue={q}
             placeholder={copy.search_placeholder}
             className="min-w-0 flex-1 px-4 py-2.5 rounded-l-md border border-slate-300 text-sm focus:outline-none focus:border-amber-700"
           />
           <button
-            type="submit" aria-label="Search"
+            type="submit"
+            aria-label="Search"
             className="px-5 bg-amber-700 hover:bg-amber-800 text-white rounded-r-md flex items-center justify-center transition"
           >
             <SearchIcon size={18} />
           </button>
         </form>
 
-        <div className="mb-4 grid gap-2"><MockLinks data={data}/></div>
+        {!data.failed && page === 1 && (
+          <div className="mb-4 grid gap-2">
+            <MockLinks data={data} />
+          </div>
+        )}
         {data.failed ? (
           <div role="alert" className="card-base space-y-3 p-5 text-stone-700">
             <p>Search took too long or could not load. Please try again.</p>
-            <button type="button" className="min-h-11 rounded-lg bg-amber-800 px-4 font-semibold text-white"
-              onClick={() => window.location.reload()}>Retry search</button>
+            <button
+              type="button"
+              className="min-h-11 rounded-lg bg-amber-800 px-4 font-semibold text-white"
+              onClick={data.retry}
+            >
+              Retry search
+            </button>
           </div>
-        ) : loading ? (
+        ) : loading || outOfRange ? (
           <div className="text-center py-16">
             <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-amber-700 animate-spin mx-auto" />
           </div>
@@ -106,10 +143,38 @@ function SearchPageInner() {
             ))}
           </div>
         )}
-        {!loading && <nav className="mt-6 flex justify-center gap-6 text-sm font-bold text-amber-900">
-          {page>1 && <Link href={href(page-1)}>← Previous</Link>}
-          {page*24<data.total && <Link href={href(page+1)}>Next kits →</Link>}
-        </nav>}
+        {!loading && !data.failed && !outOfRange && pages > 1 && (
+          <nav aria-label={copy.kit_pages} className="mt-8 border-t border-stone-200 pt-5">
+            <div className="flex items-center justify-center gap-1 sm:gap-2">
+              {paginationNumbers(page, pages).map((n) =>
+                typeof n === "number" ? (
+                  <Link
+                    key={n}
+                    href={kitPageHref(q, n)}
+                    onNavigate={() => {
+                      document.getElementById("kits")?.focus({ preventScroll: true });
+                      window.scrollTo({ top: 0, behavior: "instant" });
+                    }}
+                    prefetch={false}
+                    aria-label={copy.page_label + " " + n}
+                    aria-current={page === n ? "page" : undefined}
+                    className="inline-flex min-h-11 min-w-0 w-11 items-center justify-center rounded-xl border border-stone-200 bg-white text-sm font-bold tabular-nums text-stone-800 transition hover:border-orange-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 aria-[current=page]:border-orange-800 aria-[current=page]:bg-orange-800 aria-[current=page]:text-white"
+                  >
+                    {n}
+                  </Link>
+                ) : (
+                  <span key={n} aria-hidden="true" className="px-0.5 text-stone-500 sm:px-2">
+                    …
+                  </span>
+                )
+              )}
+            </div>
+            <p className="mt-3 text-center text-sm tabular-nums text-stone-600">
+              {(page - 1) * KIT_PAGE_SIZE + 1}–{(page - 1) * KIT_PAGE_SIZE + results.length} /{" "}
+              {data.total.toLocaleString("en-IN")} {copy.kit_count}
+            </p>
+          </nav>
+        )}
       </main>
 
       <CartDrawer
@@ -118,8 +183,6 @@ function SearchPageInner() {
         cartItems={cart}
         onRemoveItem={removeItem}
       />
-
-
 
       <Footer />
     </div>

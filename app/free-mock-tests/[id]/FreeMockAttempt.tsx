@@ -1,6 +1,7 @@
 "use client";
 
 import {mockVersion,readLocal,restoreAttempt,saveLocal,type Attempt} from "@/lib/study-progress";
+import {accuracy} from "@/lib/practice-dashboard";
 import {studentCopy} from "@/lib/student-ui";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -61,8 +62,8 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
     if(phase==="running"){
       saveLocal(attemptKey,{deadline:deadline.current,current,answers,review,version});
     }else if(phase==="result"){
-      const {score,maximum}=scoreFreeMock(mock,answers);
-      saveLocal("score:"+mock.id,{score,maximum,date:Date.now()});
+      const {score,maximum,correct,incorrect}=scoreFreeMock(mock,answers);
+      saveLocal("score:"+mock.id,{score,maximum,version,accuracy:accuracy(correct,incorrect),date:Date.now()});
       saveLocal(attemptKey,null);
     }
   },[phase,answers,current,review,version,attemptKey,mock]);
@@ -144,7 +145,7 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
             <li>The timer keeps running if you leave. Resume in this browser while time remains.</li>
           </ul>
           <p className="mt-4 text-sm text-stone-600">This compact practice set uses one overall timer.</p>
-          {saved?<button type="button" className={`mt-5 ${primary}`} onClick={resume}>{copy.resume} · {Object.keys(saved.answers).length}/{total}</button>:<button type="button" className={`mt-5 ${primary}`} onClick={start}>Start test</button>}
+          {saved?<button type="button" className={`mt-5 ${primary}`} onClick={resume}>{saved.deadline<=Date.now()?copy.view_score:copy.resume} · {Object.keys(saved.answers).length}/{total}</button>:<button type="button" className={`mt-5 ${primary}`} onClick={start}>{copy.start_test}</button>}
         </section>
       )}
 
@@ -231,6 +232,7 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
             {expired && <p role="status" className="mt-2 text-sm text-amber-900">Time is up. Your test was submitted automatically.</p>}
             <p className="mt-3 text-3xl font-black text-stone-950">{scoreFormat.format(result.score)} / {result.maximum} <span className="text-base font-semibold">marks</span></p>
             <p className="mt-2 text-sm text-stone-700">{result.correct} correct · {result.incorrect} incorrect · {result.unanswered} unanswered</p>
+            {result.correct+result.incorrect>0 && <p className="mt-2 font-bold text-emerald-800">{copy.accuracy} {accuracy(result.correct,result.incorrect)}%</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href={mock.catalogue} className={primary}>Explore study kits</Link>
               <button type="button" className={secondary} onClick={start}>Retake test</button>

@@ -1,3 +1,4 @@
+import {practiceInfo} from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import Link from "next/link";
 import CartNavbar from "@/components/CartNavbar";
@@ -124,13 +125,8 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
         </form>
         <h2 className="mt-8 text-xl font-bold text-stone-950">{copy.timed_sets}</h2>
         <PracticeList
-          mocks={practice.map(({ id, name, minutes, group, questions }) => ({
-            id,
-            name,
-            minutes,
-            group,
-            count: questions.length,
-          }))}
+          settings={settings}
+          mocks={practice.map(practiceInfo)}
         />
         <section id="kit-demos" aria-labelledby="kit-demos-heading" className="mt-10 scroll-mt-28">
           <h2 id="kit-demos-heading" className="text-xl font-bold text-stone-950">

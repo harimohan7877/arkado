@@ -1,3 +1,4 @@
+import {practiceInfo} from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import { FREE_MOCKS } from "@/lib/free-mocks";
 import HomeClient from "@/components/HomeClient";
@@ -65,9 +66,9 @@ export default async function HomePage() {
   const examNames = new Map<string, string>();
   if (config?.personal !== false) {
     for (const c of data.courses) {
-      if (c.exam_id && !examNames.has(c.exam_id)) {
+      if (c.exam_id && !examNames.has(String(c.exam_id))) {
         const name = c.title.split(/\s*[:：]|\s+[—-]\s+/)[0].trim();
-        if (name) examNames.set(c.exam_id, name);
+        if (name) examNames.set(String(c.exam_id), name);
       }
     }
   }
@@ -77,13 +78,7 @@ export default async function HomePage() {
   const cards = data.courses.filter((c) => !featuredIds.has(c.id)).slice(0, 8);
   return (
     <HomeClient
-      practice={FREE_MOCKS.map(({ id, name, minutes, group, questions }) => ({
-        id,
-        name,
-        minutes,
-        group,
-        count: questions.length,
-      }))}
+      practice={FREE_MOCKS.map(practiceInfo)}
       courses={cards.length ? cards : data.courses.slice(0, 8)}
       total={data.courses.length}
       pinned={pinned}

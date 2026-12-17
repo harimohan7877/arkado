@@ -182,7 +182,7 @@ export default function SocialFab({
         aria-label="Contact and Social Channels"
       >
         {!open && (
-          <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-full bg-stone-900/90 text-white text-xs font-bold shadow-lg backdrop-blur-sm border border-white/10 group-hover:bg-stone-900 transition">
+          <span className="hidden sm:group-hover:inline-flex sm:group-focus-visible:inline-flex items-center px-3 py-1.5 rounded-full bg-stone-900/90 text-white text-xs font-bold shadow-lg backdrop-blur-sm border border-white/10 group-hover:bg-stone-900 transition">
             Chat Support
           </span>
         )}

@@ -6,7 +6,7 @@ export type Attempt = {
   review: number[];
   version: string;
 };
-export type Summary = { score: number; maximum: number; date: number };
+export type Summary = { accuracy?:number; version?:string; score: number; maximum: number; date: number };
 export function mockVersion(mock: FreeMock) {
   const content = JSON.stringify(mock.questions);
   let hash = 0;

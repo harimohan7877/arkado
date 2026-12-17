@@ -1,51 +1,135 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { readLocal, saveLocal, type Summary } from "@/lib/study-progress";
 import { studentCopy } from "@/lib/student-ui";
-import { useSettings } from "@/lib/store-hooks";
+import { progressFor, recommend, type Practice } from "@/lib/practice-dashboard";
+import type { Settings } from "@/lib/store-types";
+import PracticeBadge, { Glyph } from "./PracticeBadge";
+import { isPaperCbtKey, parsePaperCbt } from "@/lib/free-mocks/papers";
 
-type Practice = { id: string; name: string; minutes: number; group: string; count: number };
 export default function PracticeList({
   mocks,
+  settings,
   compact = false,
+  exam = "",
 }: {
   mocks: Practice[];
+  settings: Settings | null;
   compact?: boolean;
+  exam?: string;
 }) {
   const [filter, setFilter] = useState("all");
-  const [progress, setProgress] = useState<
-    Record<string, { active: boolean; score: Summary | null }>
-  >({});
-  const { settings } = useSettings();
+  const [group, setGroup] = useState("");
+  const [progress, setProgress] = useState<Record<string, ReturnType<typeof progressFor>>>({});
   const copy = studentCopy(settings);
-  useEffect(() => {
-    const sync = () =>
-      setProgress(
-        Object.fromEntries(
-          mocks.map(({ id }) => [
-            id,
-            {
-              active: !!readLocal("attempt:" + id, null),
-              score: readLocal<Summary | null>("score:" + id, null),
-            },
-          ])
-        )
-      );
-    sync();
-    window.addEventListener("pageshow", sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("pageshow", sync);
-      window.removeEventListener("storage", sync);
-    };
+  const sync = useCallback(() => {
+    const now = Date.now();
+    setProgress(
+      Object.fromEntries(
+        mocks.map((m) => [
+          m.id,
+          progressFor(
+            m,
+            readLocal("attempt:" + m.id, null),
+            readLocal<Summary | null>("score:" + m.id, null),
+            now
+          ),
+        ])
+      )
+    );
   }, [mocks]);
-  const entries = mocks.filter(
-    (m) =>
-      filter === "all" || (filter === "done" ? !!progress[m.id]?.score : !progress[m.id]?.score)
-  );
+  useEffect(() => {
+    const load = () => sync();
+    load();
+    window.addEventListener("pageshow", load);
+    window.addEventListener("storage", load);
+    return () => {
+      window.removeEventListener("pageshow", load);
+      window.removeEventListener("storage", load);
+    };
+  }, [sync]);
+  useEffect(() => {
+    const deadlines = Object.values(progress).flatMap((p) =>
+      p.active && p.deadline ? [p.deadline] : []
+    );
+    if (!deadlines.length) return;
+    const timer = setTimeout(
+      sync,
+      Math.min(86400000, Math.max(1, Math.min(...deadlines) - Date.now()))
+    );
+    return () => clearTimeout(timer);
+  }, [progress, sync]);
+  const active = new Set(mocks.filter((m) => progress[m.id]?.active).map((m) => m.id));
+  const papers =
+    compact && exam && !group
+      ? [
+          ...new Map(
+            Object.entries(settings?.paper_cbts ?? {}).flatMap(([key, value]) => {
+              if (!isPaperCbtKey(key) || key.split(":")[1] !== exam) return [];
+              const p = parsePaperCbt(value);
+              return p ? [[p.href, p] as const] : [];
+            })
+          ).values(),
+        ].slice(0, 2)
+      : [];
+  const entries = compact
+    ? recommend(mocks, exam, active, group).slice(0, 3 - papers.length)
+    : mocks.filter(
+        (m) =>
+          filter === "all" || (filter === "done" ? !!progress[m.id]?.score : !progress[m.id]?.score)
+      );
+  const grid = compact ? "lg:grid-cols-3" : "lg:grid-cols-2";
+  const card =
+    "flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 sm:gap-5 sm:min-h-[265px] shadow-[0_3px_12px_#29160605] transition hover:border-orange-400 hover:shadow-md focus-visible:outline-2 focus-visible:outline-orange-700 sm:p-5";
+  const action =
+    "flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-linear-to-r from-[#bb4400] to-[#b63c04] px-3 text-base font-bold text-white transition hover:brightness-90";
+  function heading(label: string, title: string) {
+    return (
+      <span className="flex items-center gap-3 lg:gap-4">
+        <PracticeBadge group={label} />
+        <span className="min-w-0">
+          <span className="block text-[13px] lg:text-sm font-bold uppercase tracking-wide text-orange-800">
+            {label}
+          </span>
+          <strong className="mt-1 block text-[20px] sm:text-xl lg:text-[24px] leading-[1.17] tracking-tight text-stone-950 [overflow-wrap:anywhere]">
+            {title}
+          </strong>
+        </span>
+      </span>
+    );
+  }
   return (
     <>
+      {compact && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[26px] max-[360px]:text-[22px] font-bold tracking-tight text-stone-950 sm:text-4xl">
+              {copy.practice}
+            </h2>
+            <Link
+              href="/free-mock-tests"
+              prefetch={false}
+              className="inline-flex min-h-11 shrink-0 items-center text-sm sm:text-lg font-bold text-orange-800"
+            >
+              {copy.view_all_tests} →
+            </Link>
+          </div>
+          <div className="mt-1 flex gap-1 overflow-x-auto pb-1 sm:mt-5 sm:gap-3">
+            {["", ...new Set(mocks.map((m) => m.group))].map((g) => (
+              <button
+                type="button"
+                key={g}
+                aria-pressed={g === group}
+                onClick={() => setGroup(g)}
+                className="min-h-9 sm:min-h-11 shrink-0 rounded-full border border-stone-200 px-2 min-[380px]:px-2.5 text-xs min-[380px]:text-[13px] sm:text-base font-medium hover:border-stone-500 aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white sm:px-5"
+              >
+                {g || copy.all}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {!compact && (
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           {(["all", "done", "new"] as const).map((mode, i) => (
@@ -67,7 +151,7 @@ export default function PracticeList({
                     saveLocal("attempt:" + id, null);
                     saveLocal("score:" + id, null);
                   }
-                  setProgress({});
+                  sync();
                   setFilter("all");
                 }
               }}
@@ -77,36 +161,66 @@ export default function PracticeList({
           )}
         </div>
       )}
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {entries.map((m) => {
-          const p = progress[m.id];
+
+      <ul className={"mt-3 grid gap-3 sm:mt-7 sm:grid-cols-2 sm:gap-5 " + grid}>
+        {papers.map((p) => (
+          <li key={p.href}>
+            <a href={p.href} className={card}>
+              {heading(copy.exam_papers, p.title)}
+              {p.language && <span className="text-sm uppercase text-stone-600">{p.language}</span>}
+              <span className={action + " mt-auto"}>{copy.try_demo} →</span>
+            </a>
+          </li>
+        ))}
+        {entries.map((m, i) => {
+          const p = progress[m.id],
+            score = p?.score;
+          const label = p?.active
+            ? copy.resume
+            : p?.deadline
+              ? copy.view_score
+              : score
+                ? copy.retake_test
+                : copy.start_test;
           return (
-            <li key={m.id}>
-              <Link
-                href={"/free-mock-tests/" + m.id}
-                prefetch={false}
-                className="flex h-full flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-4 hover:border-amber-800"
-              >
-                <span className="flex justify-between text-xs font-bold uppercase tracking-wide text-amber-900">
-                  {m.group}
-                  <span>↗</span>
+            <li
+              key={m.id}
+              className={
+                compact && !group && i + papers.length >= 2 ? "hidden min-w-0 lg:block" : "min-w-0"
+              }
+            >
+              <Link href={"/free-mock-tests/" + m.id} prefetch={false} className={card}>
+                {heading(m.group, m.name)}
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] min-[380px]:ml-[76px] sm:ml-0 sm:mt-auto sm:text-base text-stone-800">
+                  <span className="flex items-center gap-2">
+                    <Glyph path="M6 3h8l4 4v14H6ZM14 3v5h4M9 12h6m-6 4h4" />
+                    {m.count} {copy.questions}
+                  </span>
+                  <span className="flex items-center gap-2 border-l border-stone-200 pl-4">
+                    <Glyph path="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2" />
+                    {m.minutes} {copy.minutes_short}
+                  </span>
                 </span>
-                <strong>{m.name}</strong>
-                <span className="mt-auto text-sm text-stone-600">
-                  {m.count} questions · {m.minutes} min
-                </span>
-                {p?.active && <b className="text-sm text-amber-900">{copy.resume}</b>}
-                {p?.score && Number.isFinite(p.score.score) && Number.isFinite(p.score.maximum) && (
-                  <span className="text-sm text-emerald-800">
-                    {copy.results} {Number(p.score.score.toFixed(2))}/{p.score.maximum}
+                {score && (
+                  <span className="text-sm font-medium text-stone-700">
+                    {copy.results} {Number(score.score.toFixed(2))}/{score.maximum}
+                    {Number.isFinite(score.accuracy) && (
+                      <>
+                        {" "}
+                        · {copy.accuracy} {score.accuracy}%
+                      </>
+                    )}
                   </span>
                 )}
+                <span className={action + " mt-auto"}>
+                  {label} <span aria-hidden="true">{score && !p.deadline ? "↻" : "→"}</span>
+                </span>
               </Link>
             </li>
           );
         })}
       </ul>
-      {!entries.length && (
+      {!entries.length && !papers.length && (
         <p role="status" className="py-3 text-sm">
           {copy.no_tests}
         </p>

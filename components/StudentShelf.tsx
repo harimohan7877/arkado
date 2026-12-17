@@ -1,6 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import PracticeList from "./PracticeList";
+import { Glyph } from "./PracticeBadge";
+import type { Practice } from "@/lib/practice-dashboard";
+import { useState, useEffect, useRef } from "react";
 import type { Course, Category, Settings } from "@/lib/store-types";
 import { matchesText, searchTerms } from "@/lib/discovery";
 import { studentCopy } from "@/lib/student-ui";
@@ -29,16 +32,22 @@ export function RecentKit({ id }: { id: string }) {
 }
 
 export function StudentShelf({
+  practice,
   index,
   settings,
 }: {
+  practice: Practice[];
   index: [string, string][];
   settings: Settings | null;
 }) {
+  const config = settings?.homepage?.discovery_hero;
+  const personal = config?.personal !== false;
+  const [open, setOpen] = useState(false);
+  const picker = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState("");
   type Shelf = {
     key: string;
-    kits: Pick<Course, "id" | "slug" | "title">[];
+    kits: Pick<Course, "id" | "slug" | "title" | "cover_image">[];
     total: number;
     failed?: boolean;
   };
@@ -47,6 +56,7 @@ export function StudentShelf({
   const [exam, setExam] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => {
+    if (!personal) return;
     const load = () => {
       const ids = readLocal<string[]>("recent", []);
       setRecent(Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, 4) : []);
@@ -59,15 +69,15 @@ export function StudentShelf({
       window.removeEventListener("pageshow", load);
       window.removeEventListener("storage", load);
     };
-  }, []);
+  }, [personal]);
   const terms = searchTerms(filter);
-  const choices = terms.length
-    ? index.filter(([id, name]) => id === exam || matchesText(name, terms))
-    : index;
-  const selected = index.find(([id]) => id === exam);
-  const key = selected
-    ? "exam=" + encodeURIComponent(selected[0])
-    : recent.map((id) => "recent=" + encodeURIComponent(id)).join("&");
+  const choices = terms.length ? index.filter(([, name]) => matchesText(name, terms)) : index;
+  const selected = personal ? index.find(([id]) => id === exam) : undefined;
+  const key = !personal
+    ? ""
+    : selected
+      ? "exam=" + encodeURIComponent(selected[0])
+      : recent.map((id) => "recent=" + encodeURIComponent(id)).join("&");
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
@@ -85,88 +95,144 @@ export function StudentShelf({
   }, [key]);
   const ready = key && response?.key === key ? response : null;
   const kits = ready?.kits ?? [];
-  if (!index.length) return null;
+  const choose = (id: string) => {
+    setExam(id);
+    saveLocal("exam", id || null);
+    picker.current?.close();
+    setFilter("");
+  };
+  if (!personal && config?.practice_enabled === false) return null;
   return (
-    <section className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="my-exam" className="font-bold">
-          {copy.saved}
-        </label>
-        {index.length > 30 && (
-          <input
-            type="search"
-            aria-label={copy.filter_exam}
-            placeholder={copy.filter_exam}
-            className="min-h-11 min-w-0 max-w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
-            maxLength={80}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        )}
-        <select
-          id="my-exam"
-          value={selected ? exam : ""}
-          onChange={(e) => {
-            setFilter("");
-            setExam(e.target.value);
-            saveLocal("exam", e.target.value);
-          }}
-          className="min-h-11 max-w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
-        >
-          <option value="">{choices.length ? copy.choose : copy.empty}</option>
-          {choices.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        {selected && (
-          <Link
-            href={
-              "/free-mock-tests?q=" +
-              encodeURIComponent(selected[1].replace(/\b20\d\d\b/g, "").trim())
-            }
-            className="text-sm font-bold text-amber-900 underline"
-          >
-            {copy.mock_label} →
-          </Link>
-        )}
-        {(selected || recent.length > 0) && (
-          <button
-            className="min-h-11 text-sm underline"
-            onClick={() => {
-              setFilter("");
-              setRecent([]);
-              setExam("");
-              saveLocal("exam", null);
-              saveLocal("recent", null);
-            }}
-          >
-            {copy.clear}
-          </button>
-        )}
-      </div>
-      {key && !ready && <p role="status">{copy.loading}</p>}
-      {ready?.failed && <p role="alert">{copy.search_error}</p>}
-      {!!kits.length && (
+    <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      {personal && index.length > 0 && (
         <>
-          <h2 className="my-3 text-lg font-bold">{copy.recent}</h2>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {kits.slice(0, 6).map((k) => (
-              <Link
-                key={k.id}
-                prefetch={false}
-                className="rounded-xl border border-stone-200 p-3 text-sm hover:border-amber-700"
-                href={"/course/" + (k.slug || k.id)}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpen(true);
+              picker.current?.showModal();
+            }}
+            className="mb-3 sm:mb-8 flex min-h-11 sm:min-h-14 w-full items-center gap-3 lg:gap-5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-left text-sm font-medium hover:border-orange-600 sm:text-lg"
+          >
+            <span className="text-orange-700">
+              <Glyph size={22} path="M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4M12 12l9-9m-4 1v3h3" />
+            </span>
+            <span className="flex-1 truncate">{selected?.[1] || copy.choose}</span>
+            <Glyph path="m6 9 6 6 6-6" />
+          </button>
+          <dialog
+            aria-label={copy.saved}
+            ref={picker}
+            onClose={() => {
+              setOpen(false);
+              setFilter("");
+            }}
+            className="fixed inset-0 m-auto w-[min(92vw,32rem)] rounded-2xl bg-white p-4 shadow-xl backdrop:bg-black/40"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <strong>{copy.choose}</strong>
+              <button
+                type="button"
+                aria-label={copy.close_picker}
+                className="size-11 text-2xl"
+                onClick={() => picker.current?.close()}
               >
-                {k.title}
-              </Link>
+                ×
+              </button>
+            </div>
+            <input
+              autoFocus
+              type="search"
+              className="mb-2 min-h-12 w-full rounded-xl border border-stone-300 px-3"
+              aria-label={copy.filter_exam}
+              placeholder={copy.filter_exam}
+              value={filter}
+              maxLength={80}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <div className="max-h-[48dvh] overflow-y-auto">
+              {!filter && (
+                <button
+                  type="button"
+                  className="min-h-11 w-full px-3 text-left font-bold text-orange-800"
+                  onClick={() => choose("")}
+                >
+                  {copy.clear_exam}
+                </button>
+              )}
+              {open &&
+                choices.map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={id === exam}
+                    onClick={() => choose(id)}
+                    className="min-h-12 w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-stone-100 aria-pressed:bg-orange-50 aria-pressed:font-bold"
+                  >
+                    {name}
+                  </button>
+                ))}
+              {!choices.length && (
+                <p role="status" className="p-3">
+                  {copy.empty}
+                </p>
+              )}
+            </div>
+          </dialog>
+        </>
+      )}
+      {config?.practice_enabled !== false && (
+        <PracticeList
+          key={selected?.[0] || "all"}
+          exam={selected?.[0]}
+          settings={settings}
+          mocks={practice}
+          compact
+        />
+      )}
+      {key && !ready && (
+        <p role="status" className="mt-4">
+          {copy.loading}
+        </p>
+      )}
+      {ready?.failed && <p role="alert">{copy.search_error}</p>}
+      {kits.length > 0 && (
+        <>
+          <div className="mb-2 mt-6 flex items-center justify-between">
+            <h2 className="text-[22px] font-bold tracking-tight sm:text-3xl">
+              {selected ? copy.exam_kits : copy.recent}
+            </h2>
+            {!selected && (
+              <details className="relative">
+                <summary
+                  aria-label={copy.history_options}
+                  className="grid size-11 cursor-pointer list-none place-items-center tracking-widest"
+                >
+                  •••
+                </summary>
+                <button
+                  type="button"
+                  className="absolute right-0 z-10 min-h-12 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-4 text-sm shadow-lg"
+                  onClick={() => {
+                    setRecent([]);
+                    saveLocal("recent", null);
+                  }}
+                >
+                  {copy.clear}
+                </button>
+              </details>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {kits.slice(0, selected ? 6 : 3).map((k) => (
+              <KitTile key={k.id} kit={k} />
             ))}
           </div>
-          {ready && ready.total > 6 && (
+          {selected && ready && ready.total > 6 && (
             <Link
               href={"/course/" + (kits[0].slug || kits[0].id) + "#choose-kits"}
-              className="inline-block py-3 font-semibold text-amber-900"
+              className="inline-block py-3 font-semibold text-orange-800"
             >
               {copy.builder} ({ready.total}) →
             </Link>
@@ -176,7 +242,44 @@ export function StudentShelf({
     </section>
   );
 }
-
+function KitTile({ kit }: { kit: Pick<Course, "id" | "title" | "slug" | "cover_image"> }) {
+  const [failed, setFailed] = useState(false);
+  const [title, ...rest] = kit.title.split(/\s*[:：]\s*|\s+[—-]\s+/);
+  return (
+    <Link
+      href={"/course/" + (kit.slug || kit.id)}
+      aria-label={kit.title}
+      title={kit.title}
+      prefetch={false}
+      className="flex min-w-0 items-center gap-3 lg:gap-5 rounded-xl border border-stone-200 bg-white p-3 lg:p-4 hover:border-orange-500"
+    >
+      <span className="grid h-20 w-14 lg:h-28 lg:w-20 shrink-0 place-items-center overflow-hidden rounded-md bg-orange-50 text-orange-800">
+        {kit.cover_image && !failed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            loading="lazy"
+            decoding="async"
+            width={48}
+            height={64}
+            className="size-full object-contain"
+            alt=""
+            src={kit.cover_image}
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <Glyph size={24} path="M4 4h6l2 2 2-2h6v16h-6l-2 1-2-1H4ZM12 6v15" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <strong className="line-clamp-2 text-base lg:text-xl leading-tight">{title}</strong>
+        <span className="mt-1 line-clamp-2 text-sm lg:text-base leading-tight text-stone-600">
+          {rest.join(" · ")}
+        </span>
+      </span>
+      <Glyph path="m9 6 6 6-6 6" />
+    </Link>
+  );
+}
 export function HomeExtras({
   courses,
   categories,

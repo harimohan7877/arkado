@@ -50,9 +50,4 @@ export function listPaperCbts(registry?: PaperCbtRegistry) {
   return [...entries.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
-export function paginationNumbers(current: number, total: number): (number | "start-gap" | "end-gap")[] {
-  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 3) return [1, 2, 3, 4, "end-gap", total];
-  if (current >= total - 2) return [1, "start-gap", total - 3, total - 2, total - 1, total];
-  return [1, "start-gap", current - 1, current, current + 1, "end-gap", total];
-}
+export { paginationNumbers } from "../pagination";

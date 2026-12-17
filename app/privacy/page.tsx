@@ -48,6 +48,23 @@ export default function PrivacyPolicyPage() {
           {privacyText}
         </div>
 
+        <div className="mt-6 bg-stone-50 p-6 sm:p-8 rounded-2xl border border-stone-200 text-stone-800 text-sm leading-relaxed">
+          <h2 className="font-bold text-stone-900 text-base mb-2">
+            Instagram Comment-to-DM System
+          </h2>
+          <p>
+            Our Instagram comment-to-DM system for @arkado2026 stores only your
+            Instagram user ID and comment ID for up to 30 days, solely to avoid
+            sending duplicate automated messages. We never store your Instagram
+            password, payment details, or private message contents beyond what
+            is needed to reply to your request. See our{" "}
+            <a className="font-bold underline" href="/data-deletion">
+              Data Deletion Instructions
+            </a>{" "}
+            to request deletion sooner.
+          </p>
+        </div>
+
         <div className="mt-8 p-6 bg-stone-100 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <h3 className="font-bold text-stone-900 text-base">

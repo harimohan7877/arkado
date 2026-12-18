@@ -1,3 +1,4 @@
+import {savedKits} from "./catalog-snapshot";
 import { sanitizePublicCourse } from "./public-course";
 import { commerceEvent } from "@/lib/commerce-events";
 import { readFile, writeFile, mkdir } from "fs/promises";
@@ -386,9 +387,9 @@ const PRODUCT_READ_MS = 1500;
 let snapshotIndex: Promise<Map<string, Record<string, unknown>>> | undefined;
 
 async function snapshotProduct(id: string) {
-  snapshotIndex ??= readFile(join(process.cwd(), "data/courses.json"), "utf8").then(raw => {
+  snapshotIndex ??= savedKits().then(rows => {
     const index = new Map<string, Record<string, unknown>>();
-    for (const row of JSON.parse(raw)) {
+    for (const row of rows) {
       if (!row.is_active) continue;
       const item = sanitizePublicCourse({ ...row, cover_image: coverToR2(row.cover_image) });
       for (const key of [row.id, row.slug]) {
@@ -428,9 +429,9 @@ export async function readPublicProduct(id: string) {
 const readPublicCatalogPage = unstable_cache(
   async (offset: number) => {
     const started = performance.now();
-    const { data, error, status } = await supabaseAdmin
+    const { data, error, status, count } = await supabaseAdmin
       .from("marketplace_products")
-      .select(PUBLIC_PRODUCT_COLUMNS)
+      .select(PUBLIC_PRODUCT_COLUMNS, offset === 0 ? {count:"exact"} : {})
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
@@ -447,9 +448,9 @@ const readPublicCatalogPage = unstable_cache(
       throw error;
     }
     console.info(JSON.stringify(metrics));
-    return (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceKit(row)));
+    return { rows: (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceKit(row))), count };
   },
-  ["arkado-public-catalog-v5"],
+  ["arkado-public-catalog-v6"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 
@@ -480,24 +481,33 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
     publicCatalogRead = (async () => {
       if (Date.now() >= publicCatalogRetryAt) {
         try {
-          const courses = [];
+          // Count on the first request avoids speculative reads beyond the last page.
+          const first = await readPublicCatalogPage(0);
+          const courses = [...first.rows];
           const started = performance.now();
-          for (let offset = 0; ; offset += PUBLIC_CATALOG_PAGE_SIZE) {
-            if (performance.now() - started > 6000) throw new Error("Catalogue read deadline exceeded");
-            const page = await readPublicCatalogPage(offset);
-            courses.push(...page);
-            if (page.length < PUBLIC_CATALOG_PAGE_SIZE) break;
+          const total = first.count;
+          let offset = PUBLIC_CATALOG_PAGE_SIZE;
+          while (total == null ? courses.length === offset : offset < total) {
+            if (performance.now() - started > 18000) throw new Error("Catalog deadline");
+            const offsets = [offset];
+            if (total != null) {
+              while (offsets.length < 3 && offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE < total)
+                offsets.push(offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE);
+            }
+            const pages = await Promise.all(offsets.map(start => readPublicCatalogPage(start)));
+            for (const page of pages) courses.push(...page.rows);
+            offset += offsets.length * PUBLIC_CATALOG_PAGE_SIZE;
           }
-          // An empty primary result is authoritative. Never revive unpublished kits.
+          if ((total != null && courses.length !== total) ||
+              new Set(courses.map(c => c.id)).size !== courses.length)
+            throw new Error("Catalog page mismatch");
           return courses;
-        } catch {
+        } catch (error) {
+          console.warn("catalog_fallback", error instanceof Error && error.message.startsWith("Catalog ") ? error.message : "page read failed");
           if(generation===catalogGeneration) publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
         }
       }
-      const fallback = await getStoreData<Record<string, any>[]>(
-        "courses", "data/courses.json", [], { skipPrimaryCourseRead: true },
-      );
-      const rows = fallback.map(sanitizePublicCourse);
+      const rows = await savedKits();
       fallbackCatalogs.add(rows);
       return rows;
     })().then(rows=>{
@@ -573,9 +583,9 @@ export async function getStoreData<T>(
   key: string,
   localFilePath: string,
   defaultValue: T,
-  options?: { freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; skipPrimaryCourseRead?: boolean; onRead?: (info: ReadInfo) => void },
+  options?: { freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; onRead?: (info: ReadInfo) => void },
 ): Promise<T> {
-  const cacheKey = options?.skipPrimaryCourseRead ? "public_courses_fallback" : key;
+  const cacheKey = key;
   const remember = (data: unknown, source: StoreSource) => {
     const timestamp = Date.now();
     if (!options?.adminOrderView) SERVER_STORE_CACHE[cacheKey] = {data, source, timestamp};
@@ -588,7 +598,7 @@ export async function getStoreData<T>(
   }
 
   // 1. PRIMARY DUAL-READ: Supabase Relational Tables (Direct SQL queries, indexed, sub-millisecond)
-  if (key === "courses" && !options?.skipPrimaryCourseRead) {
+  if (key === "courses") {
     try {
       // Supabase caps server-side max rows at 1000 per request — paginate
       // with .range() so catalogs larger than 1000 products are fully read.
@@ -793,7 +803,6 @@ export async function getStoreData<T>(
   try {
     const colToFetch = KEY_COLUMN_MAP[key] || "openrouter_key, gemini_key, claude_key, openai_key";
     const query = supabaseAdmin.from("admin_settings").select(`id, ${colToFetch}` as any).limit(1);
-    if (options?.skipPrimaryCourseRead) query.abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS));
     const { data: rawRow } = await query.maybeSingle();
 
     const adminRow = rawRow as Record<string, any> | null;
@@ -975,7 +984,6 @@ function toMarketplaceKitRow(course: StoredStudyKit) {
 function invalidateCatalogue() {
   revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
   delete SERVER_STORE_CACHE.courses;
-  delete SERVER_STORE_CACHE.public_courses_fallback;
   clearWarmCatalog();
   delete SERVER_STORE_CACHE.featured_exams;
   for (const path of ["/api/courses", "/api/search-suggest", "/exams", "/sitemap.xml", "/"]) {
@@ -1127,7 +1135,6 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
   try {
     if (key === "courses" || key === "featured_exams") {
       if (key === "courses") {
-        delete SERVER_STORE_CACHE.public_courses_fallback;
         clearWarmCatalog();
         revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
       }

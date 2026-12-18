@@ -1,3 +1,4 @@
+import {savedKits} from "./catalog-snapshot";
 import { unstable_cache } from "next/cache";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -8,25 +9,18 @@ import type { StudyKit } from "./store-types";
 
 // Reuse one refresh per warm worker, even for different queries.
 // Never put a partial read into the shared commerce catalog.
-let snapshot: Promise<Partial<StudyKit>[]> | undefined;
+
 let tree: Promise<Tree[]> | undefined;
-function localKits() {
-  return (snapshot ??= readFile(join(process.cwd(), "data/courses.json"), "utf8").then((raw) =>
-    (JSON.parse(raw) as StudyKit[])
-      .filter((c) => c.is_active)
-      .map((c) => ({ ...c, cover_image: coverToR2(c.cover_image) }))
-  ));
-}
 function localTree() {
   return (tree ??= readFile(join(process.cwd(), "data/categories.json"), "utf8").then((raw) =>
     (JSON.parse(raw) as Tree[]).map((c) => ({ ...c, logo_url: coverToR2(c.logo_url) }))
   ));
 }
 
-async function bounded<T>(read: Promise<T>, fallback: () => Promise<T>) {
+async function bounded<T>(read: Promise<T>, fallback: () => Promise<T>, ms = 750) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback()), 750);
+    timer = setTimeout(() => resolve(fallback()), ms);
   });
   try {
     return await Promise.race([read, deadline]);
@@ -95,8 +89,8 @@ export async function searchSource() {
     bounded<Partial<StudyKit>[]>(getPublicCatalog(), () => {
       mark();
       partialCatalog = true;
-      return localKits();
-    }),
+      return savedKits();
+    }, 1250),
     searchTree(mark),
     bounded(
       getPublicSettings().then((s) => s.paper_cbts),

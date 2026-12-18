@@ -60,11 +60,14 @@ describe("public catalog reads", () => {
       .mockResolvedValueOnce({ data: Array.from({ length: 300 }, () => ({ id: "partial" })) })
       .mockResolvedValueOnce({ error: { code: "402" } });
 
-    expect(await getPublicCatalog()).toEqual([{ id: "legacy" }]);
+    const saved = await getPublicCatalog();
+    expect(saved).toHaveLength(4702);
+    expect(new Set(saved.map(row=>row.id)).size).toBe(4702);
+    expect(saved.every(row=>row.is_active && !row.drive_url && !row.file_url)).toBe(true);
     const { isFallbackCatalog } = await import("@/lib/store-data");
     expect(isFallbackCatalog(await getPublicCatalog())).toBe(true);
     expect(db.from.mock.calls.map(([table]) => table)).toEqual([
-      "marketplace_products", "marketplace_products", "admin_settings",
+      "marketplace_products", "marketplace_products",
     ]);
   });
 });
@@ -90,4 +93,30 @@ it("returns to primary at the retry deadline and respects an empty active catalo
   } finally {
     clock.mockRestore();
   }
+});
+
+it("reads 4702 rows once across concurrent consumers, in at most three parallel pages", async () => {
+  let active = 0, peak = 0;
+  const offsets: number[] = [];
+  const select = {
+    order: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
+    range: async (offset: number) => {
+      offsets.push(offset);
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return {
+        count: offset === 0 ? 4702 : null,
+        data: Array.from({length: Math.min(300, 4702 - offset)}, (_, i) => ({ id: String(offset+i) })),
+      };
+    },
+  };
+  db.from.mockReturnValue({select: () => select});
+  const [a,b] = await Promise.all([getPublicCatalog(),getPublicCatalog()]);
+  expect(a).toBe(b);
+  expect(a).toHaveLength(4702);
+  expect(a[4701].id).toBe("4701");
+  expect(peak).toBe(3);
+  expect(offsets).toEqual(Array.from({length:16},(_,i)=>300*i));
 });

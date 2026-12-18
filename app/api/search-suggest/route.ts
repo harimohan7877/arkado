@@ -1,3 +1,4 @@
+import {filterKits,readFilters} from "@/lib/kit-filters";
 import { KIT_PAGE_SIZE } from "@/lib/pagination";
 import { prefixInitial } from "@/lib/discovery";
 import { NextResponse } from "next/server";
@@ -39,11 +40,12 @@ export async function GET(request: Request) {
     if (cache?.hit) return NextResponse.json(cache.hit, { headers });
     const {
       values: [catalog, tree, registry],
-      degraded,
+      degraded, partialCatalog,
     } = await searchSource();
     const index = getSearchIndex(catalog);
     function result(words: string[]) {
-      const courses = index.find(words);
+      const found = index.find(words);
+      const courses = view === "grid" ? filterKits(found,readFilters(params)) : found;
       const { mocks, mockTotal } = searchMocks(words, registry);
       const { categories, exams } = directory(
         tree,
@@ -101,7 +103,7 @@ export async function GET(request: Request) {
     }
     const response = isPrefix ? { ...data, prefixes } : data;
     if (!degraded) cache?.publish?.(response);
-    return NextResponse.json(degraded ? { ...response, degraded } : response, {
+    return NextResponse.json(degraded ? { ...response, degraded, partialCatalog } : response, {
       headers: degraded ? { "Cache-Control": "public, s-maxage=15" } : headers,
     });
   } catch {

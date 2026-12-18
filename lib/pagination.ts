@@ -10,8 +10,8 @@ export function paginationNumbers(
   return [1, "start-gap", current - 1, current, current + 1, "end-gap", total];
 }
 
-export function kitPageHref(query: string, page: number) {
-  const params = new URLSearchParams();
+export function kitPageHref(query: string, page: number, filters = "") {
+  const params = new URLSearchParams(filters);
   if (query) params.set("q", query);
   if (page > 1) params.set("page", String(page));
   return "/search" + (params.size ? "?" + params : "") + "#kits";

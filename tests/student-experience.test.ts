@@ -17,6 +17,7 @@ import { finalItemPrice } from "@/lib/sale-pricing";
 vi.mock("@/lib/store-data", () => ({
   coverToR2: (url:string)=>url,
   getPublicCatalog: vi.fn(),
+  isFallbackCatalog: vi.fn(() => false),
   readAdminKit: vi.fn(),
   getStoreData: vi.fn(),
   saveCatalogueCourse: vi.fn(),
@@ -38,6 +39,16 @@ async function search(query: string) {
   return (await GET(new Request("http://localhost/api/search-suggest?" + query))).json();
 }
 describe("Student discovery", () => {
+  it("filters and sorts before pagination and leaves suggestions alone", async () => {
+    const kits = Array.from({length: 50}, (_, i) => ({
+      ...kit, id: String(i), title: i % 2 ? "NTPC Full Mock Tests" : "NTPC Notes", price: i + 1,
+    }));
+    vi.mocked(getPublicCatalog).mockResolvedValue(kits);
+    const grid = await search("view=grid&kind=mock&sort=high&page=2");
+    expect(grid.total).toBe(25);
+    expect(grid.kits.map((k: typeof kit) => k.price)).toEqual([2]);
+    expect((await search("q=ntpc&kind=mock")).total).toBe(50);
+  });
   it("does not revive an inactive pinned product or expose the order download", () => {
     const config = { featured_exams: [off, kit], new_arrivals: [off, kit] };
     for (const build of [buildFeaturedCourses, buildNewArrivalCourses]) {

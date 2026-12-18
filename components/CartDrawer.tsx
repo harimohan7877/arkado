@@ -83,6 +83,24 @@ export default function CartDrawer({
 
   const whatsappSupportNumber = support.whatsapp_support;
 
+  async function signInWithGoogle() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      sessionStorage.setItem("arkadoCheckoutReturn", location.pathname + location.search);
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: location.origin + "/auth/callback" },
+      });
+      if (error) throw error;
+    } catch {
+      setAuthBusy(false);
+      setAuthError("Google sign-in unavailable. Use email or continue as a guest.");
+      try { sessionStorage.removeItem("arkadoCheckoutReturn"); } catch {}
+    }
+  }
+
   const handleDrawerClose = () => {
     setAuthPassword("");
     setErrorMsg("");
@@ -531,6 +549,10 @@ export default function CartDrawer({
                 </p>
               </div>
 
+              <button type="button" disabled={authBusy} onClick={signInWithGoogle}
+                className="w-full min-h-11 rounded-xl border border-stone-300 font-bold text-sm hover:bg-stone-50">
+                Continue with Google
+              </button>
               {authNotice && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-md text-xs text-emerald-800 font-semibold">
                   {authNotice}
@@ -586,7 +608,7 @@ export default function CartDrawer({
                   {authMode === "login" && (
                     <p className="text-xs text-right mt-1.5">
                       <a
-                        href={`https://wa.me/${whatsappSupportNumber.replace(/\D/g, "")}?text=${encodeURIComponent("Hello Arkado! I forgot my account password. Please help me reset it.")}`}
+                        href="/auth/reset"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-amber-800 font-bold hover:underline"
@@ -848,6 +870,7 @@ export default function CartDrawer({
               <span className="text-2xl font-black text-slate-900">₹{subtotal}</span>
             </div>
 
+            <p className="mb-3 text-xs text-stone-600">Choose UPI, card or net banking on PhonePe, subject to availability.</p>
             <div className="flex gap-2 w-full">
               <button
                 type="button"

@@ -48,6 +48,7 @@ export default function AuthPage() {
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
+      sessionStorage.removeItem("arkadoCheckoutReturn");
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -319,7 +320,7 @@ export default function AuthPage() {
                 </div>
                 <p className="text-[11px] text-right mt-1.5">
                   <a
-                    href={`${DEFAULT_SETTINGS.social.whatsapp_url}?text=${encodeURIComponent("Hello Arkado! I forgot my account password. Please help me reset it.")}`}
+                    href="/auth/reset"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-amber-800 font-bold hover:underline"

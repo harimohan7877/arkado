@@ -1,5 +1,7 @@
 "use client";
 
+import {KitFilters} from "@/components/KitFilters";
+import {readFilters} from "@/lib/kit-filters";
 import { KIT_PAGE_SIZE, paginationNumbers, kitPageHref } from "@/lib/pagination";
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,14 +21,16 @@ function SearchPageInner() {
   const params = useSearchParams();
   const q = (params.get("q") || "").slice(0, 100);
   const page = Math.max(1, Math.min(10000, Math.floor(Number(params.get("page"))) || 1));
-  const data = useDiscovery(q, page);
+  const filters = readFilters(params);
+  const encoded = new URLSearchParams(filters).toString();
+  const data = useDiscovery(q, page, true, false, encoded);
   const { kits: results, loading } = data;
   const router = useRouter();
   const pages = Math.max(1, Math.ceil(data.total / KIT_PAGE_SIZE));
-  const outOfRange = !loading && !data.failed && page > pages;
+  const outOfRange = !loading && !data.failed && !data.partialCatalog && page > pages;
   useEffect(() => {
-    if (outOfRange) router.replace(kitPageHref(q, pages));
-  }, [outOfRange, pages, q, router]);
+    if (outOfRange) router.replace(kitPageHref(q, pages, encoded));
+  }, [outOfRange, pages, q, router, encoded]);
   // Global cart — survives page navigation (persisted to localStorage)
   const { items: cart, isOpen: isCartOpen, addToCart, removeItem, openCart, closeCart } = useCart();
   const { settings } = useSettings();
@@ -65,7 +69,7 @@ function SearchPageInner() {
             ) : (
               <>
                 {data.total.toLocaleString("en-IN")} {copy.kit_count}
-                {pages > 1 && (
+                {pages > 1 && page <= pages && (
                   <span className="ml-3 border-l border-stone-300 pl-3">
                     {copy.page_label} {page} / {pages}
                   </span>
@@ -75,6 +79,9 @@ function SearchPageInner() {
           </p>
         </div>
 
+        {data.partialCatalog && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          Showing a saved catalog. Some kits and prices may be out of date. <button className="font-bold underline" onClick={()=>location.reload()}>Refresh</button>
+        </p>}
         <form action="/search" method="GET" className="mb-6 flex max-w-2xl">
           <input
             name="q"
@@ -93,9 +100,11 @@ function SearchPageInner() {
           >
             <SearchIcon size={18} />
           </button>
+          {Object.entries(filters).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
         </form>
+        <KitFilters value={filters} onChange={next=>router.replace(kitPageHref(q,1,new URLSearchParams(next).toString()),{scroll:false})}/>
 
-        {!data.failed && page === 1 && (
+        {!encoded && !data.failed && page === 1 && (
           <div className="mb-4 grid gap-2">
             <MockLinks data={data} />
           </div>
@@ -143,14 +152,14 @@ function SearchPageInner() {
             ))}
           </div>
         )}
-        {!loading && !data.failed && !outOfRange && pages > 1 && (
+        {!loading && !data.failed && !outOfRange && pages > 1 && page <= pages && (
           <nav aria-label={copy.kit_pages} className="mt-8 border-t border-stone-200 pt-5">
             <div className="flex items-center justify-center gap-1 sm:gap-2">
               {paginationNumbers(page, pages).map((n) =>
                 typeof n === "number" ? (
                   <Link
                     key={n}
-                    href={kitPageHref(q, n)}
+                    href={kitPageHref(q, n, encoded)}
                     onNavigate={() => {
                       document.getElementById("kits")?.focus({ preventScroll: true });
                       window.scrollTo({ top: 0, behavior: "instant" });

@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getPublicCatalog, getStoreData, coverToR2 } from "./store-data";
+import { isFallbackCatalog, getPublicCatalog, getStoreData, coverToR2 } from "./store-data";
 import { getPublicSettings } from "./home-data";
 import type { Tree } from "./search-directory";
 import type { StudyKit } from "./store-types";
@@ -87,12 +87,14 @@ function searchTree(mark: () => void) {
 
 export async function searchSource() {
   let degraded = false;
+  let partialCatalog = false;
   const mark = () => {
     degraded = true;
   };
   const values = await Promise.all([
     bounded<Partial<StudyKit>[]>(getPublicCatalog(), () => {
       mark();
+      partialCatalog = true;
       return localKits();
     }),
     searchTree(mark),
@@ -104,5 +106,6 @@ export async function searchSource() {
       }
     ),
   ]);
-  return { values, degraded };
+  partialCatalog ||= isFallbackCatalog(values[0]);
+  return { values, degraded: degraded || partialCatalog, partialCatalog };
 }

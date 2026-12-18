@@ -6,6 +6,7 @@ import Image from "next/image";
 import { preload } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import {AddKit,SamplePreview} from "@/components/KitActions";
 import CartNavbar from "@/components/CartNavbar";
 import type { CourseBundle } from "@/lib/store-types";
 import Navbar from "@/components/Navbar";
@@ -774,11 +775,12 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
 
               <div className="space-y-2.5">
                 {(sample || demo) && <div className="grid gap-2">
-                {sample && <a href={course.sample_pdf_url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 text-sm font-bold">Open Sample PDF ↗</a>}
+                {sample && <SamplePreview url={course.sample_pdf_url!}/>}
                 {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
                 {paper && subject && <a href={subject} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
               <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
+              {!course.id.startsWith("bundle-") && <AddKit kit={course}/>}
               <button
                   onClick={() => handleBuyNow(course)}
                   className="w-full py-4 rounded-2xl bg-amber-800 hover:bg-amber-900 text-white font-black text-sm transition shadow-md hidden lg:flex items-center justify-center gap-2 cursor-pointer active:scale-98"

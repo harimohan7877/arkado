@@ -1,5 +1,7 @@
 "use client";
 
+import {KitFilters} from "@/components/KitFilters";
+import {filterKits,type Filters} from "@/lib/kit-filters";
 import { useState, useEffect, useMemo, use } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,7 +32,10 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
 
   const [category, setCategory] = useState<Category | null>(initialCategory ?? null);
   const [exams, setExams] = useState<Exam[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [catalog, setCourses] = useState<Course[]>([]);
+  const [filters,setFilters] = useState<Filters>({});
+  const courses = useMemo(()=>filterKits(catalog,filters),[catalog,filters]);
+  const examIds = useMemo(()=>new Set(courses.flatMap(c=>[String(c.exam_id),c.id,c.slug,c.id.replace(/^bundle-exam-/,"")])),[courses]);
   const [bundleLimit, setBundleLimit] = useState(12);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -81,9 +86,9 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
         (exam.short_name && exam.short_name.toLowerCase().includes(q)) ||
         (exam.board && exam.board.toLowerCase().includes(q));
 
-      return matchesSearch;
+      return matchesSearch && (!Object.keys(filters).some(key=>key!=="sort") || examIds.has(String(exam.id)));
     });
-  }, [exams, searchQuery]);
+  }, [exams, searchQuery, filters, examIds]);
 
   // Find courses matching this category or its exams
   const matchedCourses = useMemo(() => {
@@ -160,7 +165,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
     );
   }
 
-  const activeCount = courses.filter((c) => c.is_active !== false).length;
+  const activeCount = catalog.filter((c) => c.is_active !== false).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-stone-50">
@@ -276,15 +281,18 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shadow-2xs flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  {loading ? "Loading…" : filteredExams.length + " Active Exams"}
+                  {loading ? "Exam directory" : filteredExams.length + " Active Exams"}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* EXAMS GRID */}
+          <KitFilters value={filters} onChange={next=>{setFilters(next);setBundleLimit(12)}}/>
+          {filters.sort && matchedCourses.length > 0 && <a href="#filtered-kits" className="mb-3 inline-block text-sm font-bold text-amber-900 underline">View sorted kits ({matchedCourses.length}) ↓</a>}
           {loading ? (
-            <p className="text-sm text-stone-600 py-4" role="status">Loading exams…</p>
+            <div role="status" aria-label="Loading exams" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({length:8},(_,i)=><div key={i} className="h-48 rounded-2xl bg-stone-100 motion-safe:animate-pulse"/>)}
+            </div>
           ) : filteredExams.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-stone-100 text-stone-400 mx-auto flex items-center justify-center">
@@ -292,11 +300,12 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               </div>
               <h3 className="text-sm font-bold text-stone-800">No exams match your filter</h3>
               <p className="text-xs text-stone-500">
-                Try clearing your search query.
+                Try clearing your search and kit filters.
               </p>
               <button
                 onClick={() => {
                   setSearchQuery("");
+                  setFilters({});
                 }}
                 className="text-xs text-amber-700 font-bold hover:underline"
               >
@@ -364,7 +373,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                            ● Selection Kit Available • ₹{applySale(matchedCourse.price, getSalePct(settings))}
+                            ● Study kit available • ₹{applySale(matchedCourse.price, getSalePct(settings))}
                           </span>
                         )}
                         {exam.status && (
@@ -408,7 +417,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               <div>
                 <h2 className="text-lg font-black text-stone-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
-                  Available Study Bundles ({matchedCourses.length})
+                  <span id="filtered-kits" className="scroll-mt-36">Available Study Kits ({matchedCourses.length})</span>
                 </h2>
                 <p className="text-xs text-stone-500 mt-0.5">
                   Choose a subject book or a full mock test pack.

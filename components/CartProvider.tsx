@@ -27,6 +27,7 @@ function readStoredCart(): CourseBundle[] {
 interface CartContextValue {
   items: CourseBundle[];
   isOpen: boolean;
+  appendKit: (course: CourseBundle) => void;
   /** Buy-now flow: one course per order — replaces the cart and opens it. */
   addToCart: (course: CourseBundle) => void;
   checkoutSelection: (courses: CourseBundle[]) => void;
@@ -41,15 +42,21 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: React.ReactNode }) {
   // Restore only after hydration so the server and the mobile cart badge agree.
   const [items, setItems] = useState<CourseBundle[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
   const [restored, setRestored] = useState(false);
   useEffect(() => {
     const restore = () => {
-      setItems(readStoredCart());
+      const stored = readStoredCart();
+      setItems(stored);
+      try {
+        const resume = sessionStorage.getItem("arkadoResumeCart");
+        sessionStorage.removeItem("arkadoResumeCart");
+        if (stored.length && resume === location.pathname + location.search) setIsOpen(true);
+      } catch { /* Storage blocked. The cart is still usable in memory. */ }
       setRestored(true);
     };
     restore();
   }, []);
-  const [isOpen, setIsOpen] = useState(false);
 
   // Persist every change (no setState here — effect only writes out)
   useEffect(() => {
@@ -60,6 +67,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       // storage full/blocked — cart still works for this session
     }
   }, [items, restored]);
+
+  const appendKit = useCallback((course: CourseBundle) => {
+    setItems(prev => prev.some(item => item.id === course.id || item.bundle_items?.includes(course.id))
+      ? prev : [...prev,course]);
+  }, []);
 
   const addToCart = useCallback((course: CourseBundle) => {
     setItems([course]);
@@ -82,7 +94,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, isOpen, addToCart, removeItem, clear, openCart, closeCart, checkoutSelection }}
+      value={{ appendKit, items, isOpen, addToCart, removeItem, clear, openCart, closeCart, checkoutSelection }}
     >
       {children}
     </CartContext.Provider>

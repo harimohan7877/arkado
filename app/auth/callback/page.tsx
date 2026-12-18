@@ -26,6 +26,13 @@ export default function AuthCallback() {
         console.error("Storage error:", e);
       }
 
+      const checkout = sessionStorage.getItem("arkadoCheckoutReturn");
+      sessionStorage.removeItem("arkadoCheckoutReturn");
+      if (checkout && checkout.startsWith("/") && new URL(checkout, location.origin).origin === location.origin) {
+        sessionStorage.setItem("arkadoResumeCart", checkout);
+        window.location.replace(checkout);
+        return;
+      }
       const returnTo = sessionStorage.getItem("returnTo") || "/dashboard";
       sessionStorage.removeItem("returnTo");
       window.location.replace(returnTo);

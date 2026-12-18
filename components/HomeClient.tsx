@@ -191,7 +191,7 @@ export default function HomeClient({
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
                 <h2 className="section-title">{allProductsTitle}</h2>
                 <span className="text-xs text-stone-500 font-medium">
-                  {total} {total === 1 ? "bundle" : "bundles"}
+                  {visibleProducts.length} shown
                 </span>
               </div>
             </div>
@@ -221,7 +221,7 @@ export default function HomeClient({
                     />
                   ))}
                 </div>
-                {total>visibleProducts.length && <div className="mt-5 text-center"><Link href="/search" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl bg-stone-900 px-6 text-sm font-bold text-white">{allProductsTitle} ({total}) →</Link></div>}
+                {total>visibleProducts.length && <div className="mt-5 text-center"><Link href="/search" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl bg-stone-900 px-6 text-sm font-bold text-white">View all study kits →</Link></div>}
               </>
             )}
           </section>

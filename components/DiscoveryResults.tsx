@@ -6,8 +6,8 @@ import { searchKey, localSearch, rememberSearch, empty, type Results } from "@/l
 import { useSettings } from "@/lib/store-hooks";
 import { studentCopy } from "@/lib/student-ui";
 
-export function useDiscovery(query: string, page = 0, enabled = true, directory = false) {
-  const key = enabled ? searchKey(query, page, directory) : "";
+export function useDiscovery(query: string, page = 0, enabled = true, directory = false, filters = "") {
+  const key = enabled ? searchKey(query, page, directory) + (page && filters ? "&" + filters : "") : "";
   const [state, setState] = useState<{ key: string; data: Results }>();
   const [attempt, retry] = useState(0);
   useEffect(() => {

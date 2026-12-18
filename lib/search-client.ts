@@ -12,6 +12,7 @@ export type Results = {
   suggestion: string;
   failed?: boolean;
   degraded?: boolean;
+  partialCatalog?: boolean;
 };
 export const empty: Results = {
   kits: [],

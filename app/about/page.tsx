@@ -48,6 +48,7 @@ export default function AboutPage() {
         <h1 className="text-3xl sm:text-4xl font-black text-stone-900">
           {title}
         </h1>
+        <p className="mt-3 text-sm text-stone-700">ARKADO · Udyam Registration No. <strong>UDYAM-RJ-11-0091114</strong></p>
         <p className="text-sm text-stone-500 mt-2">
           {subtitle}
         </p>

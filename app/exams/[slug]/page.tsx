@@ -3,6 +3,7 @@ import Link from "next/link";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
+import {ExamKitGrid} from "@/components/KitFilters";
 import KitBuilder from "@/components/KitBuilder";
 
 import Navbar from "@/components/CartNavbar";
@@ -204,7 +205,7 @@ export default async function ExamPage({ params }: PageProps) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <ExamKitGrid kits={courses.map(({title,language,badge,price})=>({title,language,badge,price}))}>
               {courses.map((course) => {
                 const price = applySaleServer(course.price, salePct);
                 const cover = course.cover_image || exam.logo_url;
@@ -253,7 +254,7 @@ export default async function ExamPage({ params }: PageProps) {
                   </Link>
                 );
               })}
-            </div>
+            </ExamKitGrid>
           )}
         </section>
       </main>

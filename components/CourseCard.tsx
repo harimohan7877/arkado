@@ -1,5 +1,6 @@
 "use client";
 
+import {AddKit} from "./KitActions";
 import { kitCbt } from "@/lib/free-mocks/papers";
 import {studentCopy} from "@/lib/student-ui";
 import {useSettings} from "@/lib/store-hooks";
@@ -263,6 +264,7 @@ export default function CourseCard({
             </>
           )}
 
+          {style.button_layout !== "hidden" && !course.id.startsWith("bundle-") && <AddKit kit={course}/> }
           {style.show_instant_access && (
             <div className="flex items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-800">
               <ZapIcon size={10} className="shrink-0" />

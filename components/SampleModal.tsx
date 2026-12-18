@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import Image from "next/image";
-import type { CourseBundle } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import { getExamLabel } from "@/lib/exam-labels";
 import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import {
@@ -15,10 +15,10 @@ import {
 } from "@/components/icons";
 
 interface SampleModalProps {
-  course: CourseBundle | null;
+  course: StudyKit | null;
   isOpen: boolean;
   onClose: () => void;
-  onBuyNow: (course: CourseBundle) => void;
+  onBuyNow: (course: StudyKit) => void;
 }
 
 export default function SampleModal({

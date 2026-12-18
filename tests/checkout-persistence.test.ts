@@ -13,7 +13,7 @@ vi.mock("@/lib/phonepe", () => ({
 vi.mock("@/lib/store-data", () => ({
   getStoreData: async (key: string) => key === "orders" ? [] : {},
   setStoreData: db.write,
-  readCheckoutKits: async (ids: string[]) => ids.map(id => ({id, title:"Study", price:49, drive_url:""})),
+  readCheckoutKits: async (ids: string[]) => ids.map(id => ({id, title:"Study", basePrice:49, deliveryUrl:""})),
 }));
 
 const checkout = (bundle = false) => POST(new NextRequest("https://example.test/api/payment/phonepe/create-order", {

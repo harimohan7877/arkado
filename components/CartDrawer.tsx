@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
-import type { CourseBundle } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import { getExamLabel } from "@/lib/exam-labels";
 import {studentCopy} from "@/lib/student-ui";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
@@ -24,7 +24,7 @@ import {
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  cartItems: CourseBundle[];
+  cartItems: StudyKit[];
   onRemoveItem: (id: string) => void;
 }
 

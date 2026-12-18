@@ -4,7 +4,7 @@ import PracticeList from "./PracticeList";
 import { Glyph } from "./PracticeBadge";
 import type { Practice } from "@/lib/practice-dashboard";
 import { useState, useEffect, useRef } from "react";
-import type { Course, Category, Settings } from "@/lib/store-types";
+import type { StudyKit, Category, Settings } from "@/lib/store-types";
 import { matchesText, searchTerms } from "@/lib/discovery";
 import { studentCopy } from "@/lib/student-ui";
 import { getWhatsAppChannel } from "@/lib/public-social-links";
@@ -47,7 +47,7 @@ export function StudentShelf({
   const [filter, setFilter] = useState("");
   type Shelf = {
     key: string;
-    kits: Pick<Course, "id" | "slug" | "title" | "cover_image">[];
+    kits: Pick<StudyKit, "id" | "slug" | "title" | "cover_image">[];
     total: number;
     failed?: boolean;
   };
@@ -243,7 +243,7 @@ export function StudentShelf({
     </section>
   );
 }
-function KitTile({ kit }: { kit: Pick<Course, "id" | "title" | "slug" | "cover_image"> }) {
+function KitTile({ kit }: { kit: Pick<StudyKit, "id" | "title" | "slug" | "cover_image"> }) {
   const [failed, setFailed] = useState(false);
   const [title, ...rest] = kit.title.split(/\s*[:：]\s*|\s+[—-]\s+/);
   return (
@@ -286,7 +286,7 @@ export function HomeExtras({
   categories,
   settings,
 }: {
-  courses: Course[];
+  courses: StudyKit[];
   categories: Category[];
   settings: Settings | null;
 }) {
@@ -294,7 +294,7 @@ export function HomeExtras({
   const config = settings?.homepage?.discovery_hero;
   const upcoming = list(config?.upcoming_ids)
     .map((id) => courses.find((k) => k.id === id || k.slug === id))
-    .filter((k): k is Course => !!k)
+    .filter((k): k is StudyKit => !!k)
     .slice(0, 8);
   const states = categories.filter((c) => list(config?.state_ids).includes(c.id));
   const reviews = (config?.testimonials || "")

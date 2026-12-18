@@ -14,7 +14,7 @@ it("reads only requested IDs and excludes inactive and unpriced kits", async () 
     { id: "three", is_active: true, sale_price: null },
   ] });
   expect(await readCheckoutKits(["one", "two", "three", "one"])).toEqual([
-    { id: "one", title: "Test", price: 49, drive_url: "fixture" },
+    { id: "one", title: "Test", basePrice: 49, deliveryUrl: "fixture" },
   ]);
   expect(query.in).toHaveBeenCalledWith("id", ["one", "two", "three"]);
   expect(query.eq).toHaveBeenCalledWith("is_active", true);

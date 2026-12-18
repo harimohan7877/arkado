@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import type { CourseBundle } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import { BundleCardStyle } from "@/lib/store-types";
 import { ArrowRightIcon } from "@/components/icons";
 import CourseCard from "./CourseCard";
 
 interface FeaturedGridProps {
   title: string;
-  courses: CourseBundle[];
-  onBuyNow: (course: CourseBundle) => void;
+  courses: StudyKit[];
+  onBuyNow: (course: StudyKit) => void;
   viewAllHref?: string;
   accent?: "red" | "amber";
   cardStyle?: BundleCardStyle;

@@ -3,7 +3,7 @@
 import { useId, useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Course, Category, Exam } from "@/lib/store-types";
+import { StudyKit, Category, Exam } from "@/lib/store-types";
 import { examSlug } from "@/lib/exam-slug";
 import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import { SearchIcon, CloseIcon, ChevronRightIcon, ArrowRightIcon, SparklesIcon } from "@/components/icons";
@@ -97,7 +97,7 @@ export default function SearchBar({
     router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   };
 
-  const handleSelectCourse = (course: Course) => {
+  const handleSelectCourse = (course: StudyKit) => {
     setIsOpen(false);
     if (onSelectResult) onSelectResult();
     router.push(`/course/${course.slug || course.id}`);
@@ -317,7 +317,7 @@ export default function SearchBar({
                             onClick={() => handleSelectCourse(c)}
                             className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-stone-50 transition text-left cursor-pointer group border border-transparent hover:border-stone-200"
                           >
-                            {/* Course Cover Mini Thumbnail */}
+                            {/* Kit cover */}
                             <div className="relative w-11 h-14 rounded-lg overflow-hidden bg-stone-100 shrink-0 border border-stone-200">
                               {c.cover_image ? (
                                 <Image

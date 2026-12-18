@@ -330,7 +330,7 @@ const PUBLIC_CATALOG_RETRY_DELAY_MS = 60_000;
 const PUBLIC_PRODUCT_COLUMNS =
   "id,title,description,sale_price,price,is_active,cover_image,language,exam_name,group_name,type,pages";
 
-function mapMarketplaceProduct(p: Record<string, any>) {
+function mapMarketplaceKit(p: Record<string, any>) {
   let meta: Record<string, any> = {};
   if (p.description) {
     try {
@@ -359,7 +359,7 @@ function mapMarketplaceProduct(p: Record<string, any>) {
 /** Checkout uses canonical cart IDs and only current primary rows. No public snapshot. */
 export async function readCheckoutKits(ids: string[]) {
   const unique = [...new Set(ids)];
-  const kits: Array<{id: string; title: string; price: number; drive_url: string}> = [];
+  const kits: Array<{ id: string; title: string; basePrice: number; deliveryUrl: string }> = [];
   const signal = AbortSignal.timeout(6000);
   for (let start = 0; start < unique.length; start += 20) {
     const batch = unique.slice(start, start + 20);
@@ -372,10 +372,10 @@ export async function readCheckoutKits(ids: string[]) {
       .retry(false);
     if (error || !data) throw new Error("Checkout catalog unavailable");
     for (const row of data) {
-      const price = Number(row.sale_price);
-      if (!row.is_active || !Number.isFinite(price) || price <= 0) continue;
-      const kit = mapMarketplaceProduct(row);
-      kits.push({ id: String(kit.id), title: kit.title, price, drive_url: kit.drive_url });
+      const basePrice = Number(row.sale_price);
+      if (!row.is_active || !Number.isFinite(basePrice) || basePrice <= 0) continue;
+      const kit = mapMarketplaceKit(row);
+      kits.push({ id: String(kit.id), title: kit.title, basePrice, deliveryUrl: kit.drive_url });
     }
   }
   return kits;
@@ -414,7 +414,7 @@ export async function readPublicProduct(id: string) {
     if (!error) {
       // A successful miss can be a slug alias. Never revive a hidden product.
       if (!data) return null;
-      const course = mapMarketplaceProduct(data);
+      const course = mapMarketplaceKit(data);
       return course.is_active ? sanitizePublicCourse(course) : undefined;
     }
   } catch {
@@ -447,7 +447,7 @@ const readPublicCatalogPage = unstable_cache(
       throw error;
     }
     console.info(JSON.stringify(metrics));
-    return (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceProduct(row)));
+    return (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceKit(row)));
   },
   ["arkado-public-catalog-v5"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
@@ -512,13 +512,13 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
 }
 
 /** Admin CRUD must never edit a stale snapshot. Old slug URLs retain their fallback. */
-export async function readAdminKit(id: string): Promise<StoredCourse | null | undefined> {
+export async function readAdminKit(id: string): Promise<StoredStudyKit | null | undefined> {
   try {
     const { data, error } = await supabaseAdmin.from("marketplace_products")
       .select("*").eq("id", id).abortSignal(AbortSignal.timeout(PRODUCT_READ_MS)).retry(false).maybeSingle();
     if (error) return undefined;
-    if (data) return mapMarketplaceProduct(data);
-    const catalog = await getStoreData<StoredCourse[] | null>(
+    if (data) return mapMarketplaceKit(data);
+    const catalog = await getStoreData<StoredStudyKit[] | null>(
       "courses", "data/courses.json", null, { freshPrimaryCourses: true }
     );
     return catalog ? (catalog.find(kit => kit.slug === id) ?? null) : undefined;
@@ -618,7 +618,7 @@ export async function getStoreData<T>(
 
       if (options?.freshPrimaryCourses && !pErr && !products.length) return [] as unknown as T;
       if (!pErr && Array.isArray(products) && products.length > 0) {
-        const courses = products.map(mapMarketplaceProduct);
+        const courses = products.map(mapMarketplaceKit);
 
         remember(courses, "primary");
         return courses as unknown as T;
@@ -947,17 +947,21 @@ export async function patchStoreSettings(patch: Record<string, unknown>) {
   return null;
 }
 
-type StoredCourse = { id: string; [key: string]: unknown };
+type StoredStudyKit = { id: string; [key: string]: unknown };
 
-function toMarketplaceCourse(course: StoredCourse) {
+function toMarketplaceKitRow(course: StoredStudyKit) {
+  const basePrice = typeof course.price === "number" ? course.price : 99;
+  const listPrice = typeof course.original_price === "number"
+    ? course.original_price
+    : typeof course.price === "number" ? course.price : 999;
   return {
     id: String(course.id),
     title: course.title || "",
     exam_name: course.exam_board || course.exam_id || "",
     group_name: course.category || "",
     type: course.badge || "notes",
-    price: typeof course.original_price === "number" ? course.original_price : (typeof course.price === "number" ? course.price : 999),
-    sale_price: typeof course.price === "number" ? course.price : 99,
+    price: listPrice,
+    sale_price: basePrice,
     pages: typeof course.pages_count === "string" ? parseInt(course.pages_count.replace(/\D/g, "")) || 0 : (course.pages_count || 0),
     language: course.language || "हिन्दी (Hindi)",
     drive_url: course.drive_url || "",
@@ -979,7 +983,7 @@ function invalidateCatalogue() {
   }
 }
 
-async function invalidateCoursePages(courses: StoredCourse[]) {
+async function invalidateCoursePages(courses: StoredStudyKit[]) {
   const paths = new Set<string>();
   const examIds = new Set<string>();
   for (const course of courses) {
@@ -1002,8 +1006,8 @@ async function invalidateCoursePages(courses: StoredCourse[]) {
   for (const path of paths) revalidatePath(path);
 }
 
-export async function createCatalogueCourse(course: StoredCourse) {
-  const { error } = await supabaseAdmin.from("marketplace_products").insert(toMarketplaceCourse(course));
+export async function createCatalogueCourse(course: StoredStudyKit) {
+  const { error } = await supabaseAdmin.from("marketplace_products").insert(toMarketplaceKitRow(course));
   if (error?.code === "23505") return false;
   if (error) throw error;
   invalidateCatalogue();
@@ -1011,15 +1015,15 @@ export async function createCatalogueCourse(course: StoredCourse) {
   return true;
 }
 
-export async function saveCatalogueCourse(course: StoredCourse, previous?: StoredCourse) {
+export async function saveCatalogueCourse(course: StoredStudyKit, previous?: StoredStudyKit) {
   const { error } = await supabaseAdmin.from("marketplace_products")
-    .upsert(toMarketplaceCourse(course), { onConflict: "id" });
+    .upsert(toMarketplaceKitRow(course), { onConflict: "id" });
   if (error) throw error;
   invalidateCatalogue();
   await invalidateCoursePages(previous ? [previous, course] : [course]);
 }
 
-export async function deleteCatalogueCourse(course: StoredCourse) {
+export async function deleteCatalogueCourse(course: StoredStudyKit) {
   const { error } = await supabaseAdmin.from("marketplace_products").delete().eq("id", course.id);
   if (error) throw error;
   invalidateCatalogue();
@@ -1034,12 +1038,12 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
 
   // 1. PRIMARY DUAL-WRITE: Write to relational tables (marketplace_products / marketplace_groups)
   if (key === "courses" && Array.isArray(data)) {
-    const courses = data as StoredCourse[];
+    const courses = data as StoredStudyKit[];
     if (courses.length === 0 || courses.some((course) => !String(course?.id ?? "").trim())) {
       throw new Error("A catalogue update must contain courses with stable IDs.");
     }
 
-    const rows = courses.map(toMarketplaceCourse);
+    const rows = courses.map(toMarketplaceKitRow);
     const { error: upsertError } = await supabaseAdmin
       .from("marketplace_products")
       .upsert(rows, { onConflict: "id" });

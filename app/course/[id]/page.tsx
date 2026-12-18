@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import CourseDetailClient from "./CourseDetailClient";
-import type { CourseBundle } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import { sanitizePublicCourse } from "@/lib/home-data";
 import {
   getSiteUrl,
@@ -107,7 +107,7 @@ export default async function CoursePage({ params }: PageProps) {
   const siteUrl = getSiteUrl();
   let jsonLd: Record<string, unknown> | null = null;
   let breadcrumbLd: Record<string, unknown> | null = null;
-  let priceCourse: CourseBundle | null = null;
+  let priceCourse: StudyKit | null = null;
   let displayPrice = 0;
   let initialSalePct=0;
   const id = await resolveId(params);
@@ -197,7 +197,7 @@ export default async function CoursePage({ params }: PageProps) {
     breadcrumbLd = null;
   }
 
-  const initialCourse: CourseBundle | null =
+  const initialCourse: StudyKit | null =
     priceCourse && priceCourse.is_active !== false && [priceCourse.id, priceCourse.slug].includes(id)
       ? sanitizePublicCourse(priceCourse)
       : null;

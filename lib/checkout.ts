@@ -72,8 +72,8 @@ export async function validateCheckoutOrder(
 
     const ids = items.flatMap(item => item.productId.startsWith("bundle-")
       ? (item.bundle_items ?? []).map(String) : [item.productId]);
-    const courses = await readCheckoutKits(ids);
-    const courseMap = new Map(courses.map(kit => [kit.id, kit]));
+    const checkoutKits = await readCheckoutKits(ids);
+    const kitsById = new Map(checkoutKits.map(kit => [kit.id, kit]));
 
     const lines: ValidatedCheckoutLine[] = [];
     let computedTotal = 0;
@@ -86,7 +86,7 @@ export async function validateCheckoutOrder(
         const kitIds: string[] = Array.isArray(reqItem.bundle_items)
           ? reqItem.bundle_items.map(String)
           : [];
-        const kits = kitIds.map(kid => courseMap.get(kid)).filter(kit => kit !== undefined);
+        const kits = kitIds.map(kid => kitsById.get(kid)).filter(kit => kit !== undefined);
         if (!kits.length || kits.length !== kitIds.length || new Set(kitIds).size !== kitIds.length) {
           return {
             isValid: false,
@@ -97,30 +97,30 @@ export async function validateCheckoutOrder(
           };
         }
         const kitSum = kits.reduce(
-          (s, k) => s + applySale(k.price, salePct),
+          (s, k) => s + applySale(k.basePrice, salePct),
           0
         );
-        const serverPrice = Math.max(
+        const payablePrice = Math.max(
           1,
           Math.round(kitSum * (1 - bundleDiscPct / 100))
         );
-        computedTotal += serverPrice * qty;
+        computedTotal += payablePrice * qty;
         lines.push({
           id: itemId,
           title: String(
-            reqItem.title || courseMap.get(itemId)?.title || kits[0]?.title || "Full Bundle"
+            reqItem.title || kitsById.get(itemId)?.title || kits[0]?.title || "Full Bundle"
           ),
-          price: serverPrice,
+          price: payablePrice,
           drive_url: "",
           bundle_items: kits.map(k => ({
             id: k.id,
             title: k.title,
-            drive_url: k.drive_url || "",
+            drive_url: k.deliveryUrl || "",
           })),
         });
       } else {
-        const mp = courseMap.get(itemId);
-        if (!mp) {
+        const kit = kitsById.get(itemId);
+        if (!kit) {
           return {
             isValid: false,
             totalAmount: 0,
@@ -129,13 +129,13 @@ export async function validateCheckoutOrder(
             error: `Product ${itemId} not found in catalog.`,
           };
         }
-        const linePrice = applySale(mp.price, salePct);
-        computedTotal += linePrice * qty;
+        const payablePrice = applySale(kit.basePrice, salePct);
+        computedTotal += payablePrice * qty;
         lines.push({
           id: itemId,
-          title: mp.title,
-          price: linePrice,
-          drive_url: mp.drive_url || "",
+          title: kit.title,
+          price: payablePrice,
+          drive_url: kit.deliveryUrl || "",
         });
       }
     }

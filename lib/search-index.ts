@@ -1,6 +1,6 @@
-import type { Course } from "./store-types";
+import type { StudyKit } from "./store-types";
 import { kitText, matchesNormalized, exactWords, normalizeSearch } from "./discovery";
-type RecordRow = Partial<Course>;
+type RecordRow = Partial<StudyKit>;
 const cache = new WeakMap<RecordRow[], ReturnType<typeof build>>();
 function build(catalogue: RecordRow[]) {
   const all = catalogue

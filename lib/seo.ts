@@ -1,5 +1,5 @@
 import { cache } from "react";
-import type { CourseBundle } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import type { Category, Exam } from "@/lib/store-types";
 import { examSlug, findExamBySlug } from "@/lib/exam-slug";
 import { readPublicProduct, getPublicCatalog, getStoreData, readStorefrontSettings } from "@/lib/store-data";
@@ -19,10 +19,10 @@ export function getSiteUrl(): string {
 }
 
 /** Server-side fetch of the public course catalog. Never throws. */
-export async function fetchCoursesServer(): Promise<CourseBundle[]> {
+export async function fetchCoursesServer(): Promise<StudyKit[]> {
   try {
     const data = await getPublicCatalog();
-    return data.filter(c => c.is_active) as CourseBundle[];
+    return data.filter(c => c.is_active) as StudyKit[];
   } catch {
     return [];
   }
@@ -36,12 +36,12 @@ export async function fetchCoursesServer(): Promise<CourseBundle[]> {
  * Cached per-request so generateMetadata + page share one lookup.
  */
 export const fetchSingleCourseServer = cache(
-  async (id: string): Promise<CourseBundle | undefined> => {
+  async (id: string): Promise<StudyKit | undefined> => {
     const product = await readPublicProduct(id);
-    if (product !== null) return product as CourseBundle | undefined;
+    if (product !== null) return product as StudyKit | undefined;
     // Fallback: slug aliases need the full catalog scan. (Exam ids are
     // deliberately NOT resolved here — see findCourseById.)
-    const courses = await getPublicCatalog() as CourseBundle[];
+    const courses = await getPublicCatalog() as StudyKit[];
     return findCourseById(courses.filter((course) => course.is_active !== false), id);
   }
 );
@@ -96,9 +96,9 @@ export function findExamById(exams: Exam[], id: string): Exam | undefined {
  * exam (e.g. /course/5004 served the MTS Maths book with Maths JSON-LD
  * and canonical, HTTP 200, instead of redirecting to /exams/ssc-mts). */
 export function findCourseById(
-  courses: CourseBundle[],
+  courses: StudyKit[],
   id: string
-): CourseBundle | undefined {
+): StudyKit | undefined {
   const clean = id.toLowerCase().trim();
   return (
     courses.find((c) => c.slug === id || c.id === id) ||

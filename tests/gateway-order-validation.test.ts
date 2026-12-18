@@ -17,7 +17,9 @@ vi.mock("@/lib/store-data", () => ({
     if (key === "courses") return mockData.courses;
     return [];
   },
-  readCheckoutKits: async () => mockData.courses,
+  readCheckoutKits: async () => mockData.courses.map(kit => ({
+    id: kit.id, title: kit.title, basePrice: kit.price, deliveryUrl: kit.drive_url,
+  })),
   setStoreData: vi.fn(),
 }));
 

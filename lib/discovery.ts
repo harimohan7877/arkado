@@ -1,4 +1,4 @@
-import type { Course } from "./store-types";
+import type { StudyKit } from "./store-types";
 
 const aliases: Record<string, string> = {
   रेलवे: "railway",
@@ -44,7 +44,7 @@ export function matchesNormalized(normalized: string, terms: string[]) {
     exactWords.has(t) ? (" " + normalized + " ").includes(" " + t + " ") : normalized.includes(t)
   );
 }
-export function kitText(c: Partial<Course>) {
+export function kitText(c: Partial<StudyKit>) {
   const text = [
     c.title,
     c.slug,
@@ -68,7 +68,7 @@ export function indexedText(text: string) {
   const original = normalizeSearch(text, false);
   return normalized === original ? normalized : normalized + " " + original;
 }
-export function matchesKit(c: Partial<Course>, terms: string[]) {
+export function matchesKit(c: Partial<StudyKit>, terms: string[]) {
   return matchesNormalized(kitText(c), terms);
 }
 

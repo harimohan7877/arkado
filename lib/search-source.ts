@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { getPublicCatalog, getStoreData, coverToR2 } from "./store-data";
 import { getPublicSettings } from "./home-data";
 import type { Tree } from "./search-directory";
-import type { Course } from "./store-types";
+import type { StudyKit } from "./store-types";
 
 // Reuse one refresh per warm worker, even for different queries.
 // Never put a partial read into the shared commerce catalog.
-let snapshot: Promise<Partial<Course>[]> | undefined;
+let snapshot: Promise<Partial<StudyKit>[]> | undefined;
 let tree: Promise<Tree[]> | undefined;
 function localKits() {
   return (snapshot ??= readFile(join(process.cwd(), "data/courses.json"), "utf8").then((raw) =>
-    (JSON.parse(raw) as Course[])
+    (JSON.parse(raw) as StudyKit[])
       .filter((c) => c.is_active)
       .map((c) => ({ ...c, cover_image: coverToR2(c.cover_image) }))
   ));
@@ -91,7 +91,7 @@ export async function searchSource() {
     degraded = true;
   };
   const values = await Promise.all([
-    bounded<Partial<Course>[]>(getPublicCatalog(), () => {
+    bounded<Partial<StudyKit>[]>(getPublicCatalog(), () => {
       mark();
       return localKits();
     }),

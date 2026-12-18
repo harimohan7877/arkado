@@ -6,7 +6,7 @@ import PracticePreview from "./PracticePreview";
 import { studentCopy, validSample } from "@/lib/student-ui";
 import { categoryIconFor } from "@/lib/category-icons";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
-import type { Category, Course, Settings } from "@/lib/store-types";
+import type { Category, StudyKit, Settings } from "@/lib/store-types";
 
 const action =
   "inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-center text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98]";
@@ -27,7 +27,7 @@ export default function SearchHero({
 }: {
   settings: Settings | null;
   categories: Category[];
-  sampleCourse?: Course;
+  sampleCourse?: StudyKit;
 }) {
   const copy = studentCopy(settings);
   const config = settings?.homepage?.discovery_hero;

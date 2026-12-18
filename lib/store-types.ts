@@ -46,7 +46,8 @@ export interface Exam {
   updated_at: string;
 }
 
-export interface Course {
+/** Storefront catalog record, with historical API and snapshot field names. */
+export interface StudyKit {
   id: string;
   exam_id: string;
   title: string;
@@ -311,5 +312,6 @@ export interface Settings {
   updated_at: string;
 }
 
-/** Historical UI alias for a catalog item, including single kits. */
-export type CourseBundle = Course;
+/** Compatibility types for existing UI consumers. */
+export type Course = StudyKit;
+export type CourseBundle = StudyKit;

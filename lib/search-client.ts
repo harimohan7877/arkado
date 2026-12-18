@@ -1,9 +1,9 @@
 import { prefixInitial } from "@/lib/discovery";
-import type { Category, Course, Exam } from "./store-types";
+import type { Category, StudyKit, Exam } from "./store-types";
 import { normalizeSearch } from "./discovery";
 
 export type Results = {
-  kits: Course[];
+  kits: StudyKit[];
   exams: Exam[];
   categories: Category[];
   mocks: { id: string; name: string; href: string }[];

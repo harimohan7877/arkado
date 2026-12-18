@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useCart } from "./CartProvider";
-import type { Course } from "@/lib/store-types";
+import type { StudyKit } from "@/lib/store-types";
 import { finalItemPrice, useSiteSale } from "@/lib/sale-pricing";
 import { studentCopy } from "@/lib/student-ui";
 import { useSettings } from "@/lib/store-hooks";
 
-export default function KitBuilder({ kits }: { kits: Course[] }) {
+export default function KitBuilder({ kits }: { kits: StudyKit[] }) {
   const { checkoutSelection } = useCart();
   const { pct } = useSiteSale();
   const { settings } = useSettings();

@@ -1,6 +1,13 @@
-import {reviewedCalendar} from "@/lib/calendar-data";
-import {distinctExams,istDate,publicDates,rankCalendar,daysTo} from "@/lib/exam-calendar";
-import {practiceInfo} from "@/lib/practice-dashboard";
+import { reviewedCalendar } from "@/lib/calendar-data";
+import {
+  dailyOrder,
+  distinctExams,
+  istDate,
+  scheduleDates,
+  rankCalendar,
+  daysTo,
+} from "@/lib/exam-calendar";
+import { practiceInfo } from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import { FREE_MOCKS } from "@/lib/free-mocks";
 import HomeClient from "@/components/HomeClient";
@@ -60,10 +67,20 @@ export default async function HomePage() {
   }
 
   const config = data.settings?.homepage?.discovery_hero;
-  const today=istDate();
-  const eligible=publicDates(reviewedCalendar,today).filter(e=>daysTo(e.start,today)<=30);
-  const candidates=rankCalendar(eligible,data.courses,today);
-  const dates=[...new Set([...candidates.map(row=>row.entry),...eligible.slice(0,24)])];
+  const today = istDate();
+  const eligible = scheduleDates(reviewedCalendar, today).filter(
+    (e) => daysTo(e.start, today) <= 30
+  );
+  const candidates = rankCalendar(eligible, data.courses, today);
+  const activeKits = new Map(data.courses.map((c) => [c.id, String(c.exam_id)]));
+  const dates = eligible.map((e) =>
+    activeKits.get(e.kitId) === e.examId ? e : { ...e, ready: false, kitId: "" }
+  );
+  const order = new Map<string, number>();
+  for (const row of dailyOrder(eligible, today)) {
+    if (row.ready && !order.has(row.examId)) order.set(row.examId, order.size);
+  }
+  const priority = (exam: unknown) => order.get(String(exam)) ?? Infinity;
   const picks = new Set(
     [config?.sample_course, ...(config?.upcoming_ids || "").split(",")]
       .map((value) => value?.trim())
@@ -79,16 +96,28 @@ export default async function HomePage() {
     }
   }
   const pinned = data.courses.filter((c) => picks.has(c.id) || picks.has(c.slug));
-  const managed = new Set(reviewedCalendar.filter(e=>e.kitId&&e.ready).map(e=>e.kitId));
-  const curated = distinctExams(data.featured.filter(c=>!managed.has(c.id)), 10);
-  const featuredIds = new Set([...curated.map(c=>c.id),...managed]);
-  const featuredExams = new Set([...curated, ...candidates.map(row => row.kit)].map(c => String(c.exam_id)));
-  const uniqueNew = distinctExams(data.newArrivals.filter(c =>
-    !featuredIds.has(c.id) && !featuredExams.has(String(c.exam_id))), 10);
-  const cards = distinctExams(data.courses.filter((c) => !featuredIds.has(c.id)), 8);
+  const managed = new Set(reviewedCalendar.filter((e) => e.kitId && e.ready).map((e) => e.kitId));
+  const curated = distinctExams(
+    data.featured.filter((c) => !managed.has(c.id)),
+    10
+  );
+  const featuredIds = new Set([...curated.map((c) => c.id), ...managed]);
+  const featuredExams = new Set(
+    [...curated, ...candidates.map((row) => row.kit)].map((c) => String(c.exam_id))
+  );
+  const uniqueNew = distinctExams(
+    data.newArrivals
+      .filter((c) => !featuredIds.has(c.id) && !featuredExams.has(String(c.exam_id)))
+      .sort((a, b) => priority(a.exam_id) - priority(b.exam_id)),
+    10
+  );
+  const cards = distinctExams(
+    data.courses.filter((c) => !featuredIds.has(c.id)),
+    8
+  );
   return (
     <HomeClient
-      calendar={{today,dates,candidates:candidates.map(({kit})=>kit)}}
+      calendar={{ today, dates, candidates: candidates.map(({ kit }) => kit) }}
       practice={FREE_MOCKS.map(practiceInfo)}
       courses={cards.length ? cards : data.courses.slice(0, 8)}
       total={data.courses.length}

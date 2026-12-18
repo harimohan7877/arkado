@@ -73,3 +73,49 @@ describe("Exam calendar", () => {
     ).toHaveLength(1);
   });
 });
+
+import { dailyOrder, monthEnd, scheduleDates } from "@/lib/exam-calendar";
+describe("Preparation schedule", () => {
+  const pool = Array.from({ length: 8 }, (_, i) => ({
+    ...row,
+    name: "Exam " + i,
+    examId: String(i),
+    kitId: "pack-" + i,
+    start: "2027-03-01",
+    end: "2027-03-31",
+    precision: "month" as const,
+    status: "planned" as const,
+    source: "",
+    scheduleId: i + 1,
+  }));
+  const kits = pool.map((e) => ({ ...kit, id: e.kitId, exam_id: e.examId }));
+  it("rotates without reshuffling on refresh and retires after the month", () => {
+    const run = (date: string) => rankCalendar(pool, kits, date).map((r) => r.entry.examId);
+    expect(run("2027-03-11")).toEqual(run("2027-03-11"));
+    expect(run("2027-03-11")).not.toEqual(run("2027-03-12"));
+    expect(new Set([...run("2027-03-11"), ...run("2027-03-13")]).size).toBe(8);
+    expect(run("2027-03-31")).toHaveLength(6);
+    expect(run("2027-04-01")).toHaveLength(0);
+    expect(run("2027-01-01")).toHaveLength(0);
+  });
+  it("supports moving a month to an exact day and blocking a postponement", () => {
+    const updated = {
+      ...pool[0],
+      precision: "date" as const,
+      start: "2027-03-13",
+      end: "2027-03-13",
+    };
+    expect(dailyOrder([...pool.slice(1), updated], "2027-03-10")[0]).toBe(updated);
+    expect(scheduleDates([updated], "2027-03-14")).toHaveLength(0);
+    expect(scheduleDates([{ ...updated, status: "postponed" }], "2027-03-12")).toHaveLength(0);
+    expect(monthEnd("2028-02")).toBe("2028-02-29");
+    expect(() => validateCalendar([{ ...pool[0], start: "2027-03-15" }])).toThrow();
+    expect(() => validateCalendar([{ ...pool[0], status: "confirmed" }])).toThrow();
+  });
+  it("never substitutes the WBCS date from the BPSC note", () => {
+    expect(reviewedCalendar.some((e) => e.scheduleId === 607)).toBe(false);
+    expect(scheduleDates(reviewedCalendar, "2027-01-16").some((e) => e.examId === "1002")).toBe(
+      true
+    );
+  });
+});

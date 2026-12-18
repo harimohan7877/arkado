@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { daysTo, istDate, publicDates, type Entry } from "@/lib/exam-calendar";
+import { daysTo, istDate, scheduleDates, dailyOrder, type Entry } from "@/lib/exam-calendar";
 import { readLocal } from "@/lib/study-progress";
 import { studentDefaults } from "@/lib/student-ui";
 
@@ -54,7 +54,7 @@ export default function CalendarDates({
       window.removeEventListener("storage", sync);
     };
   }, [personal]);
-  const dates = publicDates(entries, today)
+  const dates = scheduleDates(entries, today)
     .sort((a, b) => a.start.localeCompare(b.start))
     .filter(
       (e) =>
@@ -65,8 +65,7 @@ export default function CalendarDates({
   if (compact && !dates.length) return null;
   const seen = new Set<string>();
   const cards = compact
-    ? dates
-        .sort((a, b) => Number(b.examId === exam) - Number(a.examId === exam))
+    ? dailyOrder(dates, today, exam)
         .filter((e) => !seen.has(e.examId) && seen.add(e.examId))
         .slice(0, 6)
     : dates;
@@ -107,6 +106,13 @@ export default function CalendarDates({
       )}
       <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {cards.map((e) => {
+          const month = e.precision === "month";
+          const monthLabel = (d: string) =>
+            new Date(d).toLocaleDateString("en-GB", {
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            });
           const n = daysTo(e.start, today);
           const stamp = (d: string) =>
             new Date(d).toLocaleDateString("en-GB", {
@@ -121,47 +127,79 @@ export default function CalendarDates({
               className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-sm shadow-sm hover:border-orange-300"
             >
               <div className="flex items-start gap-4">
-                <time dateTime={e.start} className="flex w-16 shrink-0 flex-col overflow-hidden rounded-xl bg-orange-50 text-center ring-1 ring-orange-100">
-                  <span className="bg-orange-800 py-1 text-xs font-bold uppercase tracking-wider text-white">{stamp(e.start).split(" ")[1]}</span>
-                  <span className="py-2 text-2xl font-black text-orange-950">{Number(e.start.slice(-2))}</span>
+                <time
+                  dateTime={month ? e.start.slice(0, 7) : e.start}
+                  className="flex w-16 shrink-0 flex-col overflow-hidden rounded-xl bg-orange-50 text-center ring-1 ring-orange-100"
+                >
+                  <span className="bg-orange-800 py-1 text-xs font-bold uppercase tracking-wider text-white">
+                    {stamp(e.start).split(" ")[1]}
+                  </span>
+                  <span className="py-2 text-2xl font-black text-orange-950">
+                    {month ? e.start.slice(0, 4) : Number(e.start.slice(-2))}
+                  </span>
                 </time>
                 <div className="min-w-0">
-                <h3 className="mb-1 text-lg font-bold leading-tight">{e.name}</h3>
-                <p className="mb-2 text-xs text-stone-600">{stamp(e.start)}{e.start !== e.end && " – " + stamp(e.end)}</p>
-                <span className="inline-block rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
-                  {n < 0
-                    ? copy.ongoing
-                    : n === 0
-                      ? copy.today
-                      : n === 1
-                        ? copy.tomorrow
-                        : n + " " + copy.days_left}
-                </span>
+                  <h3 className="mb-1 text-lg font-bold leading-tight">{e.name}</h3>
+                  <p className="mb-2 text-xs text-stone-600">
+                    {month
+                      ? monthLabel(e.start) +
+                        (e.start.slice(0, 7) !== e.end.slice(0, 7) ? " – " + monthLabel(e.end) : "")
+                      : stamp(e.start) + (e.start !== e.end ? " – " + stamp(e.end) : "")}
+                  </p>
+                  <span className="inline-block rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
+                    {month
+                      ? "Exact date pending"
+                      : e.status === "planned"
+                        ? "Planned dates"
+                        : n < 0
+                          ? copy.ongoing
+                          : n === 0
+                            ? copy.today
+                            : n === 1
+                              ? copy.tomorrow
+                              : n + " " + copy.days_left}
+                  </span>
                 </div>
               </div>
-              {!compact && <p className="text-stone-600">{e.paper} · {e.cycle}</p>}
+              {(!compact || (e.scheduleId && e.paper !== "Exam")) && (
+                <p className="text-stone-600">
+                  {e.paper}
+                  {!e.scheduleId && " · " + e.cycle}
+                </p>
+              )}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                <a
-                  href={e.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-3 underline underline-offset-4"
-                >
-                  {copy.notice} ↗
-                </a>
+                {e.source ? (
+                  <a
+                    href={e.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-3 underline underline-offset-4"
+                  >
+                    {copy.notice} ↗
+                  </a>
+                ) : (
+                  <span className="text-xs text-stone-500">Check board notice</span>
+                )}
                 <Link
                   prefetch={false}
                   href={
-                    "/search?q=" +
-                    encodeURIComponent(
-                      e.name
-                        .replace(/^UPSC EPFO APFC$/, "EPFO APFC")
-                        .replace(/^CSIR UGC NET$/, "CSIR NET")
-                    )
+                    e.ready && e.kitId
+                      ? "/course/" + encodeURIComponent(e.kitId)
+                      : "/search?q=" +
+                        encodeURIComponent(
+                          e.name
+                            .replace(/^UPSC EPFO APFC$/, "EPFO APFC")
+                            .replace(/^CSIR UGC NET$/, "CSIR NET")
+                        )
                   }
                   className="rounded-xl bg-orange-800 px-3 py-3 text-sm font-bold text-white hover:bg-orange-900"
                 >
-                  {n >= 0 && n <= 7 ? copy.revision : copy.find_kits} →
+                  {e.ready && e.kitId
+                    ? "View kit"
+                    : !month && n >= 0 && n <= 7
+                      ? copy.revision
+                      : copy.find_kits}{" "}
+                  →
                 </Link>
               </div>
             </li>

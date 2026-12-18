@@ -1,7 +1,14 @@
 "use client";
 import { useState } from "react";
 import { reviewedCalendar } from "@/lib/calendar-data";
-import { daysTo, istDate, rankCalendar, validateCalendar, type Entry } from "@/lib/exam-calendar";
+import {
+  daysTo,
+  istDate,
+  monthEnd,
+  rankCalendar,
+  validateCalendar,
+  type Entry,
+} from "@/lib/exam-calendar";
 type Product = { id: string; title: string; examId?: string; price?: number; type: string };
 export default function CalendarPlanner({ items }: { items: Product[] }) {
   const [date, setDate] = useState(() => istDate());
@@ -13,6 +20,27 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
     .filter((i) => i.type === "product")
     .map((i) => ({ ...i, is_active: true, exam_id: i.examId ?? "", price: Number(i.price) }));
   const current = rows[selected];
+  const addExam = () => {
+    const start = date || istDate();
+    setRows([
+      ...rows,
+      {
+        name: "",
+        examId: "",
+        paper: "Exam",
+        cycle: start.slice(0, 4),
+        start,
+        end: start,
+        checked: istDate(),
+        source: "",
+        status: "tentative",
+        kitId: "",
+        ready: false,
+      },
+    ]);
+    setFilter("");
+    setSelected(rows.length);
+  };
   const patch = (changes: Partial<Entry>) =>
     setRows(rows.map((e, i) => (i === selected ? { ...e, ...changes } : e)));
   let problem = "";
@@ -35,6 +63,9 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
         separate code review.
       </p>
       <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="rounded-lg border px-3 py-3" onClick={addExam}>
+          Add exam or stage
+        </button>
         <label>
           Preview date (IST)
           <input
@@ -98,7 +129,7 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
       <ul>
         {ranked.map(({ entry, kit }) => (
           <li key={entry.examId}>
-            {entry.start} · {kit.title} ·{" "}
+            {entry.precision === "month" ? entry.start.slice(0, 7) : entry.start} · {kit.title} ·{" "}
             {entry.pinUntil && entry.pinUntil >= date ? "Pinned" : "Ready"}
           </li>
         ))}
@@ -122,7 +153,9 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
                 aria-pressed={selected === i}
                 onClick={() => setSelected(i)}
               >
-                {r.name} · {r.paper} · {r.start || "Date pending"} · {r.status} ·{" "}
+                {r.name} · {r.paper} ·{" "}
+                {r.precision === "month" ? r.start.slice(0, 7) : r.start || "Date pending"} ·{" "}
+                {r.status} ·{" "}
                 {r.exclude
                   ? "Excluded"
                   : r.end && r.end < date
@@ -141,19 +174,88 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
           <legend className="mb-2 font-bold">
             {current.name} · {current.paper} · {current.cycle}
           </legend>
-          {(["start", "end", "checked", "pinUntil"] as const).map((k) => (
+          {(["name", "paper", "cycle"] as const).map((k) => (
             <label key={k}>
               {k}
               <input
-                type="date"
                 className={field}
-                value={current[k] || ""}
-                onChange={(e) =>
-                  patch({ [k]: e.target.value, ready: k === "pinUntil" ? current.ready : false })
-                }
+                value={current[k]}
+                onChange={(e) => patch({ [k]: e.target.value, ready: false })}
               />
             </label>
           ))}
+          <label>
+            Schedule type
+            <select
+              className={field}
+              value={current.precision ?? "date"}
+              onChange={(e) => {
+                const month = (current.start || date || istDate()).slice(0, 7);
+                patch(
+                  e.target.value === "month"
+                    ? {
+                        precision: "month",
+                        start: month + "-01",
+                        end: monthEnd(month),
+                        pinUntil: "",
+                        ready: false,
+                      }
+                    : { precision: "date", start: "", end: "", pinUntil: "", ready: false }
+                );
+              }}
+            >
+              <option value="date">Exact date or range</option>
+              <option value="month">Month or month range</option>
+            </select>
+          </label>
+          {current.precision === "month" &&
+            (["start", "end"] as const).map((k) => (
+              <label key={k}>
+                {k} month
+                <input
+                  type="month"
+                  className={field}
+                  value={current[k].slice(0, 7)}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    if (!m) return;
+                    if (k === "end") patch({ end: monthEnd(m), ready: false, pinUntil: "" });
+                    else
+                      patch({
+                        start: m + "-01",
+                        end:
+                          current.start.slice(0, 7) === current.end.slice(0, 7) ||
+                          current.end.slice(0, 7) < m
+                            ? monthEnd(m)
+                            : current.end,
+                        ready: false,
+                        pinUntil: "",
+                      });
+                  }}
+                />
+              </label>
+            ))}
+          {(["start", "end", "checked", "pinUntil"] as const)
+            .filter((k) => current.precision !== "month" || (k !== "start" && k !== "end"))
+            .map((k) => (
+              <label key={k}>
+                {k}
+                <input
+                  type="date"
+                  className={field}
+                  value={current[k] || ""}
+                  onChange={(e) =>
+                    patch({
+                      [k]: e.target.value,
+                      ...(k === "start" && (!current.end || current.end === current.start)
+                        ? { end: e.target.value }
+                        : {}),
+                      ready: k === "pinUntil" ? current.ready : false,
+                    })
+                  }
+                />
+              </label>
+            ))}
           <label>
             Official notice
             <input
@@ -172,7 +274,7 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
                 patch({ status: e.target.value as Entry["status"], ready: false, pinUntil: "" })
               }
             >
-              {["confirmed", "tentative", "postponed", "cancelled"].map((s) => (
+              {["planned", "confirmed", "tentative", "postponed", "cancelled"].map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
@@ -205,11 +307,12 @@ export default function CalendarPlanner({ items }: { items: Product[] }) {
               type="checkbox"
               checked={current.ready}
               disabled={
-                current.status !== "confirmed" || !matches.some((c) => c.id === current.kitId)
+                !["confirmed", "planned"].includes(current.status) ||
+                !matches.some((c) => c.id === current.kitId)
               }
               onChange={(e) => patch({ ready: e.target.checked })}
             />{" "}
-            Paper, syllabus and delivery checked
+            Allow this kit in Featured after review
           </label>
           <label>
             <input

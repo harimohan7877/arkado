@@ -7,7 +7,7 @@ import { studentDefaults as copy } from "@/lib/student-ui";
 export const dynamic = "force-static";
 export const metadata: Metadata = {
   title: "Upcoming Exam Calendar | Arkado",
-  description: "Find confirmed competitive exam dates and official notices across India.",
+  description: "Explore exam dates, planning windows and available official notices across India.",
   alternates: { canonical: "/exam-calendar" },
   robots: { index: false, follow: true },
 };
@@ -19,10 +19,15 @@ export default function CalendarPage() {
           ← {copy.home}
         </Link>
         <h1 className="mt-6 text-3xl font-bold">{copy.exam_calendar}</h1>
-        <p className="mt-2 text-stone-600">{copy.calendar_note}</p>
+        <p className="mt-2 text-stone-600">
+          {copy.calendar_note} Planning dates are from the Arkado schedule. Confirm them with the
+          exam board before making travel plans.
+        </p>
       </header>
       <CalendarDates
-        entries={reviewedCalendar.filter((e) => e.status === "confirmed" && !e.exclude)}
+        entries={reviewedCalendar.filter(
+          (e) => (e.status === "confirmed" || e.status === "planned") && !e.exclude
+        )}
         initial={istDate()}
       />
     </main>

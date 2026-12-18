@@ -8,7 +8,9 @@ export type Entry = {
   end: string;
   source: string;
   checked: string;
-  status: "confirmed" | "tentative" | "postponed" | "cancelled";
+  precision?: "month" | "date";
+  scheduleId?: number;
+  status: "planned" | "confirmed" | "tentative" | "postponed" | "cancelled";
   kitId: string;
   ready: boolean;
   pinUntil?: string;
@@ -69,6 +71,8 @@ export function validateCalendar(raw: unknown): Entry[] {
       source,
       checked,
       status,
+      precision,
+      scheduleId,
       kitId,
       ready,
       pinUntil,
@@ -84,7 +88,7 @@ export function validateCalendar(raw: unknown): Entry[] {
     )
       return fail("check exam, paper, cycle and kit IDs");
     if (
-      !["confirmed", "tentative", "postponed", "cancelled"].includes(status) ||
+      !["planned", "confirmed", "tentative", "postponed", "cancelled"].includes(status) ||
       typeof ready !== "boolean" ||
       (ready && !kitId) ||
       (exclude !== undefined && typeof exclude !== "boolean")
@@ -94,12 +98,21 @@ export function validateCalendar(raw: unknown): Entry[] {
       !validDate(checked) ||
       typeof source !== "string" ||
       source.length > 500 ||
-      !validSource(source)
+      (source !== ""
+        ? !validSource(source)
+        : status === "confirmed" || !Number.isSafeInteger(scheduleId)) ||
+      (scheduleId !== undefined && (!Number.isSafeInteger(scheduleId) || scheduleId < 1)) ||
+      (precision !== undefined && !["month", "date"].includes(precision)) ||
+      (precision === "month" &&
+        (typeof start !== "string" ||
+          typeof end !== "string" ||
+          !start.endsWith("-01") ||
+          end !== monthEnd(end.slice(0, 7))))
     )
       return fail("verified notice URL and review date required");
     if (
-      !(validDate(start) && validDate(end) && end >= start && daysTo(end, start) <= 120) &&
-      !(status !== "confirmed" && start === "" && end === "")
+      !(validDate(start) && validDate(end) && end >= start && daysTo(end, start) <= 123) &&
+      !(status !== "confirmed" && status !== "planned" && start === "" && end === "")
     )
       return fail("check start/end dates");
     if (pinUntil !== undefined && typeof pinUntil !== "string") return fail("invalid pin");
@@ -118,6 +131,8 @@ export function validateCalendar(raw: unknown): Entry[] {
       source,
       checked,
       status,
+      precision,
+      scheduleId,
       kitId,
       ready,
       pinUntil,
@@ -125,6 +140,52 @@ export function validateCalendar(raw: unknown): Entry[] {
     };
   });
 }
+export function monthEnd(month: string) {
+  if (!validDate(month + "-01")) return "";
+  const [year, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10);
+}
+
+// A supplied schedule can inform preparation without claiming a verified notice.
+export function scheduleDates(entries: Entry[], today: string) {
+  if (!validDate(today)) return [];
+  return entries
+    .filter(
+      (e) =>
+        (e.status === "confirmed" || e.status === "planned") &&
+        !e.exclude &&
+        e.checked <= today &&
+        e.end >= today
+    )
+    .sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+}
+
+// Stable throughout an IST day, with no random hydration or per-user requests.
+export function dailyOrder(entries: Entry[], today: string, preferred = "") {
+  const exact = entries
+    .filter((e) => e.precision !== "month")
+    .sort(
+      (a, b) => Number(a.start < today) - Number(b.start < today) || a.start.localeCompare(b.start)
+    );
+  const months = entries.filter((e) => e.precision === "month");
+  const rotated: Entry[] = [];
+  for (const active of [true, false]) {
+    const pool = months.filter((e) => e.start <= today === active);
+    if (!pool.length) continue;
+    const offset = Math.floor(Date.parse(today) / day) % pool.length;
+    rotated.push(...pool.slice(offset), ...pool.slice(0, offset));
+  }
+  const urgent = exact.filter((e) => daysTo(e.start, today) <= 7);
+  const later = exact.filter((e) => daysTo(e.start, today) > 7);
+  const top = [...urgent.splice(0, rotated.length ? 5 : 6)];
+  top.push(...later.splice(0, Math.max(0, 4 - top.length)));
+  return [...top, ...rotated.slice(0, 2), ...urgent, ...later, ...rotated.slice(2)].sort(
+    (a, b) =>
+      Number(!!b.pinUntil && b.pinUntil >= today) - Number(!!a.pinUntil && a.pinUntil >= today) ||
+      Number(b.examId === preferred) - Number(a.examId === preferred)
+  );
+}
+
 export function publicDates(entries: Entry[], today: string) {
   if (!validDate(today)) return [];
   return entries
@@ -142,18 +203,13 @@ export function rankCalendar<T extends CatalogItem>(
   today: string,
   preferred = ""
 ) {
-  const candidates = publicDates(entries, today).filter(
+  const candidates = scheduleDates(entries, today).filter(
     (e) => e.ready && daysTo(e.start, today) <= 30
   );
   if (!candidates.length) return [];
   const byId = new Map(courses.map((c) => [String(c.id), c]));
   const used = new Set<string>();
-  return candidates
-    .sort(
-      (a, b) =>
-        Number(!!b.pinUntil && b.pinUntil >= today) - Number(!!a.pinUntil && a.pinUntil >= today) ||
-        Number(b.examId === preferred) - Number(a.examId === preferred)
-    )
+  return dailyOrder(candidates, today, preferred)
     .flatMap((e) => {
       const kit = byId.get(e.kitId);
       if (
@@ -172,7 +228,10 @@ export function rankCalendar<T extends CatalogItem>(
 }
 
 // Preserve the first (highest priority) kit per exam, including numeric IDs.
-export function distinctExams<T extends { id: string; exam_id?: unknown }>(items: T[], limit: number) {
+export function distinctExams<T extends { id: string; exam_id?: unknown }>(
+  items: T[],
+  limit: number
+) {
   const result: T[] = [];
   const seen = new Set<string>();
   for (const item of items) {

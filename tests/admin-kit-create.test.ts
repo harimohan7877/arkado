@@ -2,13 +2,14 @@ import { PUT } from "@/app/api/admin/courses/[id]/route";
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/admin/courses/route";
-import { createCatalogueCourse, getStoreData, saveUploadedHtmlFile } from "@/lib/store-data";
+import { createCatalogueCourse, getStoreData, readAdminKit, saveCatalogueCourse, saveUploadedHtmlFile } from "@/lib/store-data";
 import { hasIssue, ageMinutes } from "@/lib/admin-queue";
 import { listKitDemos } from "@/lib/free-mocks/library";
 vi.mock("@/lib/admin-auth", () => ({ verifyAdminSession: async () => true }));
 vi.mock("@/lib/deliver-order", () => ({ isRealDriveLink: () => false }));
 vi.mock("@/lib/store-data", () => ({
   getStoreData: vi.fn(),
+  readAdminKit: vi.fn(),
   createCatalogueCourse: vi.fn(),
   saveCatalogueCourse: vi.fn(),
   saveUploadedHtmlFile: vi.fn(),
@@ -90,7 +91,7 @@ it("stops before uploads when the primary catalogue is unavailable", async () =>
   expect(createCatalogueCourse).not.toHaveBeenCalled();
 });
 it("edits a known field without replacing server metadata or adding unknown keys", async () => {
-  vi.mocked(getStoreData).mockResolvedValueOnce([{ id: "existing", created_at: "original" }]);
+  vi.mocked(readAdminKit).mockResolvedValueOnce({ id: "existing", created_at: "original" });
   const request = new NextRequest("http://localhost/api/admin/courses/existing", {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -101,4 +102,14 @@ it("edits a known field without replacing server metadata or adding unknown keys
   const saved = await response.json();
   expect(saved).toMatchObject({ title: "New title", created_at: "original" });
   expect(saved).not.toHaveProperty("extra");
+});
+
+it("keeps the duplicate-slug guard on a slug rename", async () => {
+  vi.mocked(readAdminKit).mockResolvedValueOnce({ id:"existing", slug:"original" });
+  vi.mocked(getStoreData).mockResolvedValueOnce([{ id:"other", slug:"taken" }]);
+  const request = new NextRequest("http://localhost/api/admin/courses/existing", {
+    method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify({slug:"Taken"}),
+  });
+  expect((await PUT(request, {params:Promise.resolve({id:"existing"})})).status).toBe(409);
+  expect(saveCatalogueCourse).not.toHaveBeenCalled();
 });

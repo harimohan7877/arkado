@@ -76,7 +76,8 @@ export default function FeaturedTab({ getAuthHeaders }: FeaturedTabProps) {
 
       // 1. Load all courses/products (Primary)
       try {
-        const coursesRes = await fetch(`/api/courses?all=true&t=${Date.now()}`, {
+        const coursesRes = await fetch("/api/admin/courses?view=picker", {
+          headers: getAuthHeaders(),
           cache: "no-store",
         });
         if (coursesRes.ok) {

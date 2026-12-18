@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
-import { getStoreData, setStoreData } from "@/lib/store-data";
+import { getStoreData, readKitTitles, setStoreData } from "@/lib/store-data";
 import { supabaseAdmin, buildOrderQueryFilter } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -17,49 +17,15 @@ function writeOrders(data: unknown[]) {
 export async function GET(req: NextRequest) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // 1. Primary: Direct fetch from Supabase marketplace_orders (authoritative source of truth)
-  let rawList: any[] = [];
-  let isSupabaseLoaded = false;
-  try {
-    const { data: dbOrders, error: dbErr } = await supabaseAdmin
-      .from("marketplace_orders")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!dbErr && Array.isArray(dbOrders)) {
-      rawList = dbOrders;
-      isSupabaseLoaded = true;
-    }
-  } catch (err) {
-    console.warn("[admin-orders-get] Supabase fetch error:", err);
-  }
-
-  // 2. Seamless Merge: Also merge any orders stored locally that are not yet in Supabase
-  try {
-    const localOrders = await readOrders();
-    const seenIds = new Set<string>();
-    for (const o of rawList) {
-      if (o.razorpay_order_id) seenIds.add(o.razorpay_order_id);
-      if (o.id) seenIds.add(o.id);
-    }
-    for (const lo of localOrders) {
-      const loId = lo.razorpay_order_id || lo.order_id || lo.id;
-      if (loId && !seenIds.has(loId)) {
-        rawList.push(lo);
-        seenIds.add(loId);
-      }
-    }
-  } catch (mergeErr) {
-    console.warn("[admin-orders-get] Local merge warning:", mergeErr);
-  }
-
-  // 3. Resolve course titles from catalog if missing
-  const courses = await getStoreData<any[]>("courses", "data/courses.json", []);
-  const courseTitleMap = new Map<string, string>();
-  for (const c of courses) {
-    if (c.id) courseTitleMap.set(c.id, c.title || c.name || "");
-    if (c.slug) courseTitleMap.set(c.slug, c.title || c.name || "");
-  }
+  const source: { primary: boolean } = { primary: false };
+  const rawList = await getStoreData<Record<string, any>[]>("orders", "data/orders.json", [], {
+    adminOrderView: "list",
+    onRead: info => { source.primary = info.source === "primary"; },
+  });
+  const courseTitleMap = source.primary ? await readKitTitles(rawList.flatMap(order => {
+    const kitId = order.product_id || order.course_id;
+    return !order.course_title && typeof kitId === "string" && kitId ? [kitId] : [];
+  })) : new Map<string, string>();
 
   const normalized = rawList.map((o: Record<string, any>) => {
     const courseId = (o.product_id || o.course_id || "") as string;
@@ -101,7 +67,7 @@ export async function GET(req: NextRequest) {
   // Sort newest first
   normalized.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  return NextResponse.json(normalized,{headers:{"Cache-Control":"private, no-store","X-Arkado-Source":isSupabaseLoaded?"primary":"fallback"}});
+  return NextResponse.json(normalized,{headers:{"Cache-Control":"private, no-store","X-Arkado-Source":source.primary?"primary":"fallback"}});
 }
 
 export async function PUT(req: NextRequest) {

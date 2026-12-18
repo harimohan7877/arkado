@@ -511,20 +511,78 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
   return publicCatalogRead;
 }
 
+/** Admin CRUD must never edit a stale snapshot. Old slug URLs retain their fallback. */
+export async function readAdminKit(id: string): Promise<StoredCourse | null | undefined> {
+  try {
+    const { data, error } = await supabaseAdmin.from("marketplace_products")
+      .select("*").eq("id", id).abortSignal(AbortSignal.timeout(PRODUCT_READ_MS)).retry(false).maybeSingle();
+    if (error) return undefined;
+    if (data) return mapMarketplaceProduct(data);
+    const catalog = await getStoreData<StoredCourse[] | null>(
+      "courses", "data/courses.json", null, { freshPrimaryCourses: true }
+    );
+    return catalog ? (catalog.find(kit => kit.slug === id) ?? null) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Only ask for titles of legacy orders missing display metadata. */
+export async function readKitTitles(ids: string[]): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return titles;
+  const signal = AbortSignal.timeout(2500);
+  for (let start = 0; start < uniqueIds.length && !signal.aborted; start += 50) {
+    try {
+      const { data, error } = await supabaseAdmin.from("marketplace_products")
+        .select("id,title").in("id", uniqueIds.slice(start, start + 50))
+        .abortSignal(signal).retry(false);
+      if (error) break;
+      for (const row of data ?? []) if (row.title) titles.set(row.id, row.title);
+    } catch {
+      break;
+    }
+  }
+  return titles;
+}
+
+async function readCompleteAdminOrders(summary: boolean) {
+  const orders: Record<string, unknown>[] = [];
+  const pageSize = 250;
+  const signal = AbortSignal.timeout(6000);
+  let cursor: string | undefined;
+  for (;;) {
+    const query = supabaseAdmin.from("marketplace_orders")
+      .select(summary ? "id,razorpay_order_id,customer_name,amount,payment_status,delivery_status,created_at" : "*")
+      .order("id", { ascending: true }).limit(pageSize)
+      .abortSignal(signal).retry(false);
+    if (cursor) query.gt("id", cursor);
+    const { data, error } = await query;
+    if (error || !data) return { data: null, error };
+    const page = data as unknown as Record<string, unknown>[];
+    orders.push(...page);
+    if (page.length < pageSize) return { data: orders, error: null };
+    const lastId = page.at(-1)?.id;
+    if (typeof lastId !== "string" || !lastId || lastId === cursor) return { data: null, error: null };
+    cursor = lastId;
+  }
+}
+
 export async function getStoreData<T>(
   key: string,
   localFilePath: string,
   defaultValue: T,
-  options?: { freshPrimaryCourses?: boolean; skipPrimaryCourseRead?: boolean; onRead?: (info: ReadInfo) => void },
+  options?: { freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; skipPrimaryCourseRead?: boolean; onRead?: (info: ReadInfo) => void },
 ): Promise<T> {
   const cacheKey = options?.skipPrimaryCourseRead ? "public_courses_fallback" : key;
   const remember = (data: unknown, source: StoreSource) => {
     const timestamp = Date.now();
-    SERVER_STORE_CACHE[cacheKey] = {data, source, timestamp};
+    if (!options?.adminOrderView) SERVER_STORE_CACHE[cacheKey] = {data, source, timestamp};
     options?.onRead?.({source,timestamp});
   };
   const cached = SERVER_STORE_CACHE[cacheKey];
-  if (!options?.freshPrimaryCourses && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+  if (!options?.freshPrimaryCourses && !options?.adminOrderView && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     options?.onRead?.({source:cached.source,timestamp:cached.timestamp});
     return cached.data as T;
   }
@@ -610,13 +668,12 @@ export async function getStoreData<T>(
 
   if (key === "orders") {
     try {
-      const { data: dbOrders, error: oErr } = await supabaseAdmin
-        .from("marketplace_orders")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const { data: dbOrders, error: oErr } = options?.adminOrderView
+        ? await readCompleteAdminOrders(options.adminOrderView === "summary")
+        : await supabaseAdmin.from("marketplace_orders").select("*").order("created_at", { ascending: false });
 
       if (!oErr && Array.isArray(dbOrders)) {
-        const orders = dbOrders.map((d) => ({
+        const orders = dbOrders.map((d: Record<string, any>) => ({
           id: d.razorpay_order_id || d.id,
           order_id: d.razorpay_order_id || d.id,
           db_id: d.id,
@@ -631,10 +688,10 @@ export async function getStoreData<T>(
           status: d.delivery_status || "pending",
           payment_status: d.payment_status || "pending",
           amount: Number(d.amount) || 0,
-          course_id: d.product_id || "",
-          course_title: d.course_title || "Course Bundle",
-          exam_name: d.course_title || "Course Bundle",
-          transaction_id: d.razorpay_payment_id || "",
+          course_id: d.product_id || d.course_id || "",
+          course_title: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
+          exam_name: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
+          transaction_id: d.razorpay_payment_id || d.transaction_id || "",
           drive_url: d.drive_url || "",
           items: (d as Record<string, unknown>).items,
           admin_note: (d as Record<string, unknown>).admin_note
@@ -656,14 +713,15 @@ export async function getStoreData<T>(
             .maybeSingle();
           const raw = (settingsRow as { openai_key?: unknown } | null)?.openai_key;
           const backup = typeof raw === "string" ? JSON.parse(raw) : raw;
-          const backupOrders = (backup as { orders?: unknown })?.orders;
+          const backupOrders = Array.isArray(backup) && backup.every(row =>
+            row && typeof row === "object" && ("payment_status" in row || "customer_email" in row || "email" in row)
+          ) ? backup : (backup as { orders?: unknown })?.orders;
           if (Array.isArray(backupOrders) && backupOrders.length > 0) {
-            const seenIds = new Set<string>();
-            for (const o of orders) seenIds.add(String(o.order_id || o.id || ""));
+            const seenIds = new Set(orders.flatMap(order => [order.order_id, order.db_id].filter(Boolean)));
             for (const bo of backupOrders) {
               const rec = bo as Record<string, unknown>;
-              const key = String(rec.order_id || rec.id || "");
-              if (key && !seenIds.has(key)) {
+              const key = String(rec.razorpay_order_id || rec.order_id || rec.id || "");
+              if (key && ![key, rec.db_id, rec.id].some(id => id && seenIds.has(String(id)))) {
                 orders.push({
                   id: key,
                   order_id: key,
@@ -679,10 +737,10 @@ export async function getStoreData<T>(
                   status: rec.status || rec.delivery_status || "pending",
                   payment_status: rec.payment_status || "pending",
                   amount: Number(rec.amount) || 0,
-                  course_id: (rec.course_id as string) || "",
-                  course_title: (rec.course_title as string) || "Course Bundle",
-                  exam_name: (rec.exam_name as string) || (rec.course_title as string) || "Course Bundle",
-                  transaction_id: ((rec.transaction_id as string) || (rec.utr as string) || ""),
+                  course_id: String(rec.product_id || rec.course_id || ""),
+                  course_title: (rec.course_title as string) || (options?.adminOrderView ? "" : "Course Bundle"),
+                  exam_name: String(rec.exam_name || rec.course_title || (options?.adminOrderView ? "" : "Course Bundle")),
+                  transaction_id: String(rec.razorpay_payment_id || rec.transaction_id || rec.utr || ""),
                   drive_url: (rec.drive_url as string) || "",
                   items: rec.items,
                   admin_note: (rec.admin_note as string) || "",
@@ -703,7 +761,7 @@ export async function getStoreData<T>(
             const itemsById = new Map<string, unknown>();
             for (const o of backupOrders) {
               const rec = o as Record<string, unknown>;
-              const key = String(rec.order_id || rec.id || "");
+              const key = String(rec.razorpay_order_id || rec.order_id || rec.id || "");
               if (key && rec.admin_note) notesById.set(key, String(rec.admin_note));
               if (key && Array.isArray(rec.items) && rec.items.length > 0) itemsById.set(key, rec.items);
             }

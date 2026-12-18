@@ -18,7 +18,18 @@ export async function GET(req: NextRequest) {
   try {
     const courses = await readCourses();
     if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
-    return NextResponse.json(courses);
+    const view = req.nextUrl.searchParams.get("view");
+    const headers = { "Cache-Control": "private, no-store" };
+    if (view === "picker") {
+      return NextResponse.json(courses.filter(kit => kit.is_active).map(kit => ({
+        id: kit.id, exam_id: kit.exam_id, title: kit.title,
+        exam_name: kit.exam_name, price: kit.price, cover_image: kit.cover_image, is_active: true,
+      })), { headers });
+    }
+    if (view === "exam-links") {
+      return NextResponse.json(courses.map(kit => ({ id: kit.id, exam_id: kit.exam_id })), { headers });
+    }
+    return NextResponse.json(courses, { headers });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load courses" }, { status: 500 });
   }

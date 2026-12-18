@@ -4,7 +4,7 @@ import { GET } from "@/app/api/search-suggest/route";
 import { PUT } from "@/app/api/admin/courses/[id]/route";
 import {
   getPublicCatalog,
-  getStoreData,
+  readAdminKit,
   saveCatalogueCourse,
   saveUploadedHtmlFile,
 } from "@/lib/store-data";
@@ -17,6 +17,7 @@ import { finalItemPrice } from "@/lib/sale-pricing";
 vi.mock("@/lib/store-data", () => ({
   coverToR2: (url:string)=>url,
   getPublicCatalog: vi.fn(),
+  readAdminKit: vi.fn(),
   getStoreData: vi.fn(),
   saveCatalogueCourse: vi.fn(),
   saveUploadedHtmlFile: vi.fn(),
@@ -118,14 +119,14 @@ describe("Student discovery", () => {
 describe("Admin CBT preview", () => {
   const url = "/mock-tests/ntpc.html";
   async function update(form: FormData) {
-    vi.mocked(getStoreData).mockResolvedValueOnce([
+    vi.mocked(readAdminKit).mockResolvedValueOnce(
       {
         ...kit,
         demo_html_mock_url: url,
         verified_demo_html_mock_url: url,
         demo_html_mock_enabled: true,
       },
-    ]);
+    );
     return PUT(
       new NextRequest("http://localhost/api/admin/courses/ntpc", { method: "PUT", body: form }),
       { params: Promise.resolve({ id: "ntpc" }) }

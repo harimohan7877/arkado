@@ -105,3 +105,22 @@ describe("settings patches", () => {
     expect(db.eq).toHaveBeenCalledWith("updated_at", newTime);
   });
 });
+
+it("looks up a canonical admin kit with one row and preserves its private edit metadata", async () => {
+  const { readAdminKit } = await import("@/lib/store-data");
+  const query = {
+    eq: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: {id: course.id, description: JSON.stringify({slug:course.slug, drive_url:"private-link"}), sale_price:49},
+    }),
+  };
+  db.select.mockReturnValue(query);
+  expect(await readAdminKit(course.id)).toMatchObject({id:course.id, slug:course.slug, drive_url:"private-link"});
+  expect(query.eq).toHaveBeenCalledWith("id", course.id);
+  expect(db.from).toHaveBeenCalledTimes(1);
+  query.maybeSingle.mockResolvedValue({error:{message:"database unavailable"}});
+  expect(await readAdminKit(course.id)).toBeUndefined();
+  expect(db.from).toHaveBeenCalledTimes(2);
+});

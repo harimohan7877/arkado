@@ -2,7 +2,7 @@ import { paperCbtKey } from "@/lib/free-mocks/papers";
 import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
-import { getStoreData, saveCatalogueCourse, deleteCatalogueCourse, saveUploadedFile, saveUploadedHtmlFile, isAllowedImageType, MAX_IMAGE_SIZE } from "@/lib/store-data";
+import { readAdminKit, getStoreData, saveCatalogueCourse, deleteCatalogueCourse, saveUploadedFile, saveUploadedHtmlFile, isAllowedImageType, MAX_IMAGE_SIZE } from "@/lib/store-data";
 import { isRealDriveLink } from "@/lib/deliver-order";
 
 export const dynamic = "force-dynamic";
@@ -22,21 +22,11 @@ const editableFields = new Set([
   "rating", "rating_count", "is_active", "priority",
 ]);
 
-function readCourses() {
-  return getStoreData<Course[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true });
-}
-
-function findCatalogueCourse(courses: Course[], id: string) {
-  return courses.find((course) => course.id === id) ??
-    courses.find((course) => course.slug === id);
-}
-
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const courses = await readCourses();
-  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
-  const course = findCatalogueCourse(courses, id);
+  const course = await readAdminKit(id);
+  if (course === undefined) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   if (!course) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(course);
 }
@@ -46,9 +36,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { id } = await params;
   const contentType = req.headers.get("content-type") || "";
-  const courses = await readCourses();
-  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
-  const course = findCatalogueCourse(courses, id);
+  const course = await readAdminKit(id);
+  if (course === undefined) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
 
   const updates: Course = { ...course };
@@ -102,9 +91,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!isRealDriveLink(updates[key] as string | undefined)) updates[key] = "";
   }
 
-  if (updates.slug !== course.slug && updates.slug && courses.some(c => c.id !== course.id &&
-    [c.id,c.slug].some(k => String(k).toLowerCase() === String(updates.slug).toLowerCase()))) {
-    return NextResponse.json({error:"This slug belongs to another kit."},{status:409});
+  if (updates.slug !== course.slug && updates.slug) {
+    const catalog = await getStoreData<Course[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true });
+    if (!catalog) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
+    const slug = String(updates.slug).toLowerCase();
+    if (catalog.some(kit => kit.id !== course.id && [kit.id, kit.slug].some(key =>
+      String(key).toLowerCase() === slug
+    ))) {
+      return NextResponse.json({error:"This slug belongs to another kit."},{status:409});
+    }
   }
   if (updates.price !== course.price || updates.original_price !== course.original_price || (updates.is_active && !course.is_active)) {
     const price = Number(updates.price);
@@ -163,9 +158,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const courses = await readCourses();
-  if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
-  const course = findCatalogueCourse(courses, id);
+  const course = await readAdminKit(id);
+  if (course === undefined) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
   if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
   try {
     await deleteCatalogueCourse(course);

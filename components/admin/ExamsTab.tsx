@@ -35,7 +35,7 @@ export default function ExamsTab({ getAuthHeaders }: ExamsTabProps) {
           headers: getAuthHeaders(),
           cache: "no-store",
         }),
-        fetch(`/api/admin/courses?t=${Date.now()}`, {
+        fetch("/api/admin/courses?view=exam-links", {
           headers: getAuthHeaders(),
           cache: "no-store",
         }),

@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
   const sources:Record<string,ReadInfo>={};
   const track = (key:string)=>({onRead:(info:ReadInfo)=>{sources[key]=info}});
   const [orders, courses, categories, jsonBytes, bucket, dbRows] = await Promise.all([
-    getStoreData<OrderRecord[]>("orders", "data/orders.json", [],track("orders")),
+    getStoreData<OrderRecord[]>("orders", "data/orders.json", [],{...track("orders"), adminOrderView: "summary"}),
     getStoreData<CourseRecord[]>("courses", "data/courses.json", [],track("courses")),
     getStoreData<CategoryRecord[]>("categories", "data/categories.json", [],track("categories")),
     getJsonStoreBytes(),

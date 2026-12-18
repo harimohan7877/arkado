@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
 import KitBuilder from "@/components/KitBuilder";
@@ -145,12 +146,12 @@ export default async function ExamPage({ params }: PageProps) {
             </div>
             <div className="flex flex-col md:flex-row md:items-start gap-5">
               {exam.logo_url && (
-                <div className="w-16 h-16 rounded-2xl bg-white p-2 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="size-24 rounded-2xl bg-white p-1 shrink-0 flex items-center justify-center overflow-hidden">
                   <Image
                     src={exam.logo_url}
                     alt={exam.name}
-                    width={56}
-                    height={56}
+                    width={96}
+                    height={96}
                     unoptimized
                     className="object-contain max-h-full max-w-full"
                   />
@@ -212,10 +213,10 @@ export default async function ExamPage({ params }: PageProps) {
                     key={course.id}
                     prefetch={false}
                     href={`/course/${course.slug || course.id}`}
-                    className="bg-white rounded-2xl border border-stone-200 hover:border-amber-400 hover:shadow-md transition overflow-hidden flex flex-col"
+                    className="bg-white rounded-2xl border border-stone-200 hover:border-amber-400 hover:shadow-md transition flex items-center gap-4 p-4"
                   >
                     {cover ? (
-                      <div className="relative w-full h-44 bg-stone-100 overflow-hidden">
+                      <div className="relative w-[34%] max-w-32 shrink-0 aspect-[2/3] overflow-hidden rounded-md shadow-md">
                         <Image
                           src={cover}
                           alt={course.title}
@@ -225,25 +226,20 @@ export default async function ExamPage({ params }: PageProps) {
                         />
                       </div>
                     ) : (
-                      <div className="w-full h-44 bg-stone-100 flex items-center justify-center">
-                        <span className="text-3xl font-black text-stone-300">Arkado</span>
+                      <div className="w-1/3 aspect-[2/3] bg-stone-100 flex items-center justify-center">
+                        <span className="text-sm font-black text-stone-500">Arkado</span>
                       </div>
                     )}
-                    <div className="p-4 flex flex-col flex-1 gap-2">
+                    <div className="min-w-0 flex flex-col flex-1 gap-2">
                       {course.badge && (
                         <span className="self-start text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100">
                           {course.badge}
                         </span>
                       )}
-                      <h2 className="text-sm font-bold text-stone-900 leading-snug line-clamp-2">
-                        {course.title}
+                      <h2 className="text-base font-bold text-stone-900 leading-snug break-words">
+                        {kitLabel(course.title)}
                       </h2>
-                      {course.short_description && (
-                        <p className="text-xs text-stone-500 leading-relaxed line-clamp-2">
-                          {course.short_description}
-                        </p>
-                      )}
-                      <div className="mt-auto pt-2 flex items-baseline gap-2">
+                      <div className="mt-auto pt-2 flex flex-wrap items-baseline gap-2">
                         <span className="text-lg font-black text-stone-900">
                           ₹{price.toLocaleString("en-IN")}
                         </span>

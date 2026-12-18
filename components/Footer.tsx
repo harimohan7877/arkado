@@ -47,7 +47,7 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
   const instagramUrl = getSocialProfile(social.instagram_url, "instagram.com");
   const facebookUrl = getSocialProfile(social.facebook_url, "facebook.com");
   const whatsappChannel = getWhatsAppChannel(social.whatsapp_channel_url);
-  const gmailUrl = social.gmail_url || "mailto:hello@arkado.store";
+  const gmailUrl = `mailto:${settings?.contact?.email || settings?.gmail_support_email || DEFAULT_SETTINGS.contact.email}`;
 
   return (
     <footer className="bg-stone-950 text-stone-300 mt-16">

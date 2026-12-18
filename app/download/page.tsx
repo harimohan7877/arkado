@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import Navbar from "@/components/Navbar";
+import CartNavbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import { Settings } from "@/lib/store-types";
@@ -375,7 +375,7 @@ function DownloadContent() {
 export default function DownloadPage() {
   return (
     <div className="min-h-screen bg-stone-50 flex flex-col justify-between font-sans">
-      <Navbar />
+      <CartNavbar />
       <main className="flex-1">
         <Suspense fallback={<div className="text-center py-20">Loading...</div>}>
           <DownloadContent />

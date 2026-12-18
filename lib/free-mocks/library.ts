@@ -1,3 +1,5 @@
+export const mockOrigin = "https://pub-8b0c45cfa26a4254bfa6ef948d6e03a3.r2.dev";
+
 type CatalogueKit = Record<string, unknown>;
 
 const localMockPath = /^\/mock-tests\/[a-z0-9][a-z0-9/_-]*\.html$/i;
@@ -16,6 +18,7 @@ export function publicMockPath(value: unknown): string | null {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return null;
+    if (url.origin === mockOrigin && localMockPath.test(url.pathname) && url.href === value) return value;
     if (["arkado.store", "www.arkado.store"].includes(url.hostname) && localMockPath.test(url.pathname)) {
       return url.pathname;
     }

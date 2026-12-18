@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Course, Category, Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getOrderedSectionKeys, getSectionVisibility, SectionKey, getBundleCardStyle } from "@/lib/default-settings";
 import {StudentShelf,HomeExtras} from "./StudentShelf";
+import { distinctExams } from "@/lib/exam-calendar";
 import CalendarDates,{useCalendarDay} from "./CalendarDates";
 import {studentCopy} from "@/lib/student-ui";
 import {rankCalendar,type Entry} from "@/lib/exam-calendar";
@@ -53,7 +54,7 @@ export default function HomeClient({
   const day=useCalendarDay(calendar.dates.length?calendar.today:"");
   const promoted=rankCalendar(calendar.dates,calendar.candidates,day).map(row=>row.kit);
   const autoIds=new Set(calendar.candidates.map(c=>c.id));
-  const featuredDeals=[...promoted,...apiFeatured.filter(c=>!autoIds.has(c.id))].slice(0,10);
+  const featuredDeals=distinctExams([...promoted,...apiFeatured.filter(c=>!autoIds.has(c.id))], 10);
   const newArrivals=apiNewArrivals.filter(c=>!autoIds.has(c.id));
   const preferences=settings?.homepage?.discovery_hero;
   const latestProducts=allCourses.filter(c=>!autoIds.has(c.id));

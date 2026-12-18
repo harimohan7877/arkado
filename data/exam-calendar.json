@@ -10,7 +10,7 @@
     "source": "https://www.upsc.gov.in/uploads/2026/12/RT-TT-80-APFC-EPFO-Engl-10122026R.pdf",
     "status": "confirmed",
     "kitId": "epfo-apfc-5-full-mock-tests-bundle",
-    "ready": false
+    "ready": true
   },
   {
     "name": "IBPS RRB Officer Scale I",
@@ -61,8 +61,8 @@
     "source": "https://nta.ac.in/Download/Notice/Notice_20261119125453.pdf",
     "checked": "2026-12-17",
     "status": "confirmed",
-    "kitId": "",
-    "ready": false
+    "kitId": "ugc-net-jrf-5-full-mock-tests-bundle",
+    "ready": true
   },
   {
     "name": "UGC NET",
@@ -74,8 +74,8 @@
     "source": "https://nta.ac.in/Download/Notice/Notice_20261119125453.pdf",
     "checked": "2026-12-17",
     "status": "confirmed",
-    "kitId": "",
-    "ready": false
+    "kitId": "ugc-net-jrf-5-full-mock-tests-bundle",
+    "ready": true
   },
   {
     "name": "CSIR UGC NET",
@@ -87,8 +87,8 @@
     "source": "https://nta.ac.in/Download/Notice/Notice_20261120161527.pdf",
     "checked": "2026-12-17",
     "status": "confirmed",
-    "kitId": "",
-    "ready": false
+    "kitId": "csir-net-5-full-mock-tests-bundle",
+    "ready": true
   },
   {
     "name": "CSIR UGC NET",
@@ -100,8 +100,8 @@
     "source": "https://nta.ac.in/Download/Notice/Notice_20261120161527.pdf",
     "checked": "2026-12-17",
     "status": "confirmed",
-    "kitId": "",
-    "ready": false
+    "kitId": "csir-net-5-full-mock-tests-bundle",
+    "ready": true
   },
   {
     "name": "CSIR UGC NET",
@@ -113,7 +113,7 @@
     "source": "https://nta.ac.in/Download/Notice/Notice_20261120161527.pdf",
     "checked": "2026-12-17",
     "status": "confirmed",
-    "kitId": "",
-    "ready": false
+    "kitId": "csir-net-5-full-mock-tests-bundle",
+    "ready": true
   }
 ]

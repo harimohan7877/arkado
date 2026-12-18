@@ -6,6 +6,7 @@ import PracticeList from "@/components/PracticeList";
 import { matchesText, searchTerms } from "@/lib/discovery";
 import { studentCopy } from "@/lib/student-ui";
 import { FREE_MOCKS } from "@/lib/free-mocks";
+import { checkedPractice } from "@/lib/free-mocks/r2-index";
 import legacyPreviews from "@/data/legacy-cbt-previews.json";
 import { listPaperCbts, paginationNumbers } from "@/lib/free-mocks/papers";
 import { getPublicSettings } from "@/lib/home-data";
@@ -46,16 +47,18 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
   const copy = studentCopy(settings);
   const verified = listPaperCbts(settings.paper_cbts);
   const verifiedPaths = new Set(verified.map(({ href }) => href));
+  const indexedPaths = new Set(checkedPractice.map(entry => entry.href));
   const matches = [
     ...verified.map((entry) => ({ ...entry, verified: true, terms: entry.title })),
+    ...checkedPractice.filter(({ href }) => !verifiedPaths.has(href)),
     ...legacyPreviews
-      .filter(({ href }) => !verifiedPaths.has(href))
+      .filter(({ href }) => !verifiedPaths.has(href) && !indexedPaths.has(href))
       .map((entry) => ({ ...entry, language: "" as const, verified: false })),
   ].filter((entry) =>
     (!lang || entry.language === lang || entry.language === "bilingual") && matchesText(entry.terms, terms)
   );
   const practice = FREE_MOCKS.filter((m) =>
-    matchesText(m.name + " " + m.group + " " + m.id, terms)
+    lang !== "hi" && matchesText(m.name + " " + m.group + " " + m.id, terms)
   );
   const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const requestedPage = typeof page === "string" && /^\d{1,6}$/.test(page) ? Number(page) : 1;
@@ -108,11 +111,11 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
           <div className="flex w-full flex-wrap gap-2 text-sm">
             <select
               name="lang"
-              aria-label="Kit language"
+              aria-label="Question language"
               defaultValue={lang}
               className="min-h-11 rounded-lg border border-stone-300 px-3"
             >
-              <option value="">All kit languages</option>
+              <option value="">All question languages</option>
               <option value="hi">Hindi</option>
               <option value="en">English</option>
             </select>
@@ -123,11 +126,13 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
             )}
           </div>
         </form>
-        <h2 className="mt-8 text-xl font-bold text-stone-950">{copy.timed_sets}</h2>
+        {practice.length > 0 && <>
+        <h2 className="mt-8 text-xl font-bold text-stone-950">{copy.timed_sets} · English</h2>
         <PracticeList
           settings={settings}
           mocks={practice.map(practiceInfo)}
         />
+        </>}
         <section id="kit-demos" aria-labelledby="kit-demos-heading" className="mt-10 scroll-mt-28">
           <h2 id="kit-demos-heading" className="text-xl font-bold text-stone-950">
             Paper CBTs and kit previews
@@ -139,7 +144,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
             <p className="mt-3 text-sm text-stone-700">
               {query
                 ? "Try a broader exam or paper name."
-                : "You can still try the exam practice sets above."}{" "}
+                : "Try another question language or clear the filters."}{" "}
               {query && (
                 <Link href="/free-mock-tests#kit-demos" className="font-semibold underline">
                   Clear search
@@ -151,9 +156,9 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
               {results.map(({ title, language, href, verified }) => (
                 <li key={href} className="rounded-xl border border-stone-200 bg-white p-4">
                   <h3 className="font-bold text-stone-950">{title}</h3>
-                  <p className="text-xs text-stone-600">{verified ? "Verified paper CBT" : "Kit preview"}</p>
+                  <p className="text-xs text-stone-600">{verified ? "Verified paper CBT" : indexedPaths.has(href) ? "Free mock test" : "Kit preview"}</p>
                   {language && <p className="mt-1 text-sm text-stone-600">
-                    {{ en: "English", hi: "Hindi", bilingual: "Hindi & English" }[language]}
+                    {language === "en" ? "English" : language === "hi" ? "Hindi" : "Hindi & English"} questions
                   </p>}
                   <a href={href} className="mt-2 inline-flex min-h-11 items-center font-semibold text-amber-900 underline">
                     Start CBT<span className="sr-only"> for {title}</span>

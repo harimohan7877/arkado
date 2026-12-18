@@ -1,5 +1,5 @@
 import {reviewedCalendar} from "@/lib/calendar-data";
-import {istDate,publicDates,rankCalendar,daysTo} from "@/lib/exam-calendar";
+import {distinctExams,istDate,publicDates,rankCalendar,daysTo} from "@/lib/exam-calendar";
 import {practiceInfo} from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import { FREE_MOCKS } from "@/lib/free-mocks";
@@ -80,10 +80,12 @@ export default async function HomePage() {
   }
   const pinned = data.courses.filter((c) => picks.has(c.id) || picks.has(c.slug));
   const managed = new Set(reviewedCalendar.filter(e=>e.kitId&&e.ready).map(e=>e.kitId));
-  const curated = data.featured.filter(c=>!managed.has(c.id)).slice(0,10);
+  const curated = distinctExams(data.featured.filter(c=>!managed.has(c.id)), 10);
   const featuredIds = new Set([...curated.map(c=>c.id),...managed]);
-  const uniqueNew = data.newArrivals.filter((c) => !featuredIds.has(c.id));
-  const cards = data.courses.filter((c) => !featuredIds.has(c.id)).slice(0, 8);
+  const featuredExams = new Set([...curated, ...candidates.map(row => row.kit)].map(c => String(c.exam_id)));
+  const uniqueNew = distinctExams(data.newArrivals.filter(c =>
+    !featuredIds.has(c.id) && !featuredExams.has(String(c.exam_id))), 10);
+  const cards = distinctExams(data.courses.filter((c) => !featuredIds.has(c.id)), 8);
   return (
     <HomeClient
       calendar={{today,dates,candidates:candidates.map(({kit})=>kit)}}
@@ -93,7 +95,7 @@ export default async function HomePage() {
       pinned={pinned}
       index={[...examNames].sort((a, b) => a[1].localeCompare(b[1]))}
       featured={curated}
-      newArrivals={uniqueNew.slice(0, 10)}
+      newArrivals={uniqueNew}
       categories={data.categories}
       settings={data.settings}
     />

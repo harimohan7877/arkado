@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useState, useEffect } from "react";
+import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { preload } from "react-dom";
 import Link from "next/link";
@@ -492,44 +493,15 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
                   className="bg-white rounded-3xl border border-stone-200 hover:border-amber-400 p-5 transition-all hover:shadow-lg flex flex-col justify-between group"
                 >
                   <div className="space-y-4">
-                    {/* Cover Image & Badge */}
-                    <div className="relative aspect-[16/10] sm:aspect-[16/9] rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center overflow-hidden p-2">
-                      {kit.cover_image ? (
-                        <img
-                          src={kit.cover_image}
-                          alt={kit.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-contain group-hover:scale-105 transition duration-300"
-                        />
-                      ) : (
-                        <span className="text-4xl">📚</span>
-                      )}
-
-                      <div className="absolute top-2.5 left-2.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-amber-600 text-white px-2.5 py-0.5 rounded-full shadow-sm">
-                          {kit.badge || "Study Book"}
-                        </span>
-                      </div>
-
-                      <div className="absolute top-2.5 right-2.5">
-                        <span className="text-[9px] font-bold bg-stone-950/80 backdrop-blur-xs text-white px-2 py-0.5 rounded-md">
-                          {kit.format || "Printable PDF"}
-                        </span>
+                    <div className="flex items-center gap-4">
+                      {kit.cover_image && <div className="relative aspect-[2/3] w-1/3 shrink-0 overflow-hidden rounded-md shadow-md">
+                        <Image src={kit.cover_image} alt={kit.title} fill unoptimized className="object-contain" />
+                      </div>}
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-orange-800">{kit.badge || kit.format}</span>
+                        <h3 className="mt-1 break-words font-bold leading-snug">{kitLabel(kit.title)}</h3>
                       </div>
                     </div>
-
-                    {/* Title & Description */}
-                    <div>
-                      <h3 className="font-black text-stone-900 text-base group-hover:text-amber-700 transition leading-snug line-clamp-2">
-                        {kit.title}
-                      </h3>
-                      <p className="text-xs text-stone-500 mt-1.5 line-clamp-2 leading-relaxed">
-                        {kit.short_description ||
-                          "विगत वर्षों के प्रश्नों एवं 2026 नए सिलेबस पर आधारित संपूर्ण हस्तलिखित नोट्स व व्याख्या सहित प्रश्नोत्तर।"}
-                      </p>
-                    </div>
-
                     {/* Highlights */}
                     <div className="space-y-1.5 pt-1 text-[11px] text-stone-600 font-medium">
                       {(kit.highlights || []).slice(0, 3).map((hl, idx) => (
@@ -666,7 +638,6 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
     );
   }
 
-  const examBoard = (course as any).exam_board || (course as any).board || course.badge || "Study Kit";
 
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col justify-between font-sans">
@@ -771,26 +742,16 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
           {/* Buy card — mobile: right after the title (order-2); desktop: sticky right sidebar (row-span-2 keeps the sticky area tall) */}
           <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4 order-2 lg:row-span-2">
             <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-lg space-y-6">
-              <div className="relative w-full h-52 rounded-2xl overflow-hidden bg-gradient-to-br from-amber-700 via-stone-800 to-stone-900 border border-neutral-200 flex items-center justify-center p-4">
-                {course.cover_image && !coverImageFailed ? (
-                  <KitCover
-                    src={course.cover_image}
-                    title={course.title}
-                    onError={() => setCoverImageFailed(true)}
-                  />
-                ) : (
-                  <div className="text-center text-white space-y-2">
-                    <span className="text-4xl">📚</span>
-                    <h3 className="font-extrabold text-sm line-clamp-2 px-2 text-amber-200">
-                      {course.title}
-                    </h3>
-                    <span className="inline-block text-[10px] font-bold uppercase bg-amber-600 text-white px-2.5 py-0.5 rounded-full">
-                      Arkado Selection Kit
-                    </span>
+              <div className="flex items-center gap-4 rounded-2xl border border-orange-100 bg-orange-50/60 p-3">
+                {course.cover_image && !coverImageFailed && (
+                  <div className="relative aspect-[2/3] w-[38%] max-w-36 shrink-0 overflow-hidden rounded-md shadow-md">
+                    <KitCover src={course.cover_image} title={course.title} onError={() => setCoverImageFailed(true)} />
                   </div>
                 )}
-                <div className="absolute top-3 left-3 bg-neutral-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  {examBoard || course.exam_board || "Arkado"}
+                <div className="min-w-0 space-y-2">
+                  {course.badge && <span className="text-xs font-bold uppercase tracking-wide text-orange-800">{course.badge}</span>}
+                  <p className="break-words font-bold leading-snug text-stone-950">{kitLabel(course.title)}</p>
+                  <p className="text-xs text-stone-600">{course.format}</p>
                 </div>
               </div>
 
@@ -814,7 +775,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
               <div className="space-y-2.5">
                 {(sample || demo) && <div className="grid gap-2">
                 {sample && <a href={course.sample_pdf_url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 text-sm font-bold">Open Sample PDF ↗</a>}
-                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="hidden min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900 lg:flex">{paper ? "Try paper CBT" : copy.try_demo} ↗</a>}
+                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
                 {paper && subject && <a href={subject} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
               <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
@@ -842,11 +803,10 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
                 {(settings?.course_page?.guarantees && settings.course_page.guarantees.length > 0
                   ? settings.course_page.guarantees
                   : [
-                      "Direct Google Drive PDF Download",
                       "Order files sent by email",
                       "Secure PhonePe payment"
                     ]
-                ).map((g: string, idx: number) => (
+                ).filter((g: string) => !/direct google drive pdf download/i.test(g)).map((g: string, idx: number) => (
                   <div key={idx} className="flex items-center gap-2">
                     <span className="text-emerald-600 font-bold">✓</span>
                     <span>{g}</span>

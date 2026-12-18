@@ -1,3 +1,4 @@
+import { distinctExams } from "./exam-calendar";
 import { sanitizePublicCourse } from "./public-course";
 /**
  * home-data.ts — Server-side data loader for the public homepage.
@@ -81,7 +82,7 @@ export function buildFeaturedCourses(
 
   if (result.length === 0) {
     return sanitizePublicCourses(
-      allCourses.filter((c) => c.is_active).slice(0, 4),
+      distinctExams(allCourses.filter((c) => c.is_active), 4),
       isAdmin
     );
   }
@@ -127,9 +128,8 @@ export function buildNewArrivalCourses(
     const now = Date.now();
     const recent = allCourses
       .filter((c) => (includeInactive || c.is_active) && launch(c) <= now && launch(c) >= now - 30 * 86400000)
-      .sort((a,b) => launch(b) - launch(a))
-      .slice(0,12);
-    return sanitizePublicCourses(recent, isAdmin);
+      .sort((a,b) => launch(b) - launch(a));
+    return sanitizePublicCourses(isAdmin ? recent.slice(0,12) : distinctExams(recent, 12), isAdmin);
   }
 
   result.sort((a, b) => (a.new_arrival_priority || 99) - (b.new_arrival_priority || 99));
@@ -156,13 +156,13 @@ export function summarizeHomeCourse(course: any) {
   const {
     id, is_active, exam_id, category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
-    cover_image, sample_pdf_url, bundle_items, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url,
+    cover_image, sample_pdf_url, bundle_items, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url, checked_practice_url,
   } = course;
   return {
     id, is_active, exam_id: String(exam_id ?? ""), category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
     cover_image, sample_pdf_url, bundle_items, cbt_paper_code,
-    ...(demo_html_mock_enabled ? {demo_html_mock_enabled,demo_html_mock_url,verified_demo_html_mock_url}:{}),
+    ...(demo_html_mock_enabled ? {demo_html_mock_enabled,demo_html_mock_url,verified_demo_html_mock_url,checked_practice_url}:{}),
   };
 }
 

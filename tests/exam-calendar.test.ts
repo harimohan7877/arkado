@@ -22,7 +22,7 @@ describe("Exam calendar", () => {
   it("does not promote missing, disabled or mismatched kits", () => {
     for (const bad of [{ price: 0 }, { exam_id: "other" }, { is_active: false }, { id: "other" }])
       expect(rankCalendar([row], [{ ...kit, ...bad }], date)).toHaveLength(0);
-    expect(rankCalendar(reviewedCalendar, [kit], date)).toHaveLength(0);
+    expect(rankCalendar([{ ...row, ready: false }], [kit], date)).toHaveLength(0);
   });
   it("keeps tentative dates and exclusions out, handles split windows", () => {
     expect(publicDates(reviewedCalendar, date).every((e) => e.status === "confirmed")).toBe(true);

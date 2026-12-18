@@ -37,7 +37,8 @@ export function kitCbt(kit: Record<string, unknown>, registry?: PaperCbtRegistry
   if (kit.is_active === false) return { paper: null, subject: null };
   const key = paperCbtKey(kit.exam_id, kit.cbt_paper_code);
   const paper = key && registry && Object.hasOwn(registry, key) ? parsePaperCbt(registry[key]) : null;
-  const subject = reviewedKitMockPath(kit);
+  const configured = kit.demo_html_mock_enabled === true && !kit.cbt_paper_code ? publicMockPath(kit.demo_html_mock_url) : null;
+  const subject = reviewedKitMockPath(kit) ?? (configured && configured === kit.checked_practice_url ? configured : null);
   return { paper, subject: subject === paper?.href ? null : subject };
 }
 

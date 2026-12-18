@@ -31,6 +31,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
   const [category, setCategory] = useState<Category | null>(initialCategory ?? null);
   const [exams, setExams] = useState<Exam[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [bundleLimit, setBundleLimit] = useState(12);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const { settings } = useSettings();
@@ -86,11 +87,11 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
 
   // Find courses matching this category or its exams
   const matchedCourses = useMemo(() => {
-    const examIdSet = new Set(exams.map((e) => e.id));
+    const examIdSet = new Set(filteredExams.map((e) => String(e.id)));
     return courses.filter(
-      (c) => examIdSet.has(c.exam_id) || (c as any).category_id === categoryId
+      (c) => examIdSet.has(String(c.exam_id)) || (!searchQuery && "category_id" in c && c.category_id === categoryId)
     );
-  }, [courses, exams, categoryId]);
+  }, [courses, filteredExams, searchQuery, categoryId]);
 
   const handleBuyNow = (course: Course) => {
     addToCart(course);
@@ -159,7 +160,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
     );
   }
 
-  const activeCount = exams.filter((e) => e.is_active).length;
+  const activeCount = courses.filter((c) => c.is_active !== false).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-stone-50">
@@ -275,7 +276,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shadow-2xs flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  {filteredExams.length} Active Exams
+                  {loading ? "Loading…" : filteredExams.length + " Active Exams"}
                 </span>
               </div>
             </div>
@@ -303,12 +304,12 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredExams.map((exam) => {
                 const examLogo = exam.logo_url;
                 const examKits = courses.filter(
                   (c) =>
-                    (c.exam_id === exam.id || c.id === exam.id || c.slug === exam.id || c.id === `bundle-exam-${exam.id}`) &&
+                    (String(c.exam_id) === String(exam.id) || c.id === exam.id || c.slug === exam.id || c.id === `bundle-exam-${exam.id}`) &&
                     c.is_active !== false
                 );
                 const hasMultipleKits = examKits.length > 1;
@@ -326,17 +327,17 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                       <div className="flex items-center gap-3">
                         <Link
                           href={examHref}
-                          className="relative w-14 h-14 rounded-2xl bg-stone-50 border border-stone-200 shrink-0 p-1.5 flex items-center justify-center overflow-hidden group-hover:border-amber-300 transition"
+                          className="relative size-20 sm:size-24 rounded-2xl bg-white shrink-0 flex items-center justify-center overflow-hidden group-hover:border-amber-300 transition"
                         >
                           {examLogo && !failedExamImages[exam.id] ? (
                             <Image
                               src={examLogo}
                               alt={exam.name}
-                              width={48}
-                              height={48}
+                              width={96}
+                              height={96}
                               unoptimized
                               onError={() => setFailedExamImages((prev) => ({ ...prev, [exam.id]: true }))}
-                              className="object-contain max-h-full max-w-full rounded-lg"
+                              className="object-contain w-full h-full"
                             />
                           ) : (
                             <span className="text-2xl">📋</span>
@@ -346,7 +347,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                         <div className="flex-1 min-w-0">
                           <Link
                             href={examHref}
-                            className="text-[13px] font-bold text-stone-900 line-clamp-2 leading-snug group-hover:text-amber-700 transition block"
+                            className="text-base font-bold text-stone-900 leading-snug group-hover:text-amber-700 transition block"
                           >
                             {exam.name}
                           </Link>
@@ -410,7 +411,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                   Available Study Bundles ({matchedCourses.length})
                 </h2>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  Instant digital access with decoded syllabus and topic weightage
+                  Choose a subject book or a full mock test pack.
                 </p>
               </div>
             </div>
@@ -431,7 +432,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                   style={{ gap: catCardStyle.card_gap ? `${catCardStyle.card_gap}px` : undefined }}
                   className={`grid ${catMobileCols} sm:grid-cols-3 ${catDesktopCols} gap-3 sm:gap-4`}
                 >
-                  {matchedCourses.map((course) => (
+                  {matchedCourses.slice(0, bundleLimit).map((course) => (
                     <CourseCard
                       key={course.id}
                       course={course}
@@ -442,6 +443,10 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                 </div>
               );
             })()}
+            {bundleLimit < matchedCourses.length && (
+              <button type="button" className="mx-auto block rounded-xl border border-orange-200 bg-white px-5 py-3 text-sm font-bold text-orange-800"
+                onClick={() => setBundleLimit(n => n + 12)}>Show more kits ({matchedCourses.length - bundleLimit} left)</button>
+            )}
           </section>
         )}
       </main>

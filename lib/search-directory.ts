@@ -3,6 +3,7 @@ import { normalizeSearch, matchesNormalized, indexedText } from "./discovery";
 import { examSlug } from "./exam-slug";
 import { FREE_MOCKS } from "./free-mocks";
 import { listPaperCbts, type PaperCbtRegistry } from "./free-mocks/papers";
+import { checkedPractice } from "./free-mocks/r2-index";
 import previews from "@/data/legacy-cbt-previews.json";
 
 export type Tree = Category & {
@@ -92,6 +93,7 @@ export function searchMocks(terms: string[], registry?: PaperCbtRegistry) {
   if (!terms.length) return { mocks: [], mockTotal: 0 };
   const verified = listPaperCbts(registry);
   const paths = new Set(verified.map((v) => v.href));
+  const indexed = new Set(checkedPractice.map(p => p.href));
   const rows = [
     ...verified.map((v) => ({ id: v.href, href: v.href, name: v.title, extra: "" })),
     ...FREE_MOCKS.map((m) => ({
@@ -100,8 +102,10 @@ export function searchMocks(terms: string[], registry?: PaperCbtRegistry) {
       name: m.name,
       extra: m.group + " " + m.id,
     })),
+    ...checkedPractice.filter(p => !paths.has(p.href))
+      .map(p => ({ id: p.href, href: p.href, name: p.title, extra: "" })),
     ...previews
-      .filter((p) => !paths.has(p.href))
+      .filter((p) => !paths.has(p.href) && !indexed.has(p.href))
       .map((p) => ({ id: p.href, href: p.href, name: p.title, extra: p.terms })),
   ];
   const matches = ranked(rows, terms, rows.length);

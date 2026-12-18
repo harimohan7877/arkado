@@ -51,7 +51,10 @@ describe("Student discovery", () => {
     expect(results.total).toBe(1);
     expect(results.kits[0].exam_id).toBe("123");
     expect(results.kits[0]).not.toHaveProperty("drive_url");
-    expect(results.mocks.map((m: { id: string }) => m.id)).toEqual(["rrb-ntpc"]);
+    expect(results.mocks[0].id).toBe("rrb-ntpc");
+    expect(results.mocks.map((m: { name: string }) => m.name)).toEqual([
+      "RRB NTPC Graduate CBT 1", "RRB NTPC Undergraduate", "RRB NTPC Graduate",
+    ]);
   });
   it("keeps SSC separate from JSSC and banking separate from Railway", () => {
     expect(matchesKit({ title: "JSSC CGL" }, searchTerms("SSC"))).toBe(false);

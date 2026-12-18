@@ -449,7 +449,7 @@ const readPublicCatalogPage = unstable_cache(
     console.info(JSON.stringify(metrics));
     return (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceProduct(row)));
   },
-  ["arkado-public-catalog-v4"],
+  ["arkado-public-catalog-v5"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Navbar from "@/components/Navbar";
+import CartNavbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
 import { Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white font-sans">
-      <Navbar />
+      <CartNavbar />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full">
         <div className="space-y-3 border-b border-stone-200 pb-6 mb-8">
@@ -39,9 +39,6 @@ export default function PrivacyPolicyPage() {
           <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight">
             Privacy Policy
           </h1>
-          <p className="text-xs sm:text-sm text-stone-500">
-            अंतिम अपडेट (Last Updated): {new Date().toLocaleDateString("hi-IN")}
-          </p>
         </div>
 
         <div className="bg-stone-50 p-6 sm:p-8 rounded-2xl border border-stone-200 space-y-6 text-stone-800 text-sm leading-relaxed whitespace-pre-line">

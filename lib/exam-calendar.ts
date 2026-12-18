@@ -170,3 +170,17 @@ export function rankCalendar<T extends CatalogItem>(
     })
     .slice(0, 6);
 }
+
+// Preserve the first (highest priority) kit per exam, including numeric IDs.
+export function distinctExams<T extends { id: string; exam_id?: unknown }>(items: T[], limit: number) {
+  const result: T[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = String(item.exam_id ?? "").trim() || "kit:" + item.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+    if (result.length >= limit) break;
+  }
+  return result;
+}

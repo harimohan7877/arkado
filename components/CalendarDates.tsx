@@ -118,14 +118,17 @@ export default function CalendarDates({
           return (
             <li
               key={JSON.stringify([e.examId, e.paper, e.cycle])}
-              className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-4 text-sm"
+              className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-sm shadow-sm hover:border-orange-300"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <time dateTime={e.start} className="font-semibold text-stone-700">
-                  {stamp(e.start)}
-                  {e.start !== e.end && " – " + stamp(e.end)}
+              <div className="flex items-start gap-4">
+                <time dateTime={e.start} className="flex w-16 shrink-0 flex-col overflow-hidden rounded-xl bg-orange-50 text-center ring-1 ring-orange-100">
+                  <span className="bg-orange-800 py-1 text-xs font-bold uppercase tracking-wider text-white">{stamp(e.start).split(" ")[1]}</span>
+                  <span className="py-2 text-2xl font-black text-orange-950">{Number(e.start.slice(-2))}</span>
                 </time>
-                <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
+                <div className="min-w-0">
+                <h3 className="mb-1 text-lg font-bold leading-tight">{e.name}</h3>
+                <p className="mb-2 text-xs text-stone-600">{stamp(e.start)}{e.start !== e.end && " – " + stamp(e.end)}</p>
+                <span className="inline-block rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
                   {n < 0
                     ? copy.ongoing
                     : n === 0
@@ -134,12 +137,10 @@ export default function CalendarDates({
                         ? copy.tomorrow
                         : n + " " + copy.days_left}
                 </span>
+                </div>
               </div>
-              <h3 className="text-lg font-bold leading-tight">{e.name}</h3>
-              <p className="text-stone-600">
-                {e.paper} · {e.cycle}
-              </p>
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+              {!compact && <p className="text-stone-600">{e.paper} · {e.cycle}</p>}
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
                 <a
                   href={e.source}
                   target="_blank"
@@ -158,7 +159,7 @@ export default function CalendarDates({
                         .replace(/^CSIR UGC NET$/, "CSIR NET")
                     )
                   }
-                  className="font-bold text-orange-800"
+                  className="rounded-xl bg-orange-800 px-3 py-3 text-sm font-bold text-white hover:bg-orange-900"
                 >
                   {n >= 0 && n <= 7 ? copy.revision : copy.find_kits} →
                 </Link>

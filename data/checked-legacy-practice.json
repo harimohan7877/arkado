@@ -1,0 +1,107 @@
+[
+  {
+    "exams": [
+      "6001"
+    ],
+    "href": "/mock-tests/ctet-paper-1-20q-demo-cbt-simulator.html",
+    "title": "CTET Paper-1 (Classes I–V)"
+  },
+  {
+    "exams": [
+      "6001"
+    ],
+    "href": "/mock-tests/ctet-paper-2-20q-demo-cbt-simulator.html",
+    "title": "CTET Paper-2 (Classes VI–VIII) — Mathematics & Science Track"
+  },
+  {
+    "exams": [
+      "8025"
+    ],
+    "href": "/mock-tests/epfo-apfc-20q-demo-cbt-simulator.html",
+    "title": "UPSC EPFO APFC 2026"
+  },
+  {
+    "exams": [
+      "4201"
+    ],
+    "href": "/mock-tests/haryana-cet-group-c-20q-demo-cbt-simulator.html",
+    "title": "Haryana CET Group-C"
+  },
+  {
+    "exams": [
+      "4202"
+    ],
+    "href": "/mock-tests/haryana-cet-group-d-20q-demo-cbt-simulator.html",
+    "title": "Haryana CET Group-D 2026"
+  },
+  {
+    "exams": [
+      "8031"
+    ],
+    "href": "/mock-tests/htet-20q-demo-cbt-simulator.html",
+    "title": "HTET Level-I (Classes I–V)"
+  },
+  {
+    "exams": [
+      "6004"
+    ],
+    "href": "/mock-tests/kvs-prt-20q-demo-cbt-simulator.html",
+    "title": "KVS PRT (Primary Teacher)"
+  },
+  {
+    "exams": [
+      "5208"
+    ],
+    "href": "/mock-tests/reet-level-1-20q-demo-cbt-simulator.html",
+    "title": "REET Level-1 (Classes 1-5)"
+  },
+  {
+    "exams": [
+      "5209"
+    ],
+    "href": "/mock-tests/reet-level-2-20q-demo-cbt-simulator.html",
+    "title": "REET Level-2 (Classes 6-8)"
+  },
+  {
+    "exams": [
+      "5308"
+    ],
+    "href": "/mock-tests/rrb-officer-20q-demo-cbt-simulator.html",
+    "title": "RRB Officer Scale II/III"
+  },
+  {
+    "exams": [
+      "2009"
+    ],
+    "href": "/mock-tests/uptet-20q-demo-cbt-simulator.html",
+    "title": "UPTET 2026"
+  },
+  {
+    "exams": [
+      "6106"
+    ],
+    "href": "/mock-tests/ncb-cdr-02-free-demo-cbt.html",
+    "title": "NCB CDR-02"
+  },
+  {
+    "exams": [
+      "5102"
+    ],
+    "href": "/mock-tests/ntpc-ug-20q-demo-cbt-simulator.html",
+    "title": "RRB NTPC Undergraduate"
+  },
+  {
+    "exams": [
+      "5304"
+    ],
+    "href": "/mock-tests/sbi-clerk-20q-demo-cbt-simulator.html",
+    "title": "SBI Clerk"
+  },
+  {
+    "exams": [
+      "5101"
+    ],
+    "href": "https://pub-8b0c45cfa26a4254bfa6ef948d6e03a3.r2.dev/mock-tests/rrb-ntpc-20q-demo-cbt-simulator.html",
+    "title": "RRB NTPC Graduate"
+  }
+]

@@ -421,7 +421,9 @@ export async function readPublicProduct(id: string) {
   } catch {
     // Transport failure. Use only the bundled storefront copy.
   }
-  return snapshotProduct(id);
+  const saved = await snapshotProduct(id);
+  if (!saved) throw new Error("Kit lookup temporarily unavailable");
+  return saved;
 }
 
 // Cache bounded pages individually. The complete legacy response can exceed
@@ -1148,6 +1150,9 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
       revalidateTag("arkado-search-tree", {expire: 0});
       revalidatePath("/api/categories");
       revalidatePath("/category/[id]", "page");
+      revalidatePath("/exams");
+      revalidatePath("/exams/[slug]", "page");
+      revalidatePath("/sitemap.xml");
       revalidatePath("/api/exams");
       revalidatePath("/");
     } else if (key === "settings") {

@@ -12,10 +12,13 @@ import { examSlug } from "@/lib/exam-slug";
 import { fetchWithCache } from "@/lib/store-hooks";
 import { SearchIcon, CloseIcon, ChevronDownIcon, ChevronRightIcon } from "@/components/icons";
 
-export default function ExamsClient() {
+export default function ExamsClient({ initialCategories, featuredExams }: {
+  initialCategories: Category[];
+  featuredExams: Record<string, { name: string; href: string }>;
+}) {
   const {pct} = useSiteSale();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [loading, setLoading] = useState(!initialCategories.length);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoriesReload, setCategoriesReload] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -31,6 +34,7 @@ export default function ExamsClient() {
   const [failedExamImages, setFailedExamImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    if (initialCategories.length && categoriesReload === 0) return;
     fetchWithCache<Category[]>("/api/categories?scope=public")
       .then((data) => {
         setCategories(Array.isArray(data) ? data : []);
@@ -40,7 +44,7 @@ export default function ExamsClient() {
         setCategoriesError("Could not load the exam directory. Check your connection and try again.");
       })
       .finally(() => setLoading(false));
-  }, [categoriesReload]);
+  }, [categoriesReload, initialCategories.length]);
 
   // Keep the typed query in the URL (?q=) so Back and shared links work.
   // Initial query comes from the URL on mount (client-only read, no
@@ -350,6 +354,13 @@ export default function ExamsClient() {
                         </div>
                       </div>
 
+                      {featuredExams[cat.id] && (
+                        <Link href={featuredExams[cat.id].href} prefetch={false}
+                          className="block text-xs font-semibold text-amber-800 underline underline-offset-2">
+                          {featuredExams[cat.id].name}
+                        </Link>
+                      )}
+
                       {/* ACTIONS */}
                       <div className="flex items-center justify-between pt-2 border-t border-stone-100">
                         <button
@@ -365,6 +376,7 @@ export default function ExamsClient() {
 
                         <Link
                           href={`/category/${cat.id}`}
+                          prefetch={false}
                           className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition"
                         >
                           Full Page
@@ -398,6 +410,7 @@ export default function ExamsClient() {
                                 <Link
                                   key={exam.id}
                                   href={`/exams/${examSlug(exam)}`}
+                                  prefetch={false}
                                   className="bg-white p-3 rounded-xl border border-stone-200 hover:border-amber-400 hover:shadow-xs transition flex items-center justify-between gap-3 group cursor-pointer"
                                 >
                                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -447,6 +460,17 @@ export default function ExamsClient() {
                 );
               })}
             </div>
+          )}
+
+          {!searchQuery && displayedCategories.length < filteredCategories.length && (
+            <nav aria-label="More exam categories" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              {filteredCategories.slice(visibleCount).map((category) => (
+                <Link key={category.id} href={`/category/${category.id}`} prefetch={false}
+                  className="font-medium text-stone-700 underline underline-offset-2">
+                  {category.name}
+                </Link>
+              ))}
+            </nav>
           )}
 
           {/* LOAD MORE BUTTON */}

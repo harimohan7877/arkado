@@ -2,11 +2,10 @@
 
 import {KitFilters} from "@/components/KitFilters";
 import {filterKits,type Filters} from "@/lib/kit-filters";
-import { useState, useEffect, useMemo, use } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import CartNavbar from "@/components/CartNavbar";
 import {examSlug} from "@/lib/exam-slug";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -21,23 +20,20 @@ import { useCart } from "@/components/CartProvider";
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface CategoryPageProps {
-  params: Promise<{ id: string }> | { id: string };
-  initialCategory?: Category | null;
+  category: Category;
+  exams: CategoryExam[];
 }
 
-export default function CategoryDetailClient({ params, initialCategory }: CategoryPageProps) {
-  // Unwrap Next.js 15 params promise safely
-  const resolvedParams = "then" in params ? use(params) : params;
-  const categoryId = resolvedParams.id;
+type CategoryExam = Pick<Exam, "id" | "name" | "short_name" | "slug" | "board" | "logo_url" | "status">;
 
-  const [category, setCategory] = useState<Category | null>(initialCategory ?? null);
-  const [exams, setExams] = useState<Exam[]>([]);
+export default function CategoryDetailClient({ category, exams }: CategoryPageProps) {
+  const categoryId = category.id;
   const [catalog, setCourses] = useState<Course[]>([]);
   const [filters,setFilters] = useState<Filters>({});
   const courses = useMemo(()=>filterKits(catalog,filters),[catalog,filters]);
   const examIds = useMemo(()=>new Set(courses.flatMap(c=>[String(c.exam_id),c.id,c.slug,c.id.replace(/^bundle-exam-/,"")])),[courses]);
   const [bundleLimit, setBundleLimit] = useState(12);
-  const [loading, setLoading] = useState(true);
+  const [loadingKits, setLoadingKits] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const { settings } = useSettings();
 
@@ -49,36 +45,20 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
 
   useEffect(() => {
     let active = true;
-    const loadCategoryData = async () => {
-      setLoading(true);
-      try {
-        const query = encodeURIComponent(categoryId);
-        const [allCats, examsData, categoryCourses] = await Promise.all([
-          initialCategory ? Promise.resolve([initialCategory]) : fetchWithCache<Category[]>("/api/categories?scope=public").catch(() => []),
-          fetchWithCache<{ exams: Exam[] } | Exam[]>(`/api/exams?category=${query}&limit=200`).catch(() => []),
-          fetchWithCache<Course[]>(`/api/courses?category=${query}`).catch(() => []),
-        ]);
-        if (!active) return;
-
-        setCategory(allCats.find((item) => item.id === categoryId) ?? null);
-        setExams((Array.isArray(examsData) ? examsData : examsData.exams || [])
-          .filter((exam) => exam.is_active !== false));
-        setCourses(categoryCourses);
-      } catch (err) {
-        console.error("Error loading category page:", err);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    if (categoryId) loadCategoryData();
+    fetchWithCache<Course[]>(`/api/courses?category=${encodeURIComponent(categoryId)}`)
+      .then((data) => {
+        if (active && Array.isArray(data)) setCourses(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingKits(false);
+      });
     return () => { active = false; };
-  }, [categoryId, initialCategory]);
+  }, [categoryId]);
 
   // Filtered exams (strictly active only)
   const filteredExams = useMemo(() => {
     return exams.filter((exam) => {
-      if (exam.is_active === false) return false;
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -101,69 +81,6 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
   const handleBuyNow = (course: Course) => {
     addToCart(course);
   };
-
-  if (loading && !category) {
-    return (
-      <div className="min-h-screen flex flex-col bg-stone-50">
-        <CartNavbar />
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-6 animate-pulse">
-          {/* Breadcrumb skeleton */}
-          <div className="h-4 w-44 bg-stone-200 rounded" />
-
-          {/* Hero Banner skeleton */}
-          <div className="rounded-2xl bg-stone-200/80 p-8 sm:p-10 space-y-3">
-            <div className="h-7 w-64 bg-stone-300 rounded-lg" />
-            <div className="h-4 w-96 max-w-full bg-stone-300/70 rounded" />
-          </div>
-
-          {/* Search bar skeleton */}
-          <div className="h-12 w-full bg-white rounded-xl border border-stone-200" />
-
-          {/* Cards grid skeleton */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="h-40 bg-white rounded-xl border border-stone-200 p-5 space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-stone-200 shrink-0" />
-                  <div className="space-y-1.5 flex-1">
-                    <div className="h-4 w-3/4 bg-stone-200 rounded" />
-                    <div className="h-3 w-1/2 bg-stone-100 rounded" />
-                  </div>
-                </div>
-                <div className="h-3 w-full bg-stone-100 rounded mt-4" />
-                <div className="h-8 w-24 bg-stone-200 rounded-lg mt-auto" />
-              </div>
-            ))}
-          </div>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (!category) {
-    return (
-      <div className="min-h-screen flex flex-col bg-stone-50">
-        <CartNavbar />
-        <main className="max-w-xl mx-auto px-4 py-24 text-center flex-1 space-y-4">
-          <div className="w-16 h-16 rounded-full bg-stone-100 flex items-center justify-center mx-auto text-stone-400">
-            <SearchIcon size={28} />
-          </div>
-          <h1 className="text-xl font-black text-stone-900">Category Not Found</h1>
-          <p className="text-xs text-stone-500">
-            The requested category could not be located or may have been updated.
-          </p>
-          <Link
-            href="/exams"
-            className="inline-block px-5 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition"
-          >
-            Browse All Categories
-          </Link>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
 
   const activeCount = catalog.filter((c) => c.is_active !== false).length;
 
@@ -205,7 +122,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] font-bold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
-                      {loading ? category.exam_count ?? category.exam_ids.length : exams.length} Exams Listed
+                      {exams.length} Exams Listed
                     </span>
                     {activeCount > 0 && (
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
@@ -281,19 +198,15 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shadow-2xs flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  {loading ? "Exam directory" : filteredExams.length + " Active Exams"}
+                  {filteredExams.length} Active Exams
                 </span>
               </div>
             </div>
           </div>
 
-          <KitFilters value={filters} onChange={next=>{setFilters(next);setBundleLimit(12)}}/>
+          {!loadingKits && <KitFilters value={filters} onChange={next=>{setFilters(next);setBundleLimit(12)}}/>}
           {filters.sort && matchedCourses.length > 0 && <a href="#filtered-kits" className="mb-3 inline-block text-sm font-bold text-amber-900 underline">View sorted kits ({matchedCourses.length}) ↓</a>}
-          {loading ? (
-            <div role="status" aria-label="Loading exams" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {Array.from({length:8},(_,i)=><div key={i} className="h-48 rounded-2xl bg-stone-100 motion-safe:animate-pulse"/>)}
-            </div>
-          ) : filteredExams.length === 0 ? (
+          {filteredExams.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-stone-100 text-stone-400 mx-auto flex items-center justify-center">
                 <SearchIcon size={20} />
@@ -323,9 +236,9 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                 );
                 const hasMultipleKits = examKits.length > 1;
                 const matchedCourse = examKits[0];
-                const examHref = hasMultipleKits || !matchedCourse
-                  ? `/exams/${examSlug(exam)}`
-                  : `/course/${matchedCourse.slug || matchedCourse.id}`;
+                const examHref = `/exams/${examSlug(exam)}`;
+                const actionHref = matchedCourse && !hasMultipleKits
+                  ? `/course/${matchedCourse.slug || matchedCourse.id}` : examHref;
 
                 return (
                   <div
@@ -336,6 +249,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                       <div className="flex items-center gap-3">
                         <Link
                           href={examHref}
+                          prefetch={false}
                           className="relative size-20 sm:size-24 rounded-2xl bg-white shrink-0 flex items-center justify-center overflow-hidden group-hover:border-amber-300 transition"
                         >
                           {examLogo && !failedExamImages[exam.id] ? (
@@ -356,6 +270,7 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
                         <div className="flex-1 min-w-0">
                           <Link
                             href={examHref}
+                          prefetch={false}
                             className="text-base font-bold text-stone-900 leading-snug group-hover:text-amber-700 transition block"
                           >
                             {exam.name}
@@ -386,7 +301,8 @@ export default function CategoryDetailClient({ params, initialCategory }: Catego
 
                     <div className="pt-3 mt-3 border-t border-stone-100 flex items-center gap-2">
                       <Link
-                        href={examHref}
+                        href={actionHref}
+                        prefetch={false}
                         className="btn-primary flex-1 py-2 px-3 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs whitespace-nowrap"
                       >
                         {hasMultipleKits ? `Browse ${examKits.length} Kits →` : matchedCourse ? "Study Kit & Buy →" : "View exam →"}

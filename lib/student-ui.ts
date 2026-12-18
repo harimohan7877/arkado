@@ -20,7 +20,7 @@ export const studentDefaults = {
   all_products: "All Products",
   kit_previews: "Study kit CBT previews",
   timed_sets: "20-question exam practice",
-  heading: "Your exam. Your practice. Your pace.",
+  heading: "Study Kits & Mock Tests for India’s Competitive Exams",
   description: "Find solved MCQs, printable notes and timed mock tests for exams across India.",
   search_placeholder: "Search exams or subjects",
   browse_label: "Explore Exams",

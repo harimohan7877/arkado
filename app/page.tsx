@@ -39,15 +39,16 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: siteUrl },
+    alternates: { canonical: `${siteUrl}/` },
     openGraph: {
       type: "website",
       siteName: "Arkado",
       title,
       description,
       url: siteUrl,
+      images: [{ url: "/logos/arkado_wordmark_1.webp", width: 1376, height: 768, alt: "Arkado" }],
     },
-    twitter: { card: "summary_large_image", title, description },
+    twitter: { card: "summary_large_image", title, description, images: ["/logos/arkado_wordmark_1.webp"] },
   };
 }
 

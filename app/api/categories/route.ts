@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { getStoreData } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,12 @@ export async function GET(req: Request) {
   const includeBoards = searchParams.get("include_boards") === "true";
 
   try {
+    if (scope === "public" && !includeBoards && !q) {
+      const { categories } = await getPublicExamDirectory();
+      return NextResponse.json(categories, {
+        headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
+      });
+    }
     let categories = await getStoreData<any[]>("categories", "data/categories.json", []);
 
     // If public scope: only return categories where is_active === true (turned ON in admin panel)

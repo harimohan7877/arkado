@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getPublicExamDirectory } from "@/lib/exam-directory";
+import { r2Practice } from "@/lib/free-mocks/r2-index";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
@@ -18,6 +20,7 @@ import {
   findExamBySlug,
   absoluteImageUrl,
   toMetaDescription,
+  unbrandedTitle,
 } from "@/lib/seo";
 
 interface PageProps {
@@ -41,13 +44,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const exam = findExamBySlug(exams, slug);
     if (!exam) return {};
 
-    // meta_title already ends with "| Arkado" — strip it so the layout's
-    // "%s — Arkado" template doesn't double the suffix.
     const rawTitle = exam.meta_title?.trim() || `${exam.name} — Study Material, Notes & MCQs`;
-    const title = rawTitle.replace(/\s*\|\s*Arkado\s*$/i, "");
+    const title = unbrandedTitle(rawTitle);
     const description = toMetaDescription(
       exam.meta_description?.trim() ||
-        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests. Pay via PhonePe and receive access by email.`
+        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests.`
     );
     const url = `${siteUrl}/exams/${examSlug(exam)}`;
     const image = absoluteImageUrl(exam.logo_url);
@@ -79,9 +80,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ExamPage({ params }: PageProps) {
   const siteUrl = getSiteUrl();
   const slug = await resolveSlug(params);
-  const exams = await fetchExamsServer();
+  const { exams, source } = await getPublicExamDirectory();
   const exam = findExamBySlug(exams, slug);
-  if (!exam) notFound();
+  if (!exam) {
+    if (source !== "primary") throw new Error("Exam directory temporarily unavailable");
+    notFound();
+  }
 
   // Numeric id (or an old derived slug) in the URL → canonical slug URL.
   const canonicalSlug = examSlug(exam);
@@ -97,6 +101,7 @@ export default async function ExamPage({ params }: PageProps) {
   const minPrice = courses.length
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))
     : 0;
+  const practice = r2Practice.find((sample) => sample.exams.includes(exam.id));
   const examUrl = `${siteUrl}/exams/${canonicalSlug}`;
 
   const breadcrumbLd = {
@@ -141,7 +146,13 @@ export default async function ExamPage({ params }: PageProps) {
             <div className="flex items-center gap-2 text-xs font-semibold">
               <Link href="/" className="hover:underline text-stone-400">Home</Link>
               <span className="text-stone-500">/</span>
-              <Link href="/exams" className="hover:underline text-stone-400">All Exams</Link>
+              <Link href="/exams" prefetch={false} className="hover:underline text-stone-400">All Exams</Link>
+              {exam.category_id && <>
+                <span className="text-stone-500">/</span>
+                <Link href={`/category/${exam.category_id}`} prefetch={false} className="hover:underline text-stone-400">
+                  {exam.category_name || "Category"}
+                </Link>
+              </>}
               <span className="text-stone-500">/</span>
               <span className="text-amber-400 font-bold">{exam.name}</span>
             </div>
@@ -191,6 +202,11 @@ export default async function ExamPage({ params }: PageProps) {
 
         {/* COURSES */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {practice && (
+            <a href={practice.href} className="mb-4 inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900">
+              Try a free mock test
+            </a>
+          )}
           <KitBuilder kits={courses} />
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
@@ -240,6 +256,7 @@ export default async function ExamPage({ params }: PageProps) {
                       <h2 className="text-base font-bold text-stone-900 leading-snug break-words">
                         {kitLabel(course.title)}
                       </h2>
+                      {course.language && <p className="text-xs text-stone-600">{course.language}</p>}
                       <div className="mt-auto pt-2 flex flex-wrap items-baseline gap-2">
                         <span className="text-lg font-black text-stone-900">
                           ₹{price.toLocaleString("en-IN")}

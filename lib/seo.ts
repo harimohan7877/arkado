@@ -1,8 +1,9 @@
+import {getPublicExamDirectory} from "./exam-directory";
 import { cache } from "react";
 import type { StudyKit } from "@/lib/store-types";
 import type { Category, Exam } from "@/lib/store-types";
 import { examSlug, findExamBySlug } from "@/lib/exam-slug";
-import { readPublicProduct, getPublicCatalog, getStoreData, readStorefrontSettings } from "@/lib/store-data";
+import { readPublicProduct, getPublicCatalog, isFallbackCatalog, readStorefrontSettings } from "@/lib/store-data";
 import {
   DEFAULT_SETTINGS,
   getFestivalOffer,
@@ -42,19 +43,16 @@ export const fetchSingleCourseServer = cache(
     // Fallback: slug aliases need the full catalog scan. (Exam ids are
     // deliberately NOT resolved here — see findCourseById.)
     const courses = await getPublicCatalog() as StudyKit[];
-    return findCourseById(courses.filter((course) => course.is_active !== false), id);
+    const course = findCourseById(courses.filter((course) => course.is_active !== false), id);
+    if (!course && isFallbackCatalog(courses)) throw new Error("Kit lookup temporarily unavailable");
+    return course;
   }
 );
 
 /** Server-side fetch of public categories. Never throws. */
 export async function fetchCategoriesServer(): Promise<Category[]> {
   try {
-    const res = await fetch(`${getSiteUrl()}/api/categories?scope=public`, {
-      next: { revalidate: 86400 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
+    return (await getPublicExamDirectory()).categories;
   } catch {
     return [];
   }
@@ -63,18 +61,7 @@ export async function fetchCategoriesServer(): Promise<Category[]> {
 /** Server-side fetch of all active exams (across categories). Never throws. */
 export async function fetchExamsServer(): Promise<Exam[]> {
   try {
-    // The server already has the category tree. Avoid a second HTTP request
-    // and the price aggregation intended for the interactive directory.
-    type Tree = Category & { boards?: { is_active: boolean; short_name?: string; name: string; board_id?: string; exams?: Exam[] }[] };
-    const categories = await getStoreData<Tree[]>("categories", "data/categories.json", []);
-    return categories.filter(c => c.is_active).flatMap(c =>
-      (c.boards || []).filter(b => b.is_active).flatMap(b =>
-        (b.exams || []).filter(e => e.is_active).map(e => ({
-          ...e, id: String(e.id), category_id: c.id, category_name: c.name,
-          board: b.short_name || b.name, board_id: b.board_id,
-        }))
-      )
-    );
+    return (await getPublicExamDirectory()).exams;
   } catch {
     return [];
   }
@@ -101,7 +88,7 @@ export function findCourseById(
 ): StudyKit | undefined {
   const clean = id.toLowerCase().trim();
   return (
-    courses.find((c) => c.slug === id || c.id === id) ||
+    courses.find((c) => c.slug === id || c.id === id || c.id === `exam-${id}`) ||
     courses.find((c) => c.slug?.toLowerCase() === clean || String(c.id).toLowerCase() === clean)
   );
 }
@@ -111,6 +98,17 @@ export function absoluteImageUrl(path: string | undefined): string | undefined {
   if (!path) return undefined;
   if (/^https?:\/\//i.test(path)) return path;
   return `${getSiteUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/** Current data often stores the English label in parentheses after Hindi. */
+export function englishCategoryName(name: string): string {
+  if (!/[\u0900-\u097f]/.test(name)) return name;
+  const english = name.match(/\(([^()]*[A-Za-z][^()]*)\)\s*$/)?.[1]?.trim();
+  return english && !/[\u0900-\u097f]/.test(english) ? english : name;
+}
+
+export function unbrandedTitle(title: string): string {
+  return title.replace(/(?:\s*[|—–-]\s*Arkado)+\s*$/i, "").trim();
 }
 
 /** Trim text to a meta-description friendly length. */

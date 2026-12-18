@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { getPublicCategories } from "@/lib/home-data";
-import type { Category } from "@/lib/store-types";
+import { notFound } from "next/navigation";
+import { getPublicExamDirectory } from "@/lib/exam-directory";
 import CategoryDetailClient from "./CategoryDetailClient";
 import {
   getSiteUrl,
   absoluteImageUrl,
   toMetaDescription,
+  englishCategoryName,
+  examSlug,
 } from "@/lib/seo";
 
 interface PageProps {
@@ -25,10 +27,7 @@ export function generateStaticParams() {
   return [];
 }
 
-const getCategory = cache(async (id: string): Promise<Category | null> => {
-  const categories = await getPublicCategories() as Category[];
-  return categories.find((category) => category.id === id) ?? null;
-});
+const getDirectory = cache(getPublicExamDirectory);
 
 export async function generateMetadata({
   params,
@@ -36,12 +35,14 @@ export async function generateMetadata({
   const siteUrl = getSiteUrl();
   try {
     const id = await resolveId(params);
-    const category = await getCategory(id);
+    const { categories } = await getDirectory();
+    const category = categories.find((item) => item.id === id);
     if (!category) return {};
 
-    const title = `${category.name} Notes & Study Material`;
+    const name = englishCategoryName(category.name);
+    const title = `${name} Exam Notes, MCQs & Mock Tests`;
     const description = toMetaDescription(
-      `${category.name} exam preparation: pattern-decoded notes, topic-weightage analysis, MCQs and mock tests. Pay via PhonePe and receive links by email.`
+      `Browse ${name} exams and find subject-wise MCQ books, printable notes and full-length practice tests.`
     );
     const url = `${siteUrl}/category/${category.id}`;
     const image = absoluteImageUrl(category.logo_url);
@@ -72,6 +73,17 @@ export async function generateMetadata({
 
 export default async function CategoryPage({ params }: PageProps) {
   const id = await resolveId(params);
-  const category = await getCategory(id).catch(() => null);
-  return <CategoryDetailClient key={id} params={{ id }} initialCategory={category} />;
+  const { categories, exams, source } = await getDirectory();
+  const category = categories.find((item) => item.id === id);
+  if (!category) {
+    if (source !== "primary") throw new Error("Category directory temporarily unavailable");
+    notFound();
+  }
+  const entries = exams.filter((exam) => exam.category_id === id).map((exam) => ({
+    id: exam.id, name: exam.name, short_name: exam.short_name, slug: examSlug(exam),
+    board: exam.board, logo_url: exam.logo_url, status: exam.status,
+  }));
+  const name = englishCategoryName(category.name);
+  const label = name !== category.name ? `${name} · ${category.name.replace(/\s*\([^()]+\)\s*$/, "")}` : name;
+  return <CategoryDetailClient key={id} category={{ ...category, name: label }} exams={entries} />;
 }

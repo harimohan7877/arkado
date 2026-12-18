@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import ExamsClient from "./ExamsClient";
-import { getSiteUrl, toMetaDescription } from "@/lib/seo";
+import { getPublicExamDirectory } from "@/lib/exam-directory";
+import { englishCategoryName, examSlug, getSiteUrl, toMetaDescription } from "@/lib/seo";
 
-/**
- * Server wrapper around the (client) exams directory.
- * Gives /exams proper SEO metadata — previously this page had none
- * because the whole page was a client component.
- */
+export const revalidate = 3600;
+
 export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   const url = `${siteUrl}/exams`;
   try {
-    const title = `All Government Exams 2026 — SSC, UPSC, Railway, State Exams | Arkado`;
+    const title = `Government Exam Directory — SSC, UPSC, Railway & State Exams`;
     const description = toMetaDescription(
       `Browse government exams (SSC, UPSC, Railway, Police, Teaching & State exams) with pattern-decoded study material, 1000+ MCQ books and mock tests.`
     );
@@ -33,6 +31,20 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-export default function ExamsPage() {
-  return <ExamsClient />;
+export default async function ExamsPage() {
+  const { categories, exams } = await getPublicExamDirectory();
+  // One representative exam link per category keeps the initial directory small.
+  const featuredExams = new Map<string, { name: string; href: string }>();
+  for (const exam of exams) {
+    if (!featuredExams.has(exam.category_id)) {
+      featuredExams.set(exam.category_id, {
+        name: exam.short_name || exam.name,
+        href: `/exams/${examSlug(exam)}`,
+      });
+    }
+  }
+  return <ExamsClient
+    initialCategories={categories.map((category) => ({ ...category, name: englishCategoryName(category.name) }))}
+    featuredExams={Object.fromEntries(featuredExams)}
+  />;
 }

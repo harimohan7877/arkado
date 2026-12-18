@@ -1,3 +1,4 @@
+import {getPublicExamDirectory} from "./exam-directory";
 import { distinctExams } from "./exam-calendar";
 import { sanitizePublicCourse } from "./public-course";
 /**
@@ -167,33 +168,8 @@ export function summarizeHomeCourse(course: any) {
 }
 
 /** Public category list — same lightweight formatting as /api/categories?scope=public. */
-export async function getPublicCategories(): Promise<any[]> {
-  const categories = await getStoreData<any[]>("categories", "data/categories.json", []);
-  const active = categories.filter((c) => c.is_active === true);
-  active.sort((a, b) => (a.priority || 0) - (b.priority || 0));
-  return active.map((c) => {
-    const boards = (c.boards || []).filter((b: any) => b.is_active);
-    const activeExams = boards.flatMap((b: any) =>
-      (b.exams || []).filter((e: any) => e.is_active)
-    );
-    return {
-      id: c.id,
-      name: c.name,
-      name_hi: c.name_hi || c.name,
-      icon: c.icon || "📁",
-      logo_url: c.logo_url || "",
-      color: c.color || "bg-amber-600",
-      priority: c.priority,
-      is_active: c.is_active,
-      state_or_group: c.state_or_group,
-      exam_ids: c.boards?.length ? activeExams.map((e: any) => e.id) : c.exam_ids || [],
-      exam_count: c.boards?.length ? activeExams.length : (c.exam_ids || []).length,
-      viral_names: c.viral_names || [],
-      sub_preview: c.sub_preview || "",
-      description: c.description || "",
-      boards: [],
-    };
-  });
+export async function getPublicCategories() {
+  return (await getPublicExamDirectory()).categories;
 }
 
 /** Public settings with defaults fallback. */

@@ -4,9 +4,10 @@ import {
   verifyAdminSession,
   verifyAdminSessionToken,
   createAdminSessionToken,
-  ADMIN_PASSCODE,
   ADMIN_SESSION_COOKIE,
 } from "@/lib/admin-auth";
+
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE!;
 
 // lib/admin-auth reads SESSION_SECRET lazily, so setting it here (before any
 // test body runs) is enough.

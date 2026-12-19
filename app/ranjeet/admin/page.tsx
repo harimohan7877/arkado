@@ -9,6 +9,7 @@ import ExamsTab from "@/components/admin/ExamsTab";
 import CoursesTab from "@/components/admin/CoursesTab";
 import {queueAge,type CourseIssue} from "@/lib/admin-queue";
 import OrdersTab, { type OrderSubTab } from "@/components/admin/OrdersTab";
+import SecurityTab from "@/components/admin/SecurityTab";
 import SettingsTab from "@/components/admin/SettingsTab";
 import SectionsTab from "@/components/admin/SectionsTab";
 import BlogTab from "@/components/admin/BlogTab";
@@ -62,7 +63,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-type TabType = "dashboard" | "categories" | "featured" | "sections" | "exams" | "courses" | "orders" | "blog" | "settings";
+type TabType = "dashboard" | "categories" | "featured" | "sections" | "exams" | "courses" | "orders" | "blog" | "settings" | "security";
 
 const NAV_ITEMS: { id: TabType; label: string; short: string; icon: string }[] = [
   { id: "dashboard", label: "Dashboard", short: "Dashboard", icon: "" },
@@ -73,6 +74,7 @@ const NAV_ITEMS: { id: TabType; label: string; short: string; icon: string }[] =
   { id: "courses", label: "Courses & Books", short: "Courses", icon: "" },
   { id: "orders", label: "Orders", short: "Orders", icon: "" },
   { id: "blog", label: "Blog / Articles", short: "Blog", icon: "" },
+  { id: "security", label: "Security", short: "Security", icon: "" },
   { id: "settings", label: "Settings", short: "Settings", icon: "" },
 ];
 
@@ -201,6 +203,7 @@ export default function AdminDashboardPage() {
         {activeTab === "sections" && <SectionsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "exams" && <ExamsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "courses" && <CoursesTab initialIssue={issue} getAuthHeaders={getAuthHeaders} />}
+        {activeTab === "security" && <SecurityTab />}
         {activeTab === "settings" && <SettingsTab getAuthHeaders={getAuthHeaders} />}
 
         {activeTab === "dashboard" && (

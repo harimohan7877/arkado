@@ -12,8 +12,6 @@ export async function proxy(req: NextRequest) {
     }
 
     // Strict check: only a valid SESSION_SECRET-signed session cookie grants access.
-    // (Deliberately NOT using verifyAdminSession's localhost bypass here —
-    // the page guard must stay strict even in development.)
     const token = req.cookies.get(ADMIN_SESSION_COOKIE)?.value || "";
     const isValid = token ? await verifyAdminSessionToken(token) : false;
 

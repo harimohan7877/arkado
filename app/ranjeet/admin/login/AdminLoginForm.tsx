@@ -7,6 +7,7 @@ import Image from "next/image";
 export default function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +26,7 @@ export default function AdminLoginForm() {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pin.trim() }),
+        body: JSON.stringify({ pin: pin.trim(), code }),
       });
 
       if (res.ok) {
@@ -35,7 +36,7 @@ export default function AdminLoginForm() {
         router.refresh();
       } else {
         setError(res.status===429 ? "बहुत ज़्यादा प्रयास हुए हैं। कुछ देर बाद कोशिश करें।" : res.status===401 ?
-          "अमान्य पासकोड (Invalid Passcode)। कृपया सही एडमिन पासवर्ड दर्ज करें।" : "लॉगिन सेवा अभी उपलब्ध नहीं है।");
+          "पासवर्ड और अगर 2FA चालू है तो नया कोड जाँचें।" : "लॉगिन सेवा अभी उपलब्ध नहीं है।");
         setLoading(false);
       }
     } catch {
@@ -87,6 +88,10 @@ export default function AdminLoginForm() {
             </button>
           </div>
 
+          <input type="password" autoComplete="one-time-code" value={code}
+            onChange={event => setCode(event.target.value)}
+            placeholder="Authenticator or recovery code (if enabled)"
+            className="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm" />
           <button
             type="submit"
             disabled={loading || !pin}

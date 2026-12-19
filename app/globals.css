@@ -114,26 +114,6 @@ html, body {
   background-color: var(--bg-canvas);
 }
 
-.btn-dark {
-  background-color: var(--text-primary);
-  color: white;
-  font-weight: 600;
-  font-size: 14px;
-  padding: 10px 20px;
-  border-radius: 6px;
-  transition: background-color 0.18s, transform 0.1s;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.btn-dark:hover {
-  background-color: #292524;
-}
-.btn-dark:active {
-  transform: scale(0.98);
-}
-
 .btn-pill-success {
   background-color: var(--accent-success);
   color: white;
@@ -164,42 +144,6 @@ html, body {
   box-shadow: var(--shadow-card-hover);
   border-color: var(--brand);
   transform: translateY(-2px);
-}
-
-/* ===== Top promo strip ===== */
-.promo-strip {
-  background-color: var(--text-primary);
-  color: #e7e5e4;
-  font-size: 12px;
-  font-weight: 500;
-}
-.promo-strip a {
-  color: var(--brand-accent);
-  font-weight: 600;
-}
-
-/* ===== Sidebar category list ===== */
-.cat-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  border-radius: 8px;
-  transition: all 0.15s;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-}
-.cat-link:hover {
-  background-color: var(--bg-canvas);
-  color: var(--brand);
-}
-.cat-link.active {
-  background-color: var(--brand);
-  color: white;
 }
 
 /* ===== Section heading underline ===== */
@@ -272,67 +216,6 @@ html, body {
 .scrollbar-none::-webkit-scrollbar { display: none; }
 .scrollbar-none { scrollbar-width: none; }
 
-/* ===== Drawer / Modal base ===== */
-.overlay-blur {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  z-index: 50;
-}
-
-/* WhatsApp FAB */
-.whatsapp-fab {
-  position: fixed;
-  bottom: 22px;
-  right: 22px;
-  background-color: #25d366;
-  color: white;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(37, 211, 102, 0.4);
-  z-index: 90;
-  transition: transform 0.2s;
-}
-.whatsapp-fab:hover { transform: scale(1.06); }
-.whatsapp-fab:active { transform: scale(0.95); }
-
-/* ===== Discount ribbon (corner) — premium amber ===== */
-.discount-ribbon {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  background: linear-gradient(135deg, var(--brand), var(--brand-accent));
-  color: white;
-  font-weight: 800;
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.02em;
-  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.3);
-  z-index: 2;
-}
-
-/* ===== Star rating ===== */
-.rating-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--bg-card);
-  border: 1px solid var(--hairline);
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.rating-chip .star {
-  color: var(--accent-gold);
-}
-
 /* ===== Focus ring (a11y) ===== */
 *:focus-visible {
   outline: 2px solid var(--brand);
@@ -348,13 +231,6 @@ html, body {
   outline-offset: 0 !important;
   box-shadow: none !important;
   border: none !important;
-}
-
-/* ===== Responsive hero glow (premium warm tones) ===== */
-.hero-glow {
-  background:
-    radial-gradient(circle at 20% 20%, rgba(180, 83, 9, 0.18), transparent 40%),
-    radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.12), transparent 40%);
 }
 
 /* ===== Mobile-first helpers ===== */

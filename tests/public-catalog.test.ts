@@ -31,7 +31,7 @@ describe("public catalog reads", () => {
       }),
     });
     db.range
-      .mockResolvedValueOnce({ data: Array.from({ length: 300 }, (_, i) => row(i)) })
+      .mockResolvedValueOnce({ count: 301, data: Array.from({ length: 300 }, (_, i) => row(i)) })
       .mockResolvedValueOnce({ data: [row(300)] });
 
     const [first, second] = await Promise.all([getPublicCatalog(), getPublicCatalog()]);
@@ -57,7 +57,7 @@ describe("public catalog reads", () => {
         data: { openrouter_key: JSON.stringify([{ id: "legacy", drive_url: "private" }]) },
       }) }) }) });
     db.range
-      .mockResolvedValueOnce({ data: Array.from({ length: 300 }, () => ({ id: "partial" })) })
+      .mockResolvedValueOnce({ count: 600, data: Array.from({ length: 300 }, () => ({ id: "partial" })) })
       .mockResolvedValueOnce({ error: { code: "402" } });
 
     const saved = await getPublicCatalog();
@@ -82,7 +82,7 @@ it("returns to primary at the retry deadline and respects an empty active catalo
       : {select: () => ({limit: () => ({abortSignal: vi.fn(), maybeSingle: async () => ({
         data: {openrouter_key: JSON.stringify([{id:"old"}])},
       })})})});
-    db.range.mockResolvedValueOnce({error:{code:"402"}}).mockResolvedValueOnce({data:[]});
+    db.range.mockResolvedValueOnce({error:{code:"402"}}).mockResolvedValueOnce({data:[], count:0});
     expect(isFallbackCatalog(await getPublicCatalog())).toBe(true);
     clock.mockReturnValue(159999);
     expect(isFallbackCatalog(await getPublicCatalog())).toBe(true);
@@ -119,4 +119,43 @@ it("reads 4702 rows once across concurrent consumers, in at most three parallel 
   expect(a[4701].id).toBe("4701");
   expect(peak).toBe(3);
   expect(offsets).toEqual(Array.from({length:16},(_,i)=>300*i));
+});
+
+it("rejects a truncated admin inventory without consulting legacy blobs or files", async () => {
+  const { getStoreData } = await import("@/lib/store-data");
+  db.from.mockClear();
+  const page = { order: vi.fn().mockReturnThis(), range: db.range };
+  db.from.mockReturnValue({ select: () => page });
+  db.range.mockResolvedValueOnce({ count: 4702, data: Array.from({length:1000},(_,id)=>({id})) })
+    .mockResolvedValueOnce({ data: Array.from({length:30},(_,i)=>({id:1000+i})) });
+  expect(await getStoreData("courses","data/courses.json",null,{freshPrimaryCourses:true})).toBeNull();
+  expect(db.from.mock.calls.flat()).toEqual(["marketplace_products","marketplace_products"]);
+});
+
+it("never returns backup orders with featured settings in either schema", async () => {
+  for (const enabled of ["false", "true"]) {
+    vi.resetModules();
+    vi.stubEnv("ARKADO_SETTINGS_VIEW",enabled);
+    try {
+      const { getStoreData } = await import("@/lib/store-data");
+      const shared = { featured_exams: [1], new_arrivals: [2], orders: [{id:3}], extra: true };
+      const select = vi.fn(() => ({ limit: () => ({ maybeSingle: async () => ({
+        data: enabled === "true" ? { featured_collections: shared } : { openai_key: JSON.stringify(shared) },
+      }) }) }));
+      db.from.mockReturnValue({ select });
+      expect(await getStoreData("featured_exams","data/featured_exams.json",{}))
+        .toEqual({featured_exams:[1],new_arrivals:[2]});
+      expect(select).toHaveBeenCalledWith(enabled === "true" ? "featured_collections" : "openai_key");
+    } finally { vi.unstubAllEnvs(); }
+  }
+});
+
+it("falls back to the full reviewed snapshot if live count metadata is missing", async () => {
+  const { isFallbackCatalog } = await import("@/lib/store-data");
+  const request = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), range: db.range };
+  db.from.mockReturnValue({ select: () => request });
+  db.range.mockResolvedValueOnce({ count: null, data: [{ id: "partial" }] });
+  const rows = await getPublicCatalog();
+  expect(isFallbackCatalog(rows)).toBe(true);
+  expect(rows).toHaveLength(4702);
 });

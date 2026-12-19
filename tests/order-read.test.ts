@@ -49,3 +49,27 @@ it("loads every admin order page, queries the backup once and reads only summary
   expect(from.mock.calls.flat()).toEqual(["marketplace_orders", "marketplace_orders", "admin_settings"]);
   expect(info).toHaveBeenCalledWith(expect.objectContaining({source:"primary"}));
 });
+
+it("keeps pending, legacy and aliased paid rows distinct in the admin list", async () => {
+  const rows = [
+    { id: "a", merchant_order_id: "A", gateway_transaction_id: "txn", payment_status: "paid" },
+    { id: "b", razorpay_order_id: "B", razorpay_payment_id: null, payment_status: "paid" },
+    { id: "c", razorpay_order_id: "C", payment_status: "pending" },
+  ];
+  const query = {
+    order: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
+    retry: async () => ({ data: rows }),
+  };
+  from.mockReturnValueOnce({ select: () => query }).mockReturnValueOnce({
+    select: () => ({ limit: () => ({ maybeSingle: async () => ({ data: null }) }) }),
+  });
+  const data = await getStoreData("orders", "data/orders.json", [], { adminOrderView: "list" });
+  expect(data).toHaveLength(3);
+  expect(data).toEqual(expect.arrayContaining([
+    expect.objectContaining({ order_id: "A", transaction_id: "txn", payment_status: "paid" }),
+    expect.objectContaining({ order_id: "B", transaction_id: "", payment_status: "paid" }),
+    expect.objectContaining({ order_id: "C", transaction_id: "", payment_status: "pending" }),
+  ]));
+});

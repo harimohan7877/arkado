@@ -7,7 +7,7 @@ import { join, dirname } from "path";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { r2Upload } from "@/lib/r2";
-import { SUPABASE_COLUMN_MAP } from "@/lib/constants";
+import { SETTINGS_COLUMNS, SUPABASE_COLUMN_MAP } from "@/lib/constants";
 import { applySettingsPatch, isSettingsObject } from "@/lib/settings-patch";
 import { examSlug } from "@/lib/exam-slug";
 import type { Exam } from "@/lib/store-types";
@@ -70,14 +70,11 @@ export function isAllowedImageType(mimeType?: string | null, fileName?: string |
 
 function getCandidatePaths(localFilePath: string): string[] {
   const norm = localFilePath.replaceAll("\\", "/");
-  const primary = join(process.cwd(), norm);
-  const candidates = [primary];
-  if (norm.endsWith("courses.json")) {
-    candidates.push(join(process.cwd(), norm.replace("courses.json", "courses-new.json")));
-  } else if (norm.endsWith("courses-new.json")) {
-    candidates.push(join(process.cwd(), norm.replace("courses-new.json", "courses.json")));
-  }
-  return candidates;
+  // Keep Next's file tracer inside the two directories used by the store.
+  if (norm.split("/").includes("..")) throw new Error("Invalid storage path");
+  if (norm.startsWith("data/")) return [join(process.cwd(), "data", norm.slice(5))];
+  if (norm.startsWith("public/")) return [join(process.cwd(), "public", norm.slice(7))];
+  throw new Error("Unsupported storage path");
 }
 
 export async function saveUploadedFile(file: File, folder: string = "logos", customName?: string): Promise<string> {
@@ -281,7 +278,19 @@ interface CacheEntry {
 const SERVER_STORE_CACHE: Record<string, CacheEntry> = {};
 const CACHE_TTL_MS = 10 * 1000; // 10 seconds server cache for instant admin reflection
 
-const KEY_COLUMN_MAP: Record<string, string> = SUPABASE_COLUMN_MAP;
+const VIEW_COLUMNS: Record<string, string> = {
+  categories: "category_tree",
+  settings: "storefront_settings",
+  featured_exams: "featured_collections",
+};
+
+function featuredCollections(value: unknown) {
+  const source = isSettingsObject(value) ? value : {};
+  return {
+    featured_exams: Array.isArray(source.featured_exams) ? source.featured_exams : [],
+    new_arrivals: Array.isArray(source.new_arrivals) ? source.new_arrivals : [],
+  };
+}
 
 export function hydrateSettingsWithEnv(settings: Record<string, any>) {
   if (!settings || typeof settings !== "object") return;
@@ -449,6 +458,7 @@ const readPublicCatalogPage = unstable_cache(
       commerceEvent("catalog_read_failed", "public_catalog", status);
       throw error;
     }
+    if (!data || (offset === 0 && count == null)) throw new Error("Catalog metadata unavailable");
     console.info(JSON.stringify(metrics));
     return { rows: (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceKit(row))), count };
   },
@@ -485,22 +495,23 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
         try {
           // Count on the first request avoids speculative reads beyond the last page.
           const first = await readPublicCatalogPage(0);
+          if (first.count == null || first.rows.length !== Math.min(first.count, PUBLIC_CATALOG_PAGE_SIZE)) {
+            throw new Error("Catalog first page incomplete");
+          }
           const courses = [...first.rows];
           const started = performance.now();
           const total = first.count;
           let offset = PUBLIC_CATALOG_PAGE_SIZE;
-          while (total == null ? courses.length === offset : offset < total) {
+          while (offset < total) {
             if (performance.now() - started > 18000) throw new Error("Catalog deadline");
             const offsets = [offset];
-            if (total != null) {
-              while (offsets.length < 3 && offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE < total)
-                offsets.push(offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE);
-            }
+            while (offsets.length < 3 && offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE < total)
+              offsets.push(offset + offsets.length * PUBLIC_CATALOG_PAGE_SIZE);
             const pages = await Promise.all(offsets.map(start => readPublicCatalogPage(start)));
             for (const page of pages) courses.push(...page.rows);
             offset += offsets.length * PUBLIC_CATALOG_PAGE_SIZE;
           }
-          if ((total != null && courses.length !== total) ||
+          if (courses.length !== total ||
               new Set(courses.map(c => c.id)).size !== courses.length)
             throw new Error("Catalog page mismatch");
           return courses;
@@ -563,10 +574,15 @@ async function readCompleteAdminOrders(summary: boolean) {
   const orders: Record<string, unknown>[] = [];
   const pageSize = 250;
   const signal = AbortSignal.timeout(6000);
+  // PostgREST aliases keep the indexed storage names compatible with PhonePe.
+  // The summary never needs the gateway transaction ID or delivery links.
+  const columns = summary
+    ? "id,merchant_order_id:razorpay_order_id,customer_name,amount,payment_status,delivery_status,created_at"
+    : "*";
   let cursor: string | undefined;
   for (;;) {
     const query = supabaseAdmin.from("marketplace_orders")
-      .select(summary ? "id,razorpay_order_id,customer_name,amount,payment_status,delivery_status,created_at" : "*")
+      .select(columns)
       .order("id", { ascending: true }).limit(pageSize)
       .abortSignal(signal).retry(false);
     if (cursor) query.gt("id", cursor);
@@ -587,6 +603,7 @@ export async function getStoreData<T>(
   defaultValue: T,
   options?: { freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; onRead?: (info: ReadInfo) => void },
 ): Promise<T> {
+  if (key === "courses_new") key = "courses";
   const cacheKey = key;
   const remember = (data: unknown, source: StoreSource) => {
     const timestamp = Date.now();
@@ -605,43 +622,47 @@ export async function getStoreData<T>(
       // Supabase caps server-side max rows at 1000 per request — paginate
       // with .range() so catalogs larger than 1000 products are fully read.
       const products: any[] = [];
-      let pErr: any = null;
+      let expected: number | null = null;
       {
         const PAGE = 1000;
         let from = 0;
         for (;;) {
-          const { data, error, status } = await supabaseAdmin
+          const { data, error, status, count } = await supabaseAdmin
             .from("marketplace_products")
-            .select("*")
+            .select("*", from === 0 ? { count: "exact" } : {})
             .order("created_at", { ascending: true })
             .order("id", { ascending: true })
             .range(from, from + PAGE - 1);
           if (error) {
             commerceEvent("catalog_read_failed", "primary_catalog", status);
-            pErr = error;
-            break;
+            throw error;
           }
-          if (!data || data.length === 0) break;
+          if (from === 0) {
+            if (count == null) throw new Error("Missing live inventory count");
+            expected = count;
+          }
+          if (!data) throw new Error("Missing catalog page");
+          if (data.length === 0) break;
           products.push(...data);
-          if (data.length < PAGE) break;
+          if (data.length < PAGE || products.length === expected) break;
           from += PAGE;
         }
       }
 
-      if (options?.freshPrimaryCourses && !pErr && !products.length) return [] as unknown as T;
-      if (!pErr && Array.isArray(products) && products.length > 0) {
-        const courses = products.map(mapMarketplaceKit);
-
-        remember(courses, "primary");
-        return courses as unknown as T;
+      if ((expected !== null && products.length !== expected) ||
+          new Set(products.map(row => row.id)).size !== products.length) {
+        throw new Error("Incomplete admin catalog");
       }
-    } catch (err) {
-      console.warn("[store-data] Primary read from marketplace_products failed, falling back to legacy:", err);
+      const courses = products.map(mapMarketplaceKit);
+      remember(courses, "primary");
+      return courses as unknown as T;
+    } catch {
+      options?.onRead?.({ source: "unavailable", timestamp: Date.now() });
+      // Private callers need delivery metadata. Never substitute a public
+      // snapshot or cache an incomplete legacy catalog as the live inventory.
+      return defaultValue;
     }
   }
-
-  // Admin edits must never start from the stripped public snapshot.
-  if (key === "courses" && options?.freshPrimaryCourses) return defaultValue;
 
   if (key === "categories") {
     try {
@@ -685,33 +706,37 @@ export async function getStoreData<T>(
         : await supabaseAdmin.from("marketplace_orders").select("*").order("created_at", { ascending: false });
 
       if (!oErr && Array.isArray(dbOrders)) {
-        const orders = dbOrders.map((d: Record<string, any>) => ({
-          id: d.razorpay_order_id || d.id,
-          order_id: d.razorpay_order_id || d.id,
-          db_id: d.id,
-          name: d.customer_name || "Customer",
-          customer_name: d.customer_name || "Customer",
-          email: d.customer_email || "",
-          customer_email: d.customer_email || "",
-          phone: d.customer_phone || "",
-          customer_phone: d.customer_phone || "",
-          delivery_mode: d.delivery_mode || "both",
-          delivery_status: d.delivery_status || "pending",
-          status: d.delivery_status || "pending",
-          payment_status: d.payment_status || "pending",
-          amount: Number(d.amount) || 0,
-          course_id: d.product_id || d.course_id || "",
-          course_title: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
-          exam_name: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
-          transaction_id: d.razorpay_payment_id || d.transaction_id || "",
-          drive_url: d.drive_url || "",
-          items: (d as Record<string, unknown>).items,
-          admin_note: (d as Record<string, unknown>).admin_note
-            ? String((d as Record<string, unknown>).admin_note)
-            : "",
-          created_at: d.created_at || new Date().toISOString(),
-          updated_at: d.updated_at || d.created_at || new Date().toISOString(),
-        }));
+        const orders = dbOrders.map((d: Record<string, any>) => {
+          const merchantOrderId = d.razorpay_order_id || (options?.adminOrderView && d.merchant_order_id) || d.id;
+          const gatewayTransactionId = d.razorpay_payment_id || (options?.adminOrderView && d.gateway_transaction_id);
+          return {
+            id: merchantOrderId,
+            order_id: merchantOrderId,
+            db_id: d.id,
+            name: d.customer_name || "Customer",
+            customer_name: d.customer_name || "Customer",
+            email: d.customer_email || "",
+            customer_email: d.customer_email || "",
+            phone: d.customer_phone || "",
+            customer_phone: d.customer_phone || "",
+            delivery_mode: d.delivery_mode || "both",
+            delivery_status: d.delivery_status || "pending",
+            status: d.delivery_status || "pending",
+            payment_status: d.payment_status || "pending",
+            amount: Number(d.amount) || 0,
+            course_id: d.product_id || d.course_id || "",
+            course_title: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
+            exam_name: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
+            transaction_id: gatewayTransactionId || d.transaction_id || "",
+            drive_url: d.drive_url || "",
+            items: (d as Record<string, unknown>).items,
+            admin_note: (d as Record<string, unknown>).admin_note
+              ? String((d as Record<string, unknown>).admin_note)
+              : "",
+            created_at: d.created_at || new Date().toISOString(),
+            updated_at: d.updated_at || d.created_at || new Date().toISOString(),
+          };
+        });
 
         // Merge FULL orders from admin_settings backup (not just admin_notes).
         // Covers deployments where the marketplace_orders insert failed but the
@@ -801,53 +826,33 @@ export async function getStoreData<T>(
     }
   }
 
-  // 2. SECONDARY FALLBACK: Supabase admin_settings targeted columns (Legacy compatibility)
-  try {
-    const colToFetch = KEY_COLUMN_MAP[key] || "openrouter_key, gemini_key, claude_key, openai_key";
-    const query = supabaseAdmin.from("admin_settings").select(`id, ${colToFetch}` as any).limit(1);
-    const { data: rawRow } = await query.maybeSingle();
-
-    const adminRow = rawRow as Record<string, any> | null;
-    if (adminRow) {
-      if (key === "categories" && adminRow.claude_key && (adminRow.claude_key.startsWith("[") || adminRow.claude_key.startsWith("{"))) {
-        const parsed = JSON.parse(adminRow.claude_key);
-        if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        remember(parsed, "backup");
-        return parsed as T;
-      }
-      if (key === "featured_exams" && adminRow.openai_key && (adminRow.openai_key.startsWith("[") || adminRow.openai_key.startsWith("{"))) {
-        const parsed = JSON.parse(adminRow.openai_key);
-        remember(parsed, "backup");
-        return parsed as T;
-      }
-      if (key === "orders") {
-        if (adminRow.openai_key && (adminRow.openai_key.startsWith("[") || adminRow.openai_key.startsWith("{"))) {
-          try {
-            const parsed = JSON.parse(adminRow.openai_key);
-            const ordersList = Array.isArray(parsed) ? parsed : (parsed.orders || []);
-            remember(ordersList, "backup");
-            return ordersList as T;
-          } catch {}
+  // Read only the requested field. The optional read-only view removes the
+  // order backup before collections cross the network.
+  const column = Object.hasOwn(SUPABASE_COLUMN_MAP, key) ? SUPABASE_COLUMN_MAP[key] : undefined;
+  if (column) {
+    try {
+      const useView = process.env.ARKADO_SETTINGS_VIEW === "true" && key !== "orders";
+      const field = useView ? VIEW_COLUMNS[key] : column;
+      const table = useView ? "arkado_storefront_config" : "admin_settings";
+      const { data, error } = await supabaseAdmin.from(table).select(field).limit(1).maybeSingle();
+      if (error) throw error;
+      const raw = (data as Record<string, unknown> | null)?.[field];
+      const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (parsed != null) {
+        let value = parsed;
+        if (key === "featured_exams") value = featuredCollections(parsed);
+        if (key === "orders") value = Array.isArray(parsed) ? parsed : parsed.orders || [];
+        if (key === "settings") {
+          if (!isSettingsObject(parsed)) throw new Error("Invalid settings");
+          hydrateSettingsWithEnv(parsed);
         }
+        if (Array.isArray(defaultValue) && !Array.isArray(value)) return defaultValue;
+        remember(value, "backup");
+        return value as T;
       }
-      if (key === "courses" && adminRow.openrouter_key && (adminRow.openrouter_key.startsWith("[") || adminRow.openrouter_key.startsWith("{"))) {
-        const parsed = JSON.parse(adminRow.openrouter_key);
-        if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
-        remember(parsed, "backup");
-        if (Array.isArray(parsed)) {
-          for (const row of parsed) if (row?.cover_image) row.cover_image = coverToR2(row.cover_image);
-        }
-        return parsed as T;
-      }
-      if (key === "settings" && adminRow.gemini_key && adminRow.gemini_key.startsWith("{")) {
-        const parsed = JSON.parse(adminRow.gemini_key);
-        hydrateSettingsWithEnv(parsed);
-        remember(parsed, "backup");
-        return parsed as T;
-      }
+    } catch {
+      console.warn("[store-data] Settings read unavailable:", key);
     }
-  } catch (err) {
-    console.warn(`[store-data] Supabase read error for key=${key}:`, err);
   }
 
   // 3. TERTIARY FALLBACK: Local candidate JSON files
@@ -856,14 +861,14 @@ export async function getStoreData<T>(
     try {
       if (existsSync(p)) {
         const raw = await readFile(p, "utf-8");
-        const parsed = JSON.parse(raw);
+        const payload = JSON.parse(raw);
+        const parsed = key === "featured_exams" ? featuredCollections(payload) : payload;
         if (Array.isArray(defaultValue) && !Array.isArray(parsed)) return defaultValue;
         // Tertiary fallback reads the local snapshot raw — rewrite its
         // Supabase-hosted cover/logo URLs to R2 here as well.
         if (Array.isArray(parsed)) {
           for (const row of parsed as Record<string, unknown>[]) {
             if (row && typeof row === "object") {
-              if (key === "courses" && row.cover_image) row.cover_image = coverToR2(row.cover_image);
               if (key === "categories" && row.logo_url) row.logo_url = coverToR2(row.logo_url);
             }
           }
@@ -884,15 +889,18 @@ export async function getStoreData<T>(
 // reads on their existing path and invalidate both paths after a save.
 const readCachedStorefrontSettings = unstable_cache(
   async () => {
-    const { data, error } = await supabaseAdmin.from("admin_settings")
-      .select("gemini_key")
+    const useView = process.env.ARKADO_SETTINGS_VIEW === "true";
+    const field = useView ? "storefront_settings" : SETTINGS_COLUMNS.storefrontSettings;
+    const { data, error } = await supabaseAdmin.from(useView ? "arkado_storefront_config" : "admin_settings")
+      .select(field)
       .limit(1)
       .abortSignal(AbortSignal.timeout(PRODUCT_READ_MS))
       .maybeSingle()
       .retry(false);
     if (error) throw error;
-    if (!data?.gemini_key) return null;
-    const settings: unknown = JSON.parse(data.gemini_key);
+    const raw = (data as Record<string, unknown> | null)?.[field];
+    if (typeof raw !== "string" || !raw) return null;
+    const settings: unknown = JSON.parse(raw);
     if (!isSettingsObject(settings)) throw new Error("Invalid storefront settings");
     hydrateSettingsWithEnv(settings);
     return settings;
@@ -1040,31 +1048,80 @@ export async function deleteCatalogueCourse(course: StoredStudyKit) {
   await invalidateCoursePages([course]);
 }
 
+async function saveFeaturedCollections(value: unknown) {
+  const patch = Array.isArray(value) ? { featured_exams: value } : value;
+  if (!isSettingsObject(patch)) throw new Error("Invalid collections");
+  const changes: Record<string, unknown[]> = {};
+  for (const name of ["featured_exams", "new_arrivals"]) {
+    if (!(name in patch)) continue;
+    const entries = patch[name];
+    if (!Array.isArray(entries)) throw new Error("Invalid collection entries");
+    changes[name] = entries;
+  }
+  if (!Object.keys(changes).length) throw new Error("No collections supplied");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data: row, error } = await supabaseAdmin.from("admin_settings")
+      .select("id, openai_key, updated_at").limit(1).maybeSingle();
+    if (error || !row) throw new Error("Collection storage unavailable");
+    const shared = row.openai_key == null ? {} : JSON.parse(row.openai_key);
+    if (!isSettingsObject(shared)) throw new Error("Unexpected shared backup format");
+    const updated = new Date(Math.max(Date.now(), (Date.parse(row.updated_at) || 0) + 1));
+    const write = supabaseAdmin.from("admin_settings").update({
+      [SETTINGS_COLUMNS.collectionsAndOrders]: JSON.stringify({ ...shared, ...changes }),
+      updated_at: updated.toISOString(),
+    }).eq("id", row.id);
+    const result = await (row.updated_at ? write.eq("updated_at", row.updated_at)
+      : write.is("updated_at", null)).select("id").maybeSingle();
+    if (result.error) throw new Error("Saving collections failed");
+    if (result.data) return;
+  }
+  throw new Error("Collections changed. Reload and retry.");
+}
+
 export async function setStoreData<T>(key: string, localFilePath: string, data: T): Promise<void> {
   // Clear all server cache entries on write so no stale cross-references remain
   delete SERVER_STORE_CACHE[key];
+  if (key === "courses_new") throw new Error("Use the live catalog editor.");
   if (key === "courses") delete SERVER_STORE_CACHE["featured_exams"];
-  const jsonContent = JSON.stringify(data, null, 2);
+  const jsonContent = key === "courses" || key === "featured_exams" ? "" : JSON.stringify(data, null, 2);
 
   // 1. PRIMARY DUAL-WRITE: Write to relational tables (marketplace_products / marketplace_groups)
-  if (key === "courses" && Array.isArray(data)) {
+  if (key === "courses") {
+    if (!Array.isArray(data)) throw new Error("Invalid catalog.");
     const courses = data as StoredStudyKit[];
     if (courses.length === 0 || courses.some((course) => !String(course?.id ?? "").trim())) {
       throw new Error("A catalogue update must contain courses with stable IDs.");
     }
 
-    const rows = courses.map(toMarketplaceKitRow);
-    const { error: upsertError } = await supabaseAdmin
-      .from("marketplace_products")
-      .upsert(rows, { onConflict: "id" });
-    if (upsertError) throw upsertError;
+    // A bulk request must cover every existing ID. Only the per-kit endpoint
+    // deletes products, so a concurrent insert cannot be pruned by this save.
+    const ids = new Set(courses.map(kit => String(kit.id).trim()));
+    if (ids.size !== courses.length) throw new Error("Duplicate kit IDs.");
+    const pageSize = 1000;
+    const checkedIds = new Set<string>();
+    let checked = 0;
+    let total = 0;
+    do {
+      const { data: page, error, count } = await supabaseAdmin.from("marketplace_products")
+        .select("id", checked === 0 ? { count: "exact" } : {})
+        .order("id").range(checked, checked + pageSize - 1);
+      if (error) throw error;
+      if (checked === 0) {
+        if (count == null) throw new Error("Cannot verify live catalog count.");
+        total = count;
+      }
+      if (!page || total > ids.size || page.some(row => !ids.has(String(row.id))) ||
+          (!page.length && checked < total)) {
+        throw new Error("Incomplete catalog. Reload live kits before saving.");
+      }
+      for (const row of page) checkedIds.add(String(row.id));
+      checked += page.length;
+    } while (checked < total);
+    if (checkedIds.size !== total || checked !== total) throw new Error("Live catalog changed. Retry.");
 
-    // An explicit full-catalogue sync can remove missing rows only after its upsert succeeds.
-    const { error: deleteError } = await supabaseAdmin
-      .from("marketplace_products")
-      .delete()
-      .not("id", "in", `(${rows.map((row) => JSON.stringify(row.id)).join(",")})`);
-    if (deleteError) throw deleteError;
+    const { error } = await supabaseAdmin.from("marketplace_products")
+      .upsert(courses.map(toMarketplaceKitRow), { onConflict: "id" });
+    if (error) throw error;
   } else if (key === "categories" && Array.isArray(data)) {
     try {
       const rows = (data as any[]).map((cat, idx) => ({
@@ -1088,49 +1145,41 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
     }
   }
 
-  // 2. DUAL-WRITE BACKUP: Persist to Supabase admin_settings legacy columns (ensures Python controller & legacy tools never break)
-  try {
-    const { data: existing } = await supabaseAdmin
-      .from("admin_settings")
-      .select("id, openai_key")
-      .limit(1)
-      .maybeSingle();
+  // Limit reads to the settings fields owned by this operation.
+  if (key === "featured_exams") {
+    await saveFeaturedCollections(data);
+    delete SERVER_STORE_CACHE.featured_exams;
+  } else if (key === "categories" || key === "settings" || key === "orders") {
+    try {
+      const table = supabaseAdmin.from("admin_settings");
+      const { data: existing }: { data: { id: string; openai_key?: string } | null } = key === "orders"
+        ? await table.select("id, openai_key").limit(1).maybeSingle()
+        : await table.select("id").limit(1).maybeSingle();
 
-    if (existing?.id) {
-      const updatePayload: Record<string, any> = { updated_at: new Date().toISOString() };
-      if (key === "categories") {
-        updatePayload.claude_key = jsonContent;
-      } else if (key === "featured_exams") {
-        let merged: Record<string, any> = {};
-        try {
-          merged = existing.openai_key ? JSON.parse(existing.openai_key) : {};
-        } catch {}
-        if (typeof data === "object" && data !== null && !Array.isArray(data)) {
-          merged = { ...merged, ...data };
-        } else {
-          merged.featured_exams = data;
+      if (existing?.id) {
+        const updatePayload: Record<string, any> = { updated_at: new Date().toISOString() };
+        if (key === "categories") {
+          updatePayload[SETTINGS_COLUMNS.categoryTree] = jsonContent;
+        } else if (key === "orders") {
+          let merged: Record<string, any> = {};
+          try {
+            merged = existing.openai_key ? JSON.parse(existing.openai_key) : {};
+          } catch {}
+          merged.orders = data;
+          updatePayload.openai_key = JSON.stringify(merged);
+
+        } else if (key === "settings") {
+          updatePayload[SETTINGS_COLUMNS.storefrontSettings] = jsonContent;
         }
-        updatePayload.openai_key = JSON.stringify(merged);
-      } else if (key === "orders") {
-        let merged: Record<string, any> = {};
-        try {
-          merged = existing.openai_key ? JSON.parse(existing.openai_key) : {};
-        } catch {}
-        merged.orders = data;
-        updatePayload.openai_key = JSON.stringify(merged);
-      } else if (key === "courses") {
-        updatePayload.openrouter_key = jsonContent;
-      } else if (key === "settings") {
-        updatePayload.gemini_key = jsonContent;
-      }
 
-      await supabaseAdmin
-        .from("admin_settings")
-        .update(updatePayload)
-        .eq("id", existing.id);
+        await supabaseAdmin
+          .from("admin_settings")
+          .update(updatePayload)
+          .eq("id", existing.id);
+      }
+    } catch (err) {
+      console.error(`[store-data] Supabase save error for key=${key}:`, err);
     }
-  } catch (err) {
-    console.error(`[store-data] Supabase save error for key=${key}:`, err);
   }
 
   // 3. On-demand Edge CDN & Next.js cache purge (Bust-on-write pattern)
@@ -1163,6 +1212,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
     }
   } catch {}
 
+  if (key === "courses" || key === "featured_exams") return;
   // 4. Write to local candidate paths (for local development and git sync)
   const candidates = getCandidatePaths(localFilePath);
   for (const p of candidates) {

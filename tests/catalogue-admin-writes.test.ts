@@ -46,6 +46,9 @@ describe("catalogue writes", () => {
 
   it("never deletes unlisted courses after a failed bulk upsert", async () => {
     const error = new Error("write failed");
+    db.select.mockReturnValue({ order: () => ({
+      range: async () => ({ data: [{ id: course.id }], count: 1 }),
+    }) });
     db.upsert.mockResolvedValue({ error });
     await expect(setStoreData("courses", "data/courses.json", [course])).rejects.toBe(error);
     expect(db.remove).not.toHaveBeenCalled();
@@ -123,4 +126,41 @@ it("looks up a canonical admin kit with one row and preserves its private edit m
   query.maybeSingle.mockResolvedValue({error:{message:"database unavailable"}});
   expect(await readAdminKit(course.id)).toBeUndefined();
   expect(db.from).toHaveBeenCalledTimes(2);
+});
+
+it("blocks an obsolete 1030-kit bulk save before writing or deleting any row", async () => {
+  const old = Array.from({ length: 1030 }, (_, id) => ({ ...course, id: String(id) }));
+  db.select.mockReturnValue({ order: () => ({
+    range: async () => ({ data: old.slice(0, 1000), count: 4702 }),
+  }) });
+  await expect(setStoreData("courses", "data/courses.json", old)).rejects.toThrow("Incomplete catalog");
+  expect(db.upsert).not.toHaveBeenCalled();
+  expect(db.remove).not.toHaveBeenCalled();
+});
+
+it("checks IDs even when counts match and never prunes concurrent inserts", async () => {
+  const range = vi.fn().mockResolvedValueOnce({ data: [{ id: "different" }], count: 1 })
+    .mockResolvedValueOnce({ data: [{ id: course.id }], count: 1 });
+  db.select.mockReturnValue({ order: () => ({ range }) });
+  await expect(setStoreData("courses", "data/courses.json", [course])).rejects.toThrow("Incomplete");
+  expect(db.upsert).not.toHaveBeenCalled();
+  await setStoreData("courses", "data/courses.json", [course]);
+  expect(db.upsert).toHaveBeenCalledTimes(1);
+  expect(db.remove).not.toHaveBeenCalled();
+});
+
+it("preserves backup orders and other keys when a collection save races a change", async () => {
+  db.select.mockReturnValue({ limit: db.limit });
+  db.limit.mockReturnValue({ maybeSingle: db.maybeSingle });
+  const row = (id: number) => ({ data: { id: "settings", updated_at: "2026-12-19T00:00:0"+id,
+    openai_key: JSON.stringify({ orders: [{ id }], extra: true, new_arrivals: [1] }) } });
+  db.maybeSingle.mockResolvedValueOnce(row(1)).mockResolvedValueOnce(row(2));
+  db.update.mockReturnValue({ eq: db.eq });
+  db.eq.mockReturnValue({ eq: db.eq, select: () => ({
+    maybeSingle: async () => ({ data: db.update.mock.calls.length === 2 ? { id: "settings" } : null }),
+  }) });
+  await setStoreData("featured_exams", "data/featured_exams.json", { featured_exams: [3], orders: [] });
+  expect(JSON.parse(db.update.mock.calls[1][0].openai_key)).toEqual({
+    orders: [{ id: 2 }], extra: true, new_arrivals: [1], featured_exams: [3],
+  });
 });

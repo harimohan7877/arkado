@@ -17,13 +17,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const [courses, categories, featured, blog, settings] = await Promise.all([
-      getStoreData("courses", "data/courses.json", []),
+      getStoreData<unknown[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true }),
       getStoreData("categories", "data/categories.json", []),
       getStoreData("featured_exams", "data/featured_exams.json", { featured_exams: [], new_arrivals: [] }),
       getStoreData("blog_posts", "data/blog.json", []),
       getStoreData("settings", "data/settings.json", DEFAULT_SETTINGS),
     ]);
 
+    if (!courses) return NextResponse.json({ error: "Live kits unavailable. Retry shortly." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } });
     const backup = {
       exported_at: new Date().toISOString(),
       source: "arkado.store admin backup",

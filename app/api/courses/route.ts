@@ -60,8 +60,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const customCourses = includeInactive
-      ? await getStoreData<any[]>("courses", "data/courses.json", [])
+      ? await getStoreData<any[] | null>("courses", "data/courses.json", null, { freshPrimaryCourses: true })
       : await getPublicCatalog();
+    if (!customCourses) return NextResponse.json({ error: "Live kits unavailable. Retry shortly." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } });
     const allMergedCourses: any[] = [...customCourses];
 
     const fallback = !includeInactive && isFallbackCatalog(customCourses);

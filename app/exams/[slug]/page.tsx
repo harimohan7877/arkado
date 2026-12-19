@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
-import { r2Practice } from "@/lib/free-mocks/r2-index";
+import { checkedPractice } from "@/lib/free-mocks/r2-index";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
@@ -101,7 +101,12 @@ export default async function ExamPage({ params }: PageProps) {
   const minPrice = courses.length
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))
     : 0;
-  const practice = r2Practice.find((sample) => sample.exams.includes(exam.id));
+  const examId = String(exam.id);
+  const practice = checkedPractice.find((sample) => sample.exams.includes(examId));
+  const nativePractice = examId === "5001" ? "/free-mock-tests/ssc-cgl"
+    : examId === "5101" ? "/free-mock-tests/rrb-ntpc" : undefined;
+  const practiceHref = nativePractice ?? (practice
+    ? `/free-mock-tests?${new URLSearchParams({ q: practice.title })}#kit-demos` : undefined);
   const examUrl = `${siteUrl}/exams/${canonicalSlug}`;
 
   const breadcrumbLd = {
@@ -195,6 +200,12 @@ export default async function ExamPage({ params }: PageProps) {
                     "Study material for this exam is being prepared."
                   )}
                 </p>
+                {practiceHref && (
+                  <Link href={practiceHref} prefetch={false}
+                    className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-amber-300 px-4 text-sm font-bold text-stone-950 hover:bg-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-300">
+                    Free Practice{nativePractice ? " · 20 questions" : ""}
+                  </Link>
+                )}
               </div>
             </div>
           </div>
@@ -202,11 +213,6 @@ export default async function ExamPage({ params }: PageProps) {
 
         {/* COURSES */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          {practice && (
-            <a href={practice.href} className="mb-4 inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900">
-              Try a free mock test
-            </a>
-          )}
           <KitBuilder kits={courses} />
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">

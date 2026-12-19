@@ -73,7 +73,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
           {copy.library}
         </h1>
         <p className="mt-3 max-w-2xl leading-7 text-stone-700">
-          Find a verified CBT by exam paper or start a 20-question practice set.
+          Start a short 20-question drill, or browse paper CBTs and kit previews by exam and question language.
         </p>
         {whatsappChannel && (
           <a
@@ -145,6 +145,11 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
               {query
                 ? "Try a broader exam or paper name."
                 : "Try another question language or clear the filters."}{" "}
+              {lang === "hi" && (
+                <Link href={pageHref(query, 1, "en")} className="mr-3 font-semibold underline">
+                  Show English practice instead
+                </Link>
+              )}
               {query && (
                 <Link href="/free-mock-tests#kit-demos" className="font-semibold underline">
                   Clear search
@@ -156,12 +161,12 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
               {results.map(({ title, language, href, verified }) => (
                 <li key={href} className="rounded-xl border border-stone-200 bg-white p-4">
                   <h3 className="font-bold text-stone-950">{title}</h3>
-                  <p className="text-xs text-stone-600">{verified ? "Verified paper CBT" : indexedPaths.has(href) ? "Free mock test" : "Kit preview"}</p>
+                  <p className="text-xs text-stone-600">{verified ? "Verified paper CBT" : indexedPaths.has(href) ? "Exam CBT preview" : "Study kit preview"}</p>
                   {language && <p className="mt-1 text-sm text-stone-600">
                     {language === "en" ? "English" : language === "hi" ? "Hindi" : "Hindi & English"} questions
                   </p>}
                   <a href={href} className="mt-2 inline-flex min-h-11 items-center font-semibold text-amber-900 underline">
-                    Start CBT<span className="sr-only"> for {title}</span>
+                    {verified ? "Start CBT" : "Open preview"}<span className="sr-only"> for {title}</span>
                   </a>
                 </li>
               ))}

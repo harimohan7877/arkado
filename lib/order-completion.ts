@@ -24,7 +24,7 @@ import { commerceEvent } from "@/lib/commerce-events";
 
 import { getStoreData, setStoreData } from "@/lib/store-data";
 import { supabaseAdmin, buildOrderQueryFilter } from "@/lib/supabase";
-import { getPhonePeOrderStatus } from "@/lib/phonepe";
+import { getPhonePeOrderStatus, rupeesToPaisa } from "@/lib/phonepe";
 import {
   deliverOrder,
   findMissingKitTitles,
@@ -142,48 +142,38 @@ async function syncOrderState(
   }
 }
 
-/**
- * Atomic delivery claim — the duplicate-email guard.
- *
- * Exactly one concurrent runner may deliver an order. The conditional
- * Supabase update (delivery_status != 'delivered') is atomic: the
- * winner's update matches the order's rows, every later runner matches
- * zero rows. The claim deliberately sets 'delivered' (an existing
- * state-machine value — no new status was introduced) BEFORE any email
- * is sent; deliverPaidOrder overwrites it with 'pending_link' when
- * delivery cannot complete, releasing the claim.
- *
- * `client` is injectable for tests; production always uses supabaseAdmin.
+/** Reserve the delivery before contacting SMTP without claiming it was sent.
+ * A row left processing after an ambiguous interruption requires manual
+ * reconciliation; automatically resending could email the same kit twice.
  */
 export async function claimDelivery(
   orderId: string,
   fromSupabase: boolean,
   client: typeof supabaseAdmin = supabaseAdmin
-): Promise<{ claimed: boolean; alreadyDelivered: boolean; error?: string }> {
+): Promise<{ claimed: boolean; error?: string }> {
   if (!fromSupabase) {
     // JSON-only order (Supabase lookup failed): there are no rows to
     // claim atomically. The in-memory delivered guards still apply; the
     // residual race for this rare path is documented, not hidden.
-    return { claimed: true, alreadyDelivered: false };
+    return { claimed: true };
   }
   try {
     const { data, error } = await client
       .from("marketplace_orders")
-      .update({ delivery_status: "delivered" })
+      .update({ delivery_status: "processing" })
       .or(buildOrderQueryFilter(orderId))
-      .neq("delivery_status", "delivered")
+      .in("delivery_status", ["pending", "approved"])
       .select("razorpay_order_id");
     if (error) {
-      return { claimed: false, alreadyDelivered: false, error: error.message };
+      return { claimed: false, error: error.message };
     }
     if (!data || data.length === 0) {
-      return { claimed: false, alreadyDelivered: true };
+      return { claimed: false };
     }
-    return { claimed: true, alreadyDelivered: false };
+    return { claimed: true };
   } catch (err) {
     return {
       claimed: false,
-      alreadyDelivered: false,
       error: err instanceof Error ? err.message : String(err),
     };
   }
@@ -200,18 +190,7 @@ async function deliverPaidOrder(
 }> {
   const orderId = String(order.order_id || order.id || "");
 
-  // Atomic delivery claim — FIRST, before any email is sent. The webhook
-  // and the status check can run completePhonePeOrder concurrently; both
-  // would otherwise read "pending", both email, both mark delivered.
-  // The conditional update is the single atomic step: exactly one
-  // runner's update matches rows (delivery_status != 'delivered'), the
-  // loser gets zero rows and sends nothing. The claim sets 'delivered'
-  // up front; if delivery then fails (no links / email error) the code
-  // below overwrites it with 'pending_link', releasing the claim so the
-  // admin can re-send. Crash window: if the process dies between the
-  // claim and the email, the order reads 'delivered' but no email went
-  // out — the customer still sees the links on the success page and in
-  // the dashboard, and the admin can re-send from Orders.
+  // Reserve the send; only deliverOrder may mark it delivered after SMTP acceptance.
   const claim = await claimDelivery(orderId, fromSupabase);
   if (!claim.claimed) {
     if (claim.error) {
@@ -321,7 +300,7 @@ export async function completePhonePeOrder(
         deliveredItems: kits,
       };
     }
-    if (delStatus === "pending_link") {
+    if (delStatus === "pending_link" || delStatus === "processing") {
       return {
         ok: true,
         state: "COMPLETED",
@@ -366,6 +345,19 @@ export async function completePhonePeOrder(
 
   if (status.state !== "COMPLETED") {
     return { ok: true, state: "PENDING", orderId };
+  }
+
+  const expectedPaisa = rupeesToPaisa(Number(order.amount));
+  if (!Number.isSafeInteger(expectedPaisa) || expectedPaisa <= 0 ||
+      !Number.isSafeInteger(status.amount) || status.amount !== expectedPaisa ||
+      (status.merchantOrderId && status.merchantOrderId !== merchantOrderId)) {
+    commerceEvent("payment_check_failed", "phonepe");
+    return {
+      ok: false,
+      state: "UNKNOWN",
+      orderId,
+      error: "Payment details could not be matched with this order. Please contact support before retrying payment.",
+    };
   }
 
   commerceEvent("payment_checked", "phonepe");

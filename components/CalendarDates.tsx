@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { daysTo, istDate, scheduleDates, dailyOrder, type Entry } from "@/lib/exam-calendar";
+import { daysTo, istDate, scheduleDates, publicDates, dailyOrder, type Entry } from "@/lib/exam-calendar";
 import { readLocal } from "@/lib/study-progress";
 import { studentDefaults } from "@/lib/student-ui";
 
@@ -54,7 +54,7 @@ export default function CalendarDates({
       window.removeEventListener("storage", sync);
     };
   }, [personal]);
-  const dates = scheduleDates(entries, today)
+  const dates = (compact ? publicDates : scheduleDates)(entries, today)
     .sort((a, b) => a.start.localeCompare(b.start))
     .filter(
       (e) =>

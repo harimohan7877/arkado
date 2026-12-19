@@ -9,7 +9,7 @@ import type { NormalizedOrder, DeliveryResult } from "@/lib/deliver-order";
  *
  * The fake Supabase client below simulates PostgREST conditional-update
  * atomicity in memory: the first claim wins, later claims match zero
- * rows, and later order reads see delivery_status 'delivered'.
+ * rows, and later order reads see delivery_status 'processing' until accepted.
  */
 
 // ---- Types for the fake Supabase client ----
@@ -17,7 +17,7 @@ type QueryResult = { data: unknown; error: { message: string } | null; status?: 
 
 interface FakeUpdateChain {
   or: () => FakeUpdateChain;
-  neq: () => { select: () => Promise<QueryResult> };
+  in: () => { select: () => Promise<QueryResult> };
   then: (resolve: (value: unknown) => void) => void;
 }
 
@@ -37,7 +37,7 @@ const { db, makeFakeSupabase, deliverOrderMock, sendPendingLinkEmailMock } =
       lookupStatus?: number;
     }): { client: FakeSupabaseClient } {
       let claimed = false;
-      let delivered = false;
+      let processing = false;
       const query = {
         select: () => ({
           eq: async (): Promise<QueryResult> => opts.lookupStatus ? {
@@ -47,7 +47,7 @@ const { db, makeFakeSupabase, deliverOrderMock, sendPendingLinkEmailMock } =
           } : ({
             data: opts.orderRows.map((r) => ({
               ...r,
-              delivery_status: delivered ? "delivered" : r.delivery_status,
+              delivery_status: processing ? "processing" : r.delivery_status,
             })),
             error: null,
           }),
@@ -55,13 +55,13 @@ const { db, makeFakeSupabase, deliverOrderMock, sendPendingLinkEmailMock } =
         update: (): FakeUpdateChain => {
           const chain: FakeUpdateChain = {
             or: () => chain,
-            neq: () => ({
+            in: () => ({
               select: async (): Promise<QueryResult> => {
                 if (opts.claimError)
                   return { data: null, error: { message: opts.claimError } };
                 if (claimed) return { data: [], error: null };
                 claimed = true;
-                delivered = true;
+                processing = true;
                 return {
                   data: [{ razorpay_order_id: opts.orderRows[0]?.razorpay_order_id }],
                   error: null,
@@ -126,9 +126,11 @@ vi.mock("@/lib/store-data", () => ({
 }));
 
 vi.mock("@/lib/phonepe", () => ({
+  rupeesToPaisa: (rupees: number) => Math.round(rupees * 100),
   getPhonePeOrderStatus: vi.fn(async () => ({
     state: "COMPLETED",
     transactionId: "TXN123",
+    amount: 9900,
   })),
 }));
 
@@ -162,7 +164,7 @@ describe("claimDelivery — unit", () => {
         update: (): FakeUpdateChain => {
           const chain: FakeUpdateChain = {
             or: () => chain,
-            neq: () => ({ select: async (): Promise<QueryResult> => result }),
+            in: () => ({ select: async (): Promise<QueryResult> => result }),
             then: (resolve: (value: unknown) => void) =>
               resolve({ data: [], error: null }),
           };
@@ -181,7 +183,6 @@ describe("claimDelivery — unit", () => {
       claimDelivery(orderId, true, asSupabaseClient(client))
     ).resolves.toEqual({
       claimed: true,
-      alreadyDelivered: false,
     });
   });
 
@@ -191,7 +192,6 @@ describe("claimDelivery — unit", () => {
       claimDelivery(orderId, true, asSupabaseClient(client))
     ).resolves.toEqual({
       claimed: false,
-      alreadyDelivered: true,
     });
   });
 
@@ -201,7 +201,6 @@ describe("claimDelivery — unit", () => {
       claimDelivery(orderId, true, asSupabaseClient(client))
     ).resolves.toEqual({
       claimed: false,
-      alreadyDelivered: false,
       error: "db down",
     });
   });
@@ -216,7 +215,6 @@ describe("claimDelivery — unit", () => {
       claimDelivery(orderId, false, asSupabaseClient(throwing))
     ).resolves.toEqual({
       claimed: true,
-      alreadyDelivered: false,
     });
   });
 });
@@ -231,7 +229,7 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
         kits: [{ title: "Kit A", drive_url: kitUrl }],
         order,
         alreadyDelivered: false,
-      })
+        })
     );
     sendPendingLinkEmailMock.mockImplementation(async () => ({
       ok: true,
@@ -287,6 +285,14 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
     }
   });
 
+  it("reports processing as paid but pending and does not send again", async () => {
+    db.fake = makeFakeSupabase({ orderRows: [{ ...orderRow, payment_status: "paid", delivery_status: "processing" }] });
+    const r = await completePhonePeOrder(orderId);
+    expect(r).toMatchObject({ ok: true, state: "COMPLETED", pendingLink: true });
+    expect(r.deliveredItems).toBeUndefined();
+    expect(deliverOrderMock).not.toHaveBeenCalled();
+  });
+
   it("claim DB error returns UNKNOWN and sends nothing", async () => {
     db.fake = makeFakeSupabase({ orderRows: [orderRow], claimError: "db down" });
     const r = await completePhonePeOrder(orderId);
@@ -294,5 +300,22 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
     expect(r.state).toBe("UNKNOWN");
     expect(deliverOrderMock).not.toHaveBeenCalled();
     expect(sendPendingLinkEmailMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("gateway payment reconciliation", () => {
+  it.each([
+    { amount: 9800, merchantOrderId: orderId },
+    { amount: 9900, merchantOrderId: "OTHER-ORDER" },
+  ])("does not acknowledge or deliver a mismatched payment (%j)", async (fields) => {
+    const { getPhonePeOrderStatus } = await import("@/lib/phonepe");
+    vi.mocked(getPhonePeOrderStatus).mockResolvedValueOnce({
+      state: "COMPLETED", orderId: "GATEWAY-ORDER", ...fields,
+    });
+    db.fake = makeFakeSupabase({ orderRows: [orderRow] });
+    deliverOrderMock.mockClear();
+    const result = await completePhonePeOrder(orderId);
+    expect(result).toMatchObject({ok: false, state: "UNKNOWN"});
+    expect(deliverOrderMock).not.toHaveBeenCalled();
   });
 });

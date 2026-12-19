@@ -28,6 +28,55 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Keep old catalog image URLs working after removing byte-identical files.
+  async rewrites() {
+    return [
+      {
+        source: "/logos/category_logos/rajasthan_cet_entrance_exams.jpg",
+        destination: "/logos/categories/rajasthan-cet.jpg",
+      },
+      {
+        source: "/logos/categories/rajasthan-general.jpg",
+        destination: "/logos/rpsc.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_general_government_exams.jpg",
+        destination: "/logos/rpsc.jpg",
+      },
+      {
+        source: "/logos/categories/rajasthan-police.jpg",
+        destination: "/logos/rajasthan-police.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_police_security_exams.jpg",
+        destination: "/logos/rajasthan-police.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_reet_exams.jpg",
+        destination: "/logos/categories/rajasthan-reet.jpg",
+      },
+      {
+        source: "/logos/categories/rajasthan-rsmssb.jpg",
+        destination: "/logos/rsmssb.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_rsmssb_exams.jpg",
+        destination: "/logos/rsmssb.jpg",
+      },
+      {
+        source: "/logos/categories/rajasthan-teaching.jpg",
+        destination: "/logos/rajasthan-teaching.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_teaching_school_exams.jpg",
+        destination: "/logos/rajasthan-teaching.jpg",
+      },
+      {
+        source: "/logos/category_logos/rajasthan_high_court_court_exams.jpg",
+        destination: "/logos/rajasthan-high-court.jpg",
+      },
+    ];
+  },
   async redirects() {
     return [
       {

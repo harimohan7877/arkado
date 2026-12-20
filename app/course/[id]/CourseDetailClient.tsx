@@ -1,5 +1,6 @@
 "use client";
 
+import { practiceLaunch } from "@/lib/free-mocks/library";
 import { use, useState, useEffect } from "react";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
@@ -27,6 +28,7 @@ function KitCover({ src, title, onError }: { src: string; title: string; onError
   );
 }
 
+const KitReviews = dynamic(() => import("@/components/KitReviews"));
 const SampleModal = dynamic(() => import("@/components/SampleModal"), { ssr: false });
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
@@ -39,9 +41,11 @@ interface PageProps {
   params: Promise<{ id: string }> | { id: string };
   initialCourse?: CourseBundle | null;
   initialSalePct?: number;
+  parentExam?: { id: string; name: string; slug: string };
+  reviewsEnabled?: boolean;
 }
 
-export default function CourseDetailClient({ params, initialCourse, initialSalePct=0 }: PageProps) {
+export default function CourseDetailClient({ params, initialCourse, parentExam, reviewsEnabled, initialSalePct=0 }: PageProps) {
   const resolvedParams = "then" in params ? use(params) : params;
   const courseId = resolvedParams.id;
 
@@ -55,7 +59,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
   const [categories, setCategories] = useState<Category[]>([]);
 
   // Multi-Kit Exam Hub States & Sample Modal
-  const [matchedExam, setMatchedExam] = useState<any | null>(null);
+  const [matchedExam, setMatchedExam] = useState<any | null>(parentExam ?? null);
   const [examKits, setExamKits] = useState<CourseBundle[]>([]);
   const [isMultiKitExam, setIsMultiKitExam] = useState(false);
   const [selectedCourseForSample, setSelectedCourseForSample] = useState<CourseBundle | null>(null);
@@ -183,7 +187,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
     if (!examId) return;
     Promise.all([
       fetchWithCache<CourseBundle[]>(`/api/courses?exam=${encodeURIComponent(examId)}`),
-      fetchWithCache<{ id: string; slug?: string; name: string }[]>(
+      parentExam ? Promise.resolve([parentExam]) : fetchWithCache<{ id: string; slug?: string; name: string }[]>(
         `/api/exams?id=${encodeURIComponent(examId)}`
       ),
     ]).then(([kits, exams]) => {
@@ -193,7 +197,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
       if (exam) setMatchedExam(exam);
     }).catch(() => {});
     return () => { active = false; };
-  }, [courseId, initialCourse]);
+  }, [courseId, initialCourse, parentExam]);
 
   if (loading) {
     return (
@@ -654,6 +658,10 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
             Exams
           </Link>
           <span>/</span>
+          {parentExam && <>
+            <Link prefetch={false} href={`/exams/${parentExam.slug}`} className="font-medium text-amber-900 hover:underline">{parentExam.name}</Link>
+            <span>/</span>
+          </>}
           <span className="text-neutral-400 truncate max-w-[200px] sm:max-w-none">
             {course.title}
           </span>
@@ -776,8 +784,8 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
               <div className="space-y-2.5">
                 {(sample || demo) && <div className="grid gap-2">
                 {sample && <SamplePreview url={course.sample_pdf_url!}/>}
-                {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
-                {paper && subject && <a href={subject} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
+                {demo && <a href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
+                {paper && subject && <a href={practiceLaunch(subject)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
               <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
               {!course.id.startsWith("bundle-") && <AddKit kit={course}/>}
@@ -820,6 +828,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
         </div>
 
         {settings && settings.homepage?.discovery_hero?.personal!==false && <RecentKit id={course.id}/>}
+        {reviewsEnabled && <KitReviews key={course.id} kitId={course.id} />}
         {/* SIBLING KITS FOR THIS SAME EXAM */}
         {/* Sibling navigation follows the kit grid so late results cannot shift the title or cover */}
         <KitBuilder kits={examKits} />
@@ -837,7 +846,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
               </div>
             </div>
             <Link
-              href={`/course/${matchedExam?.slug || matchedExam?.id || (course as any).exam_id}`}
+              prefetch={false} href={`/exams/${matchedExam?.slug || matchedExam?.id || course.exam_id}`}
               className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs shrink-0"
             >
               सभी {examKits.length} बुक्स देखें →
@@ -860,7 +869,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
                 </p>
               </div>
               <Link
-                href={`/course/${matchedExam?.slug || matchedExam?.id || (course as any).exam_id}`}
+                prefetch={false} href={`/exams/${matchedExam?.slug || matchedExam?.id || course.exam_id}`}
                 className="text-xs font-bold text-amber-700 hover:text-amber-800"
               >
                 View All {examKits.length} Books →
@@ -989,7 +998,7 @@ export default function CourseDetailClient({ params, initialCourse, initialSaleP
         onBuyNow={handleBuyNow}
       />
       <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-stone-200 bg-white p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] lg:hidden">
-        {demo && <a href={demo} target="_blank" rel="noopener noreferrer" className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-amber-800 px-2 text-center text-sm font-bold text-amber-900">{copy.try_demo}</a>}
+        {demo && <a href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer" className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-amber-800 px-2 text-center text-sm font-bold text-amber-900">{copy.try_demo}</a>}
         <button onClick={()=>handleBuyNow(course)} className="min-h-12 flex-1 rounded-xl bg-amber-800 px-2 text-sm font-bold text-white active:scale-[.98]">{copy.buy} ₹{price}</button>
       </div>
     </div>

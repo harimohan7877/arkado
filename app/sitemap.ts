@@ -1,3 +1,4 @@
+import { FREE_MOCKS } from "@/lib/free-mocks";
 import type { MetadataRoute } from "next";
 import { getSiteUrl, fetchCoursesServer, fetchCategoriesServer, fetchExamsServer, examSlug } from "@/lib/seo";
 import { fetchActiveBlogPostsServer } from "@/lib/blog";
@@ -20,6 +21,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     "",
     "/exams",
+    "/free-mock-tests",
+    ...FREE_MOCKS.map(mock => `/free-mock-tests/${mock.id}`),
     "/about",
     "/contact",
     "/blog",

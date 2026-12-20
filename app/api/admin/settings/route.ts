@@ -1,3 +1,4 @@
+import { getWhatsAppCommunity } from "@/lib/public-social-links";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { r2PublicUrl } from "@/lib/r2";
@@ -22,6 +23,14 @@ export async function POST(req: NextRequest) {
   const patch: unknown = await req.json().catch(() => null);
   if (!isSettingsObject(patch)) {
     return NextResponse.json({ error: "Invalid settings update." }, { status: 400 });
+  }
+
+  if (isSettingsObject(patch.social) && Object.hasOwn(patch.social, "whatsapp_community_url")) {
+    const value = patch.social.whatsapp_community_url;
+    if (value !== "" && (typeof value !== "string" || !getWhatsAppCommunity(value))) {
+      return NextResponse.json({ error: "Use a https://chat.whatsapp.com/ invite or leave it blank." }, { status: 400 });
+    }
+    patch.social.whatsapp_community_url = getWhatsAppCommunity(value) || "";
   }
 
   if (Object.hasOwn(patch, "paper_cbts")) {

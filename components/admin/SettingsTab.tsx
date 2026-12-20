@@ -716,6 +716,14 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                 />
               </div>
               <div>
+                <label htmlFor="admin-whatsapp-community" className={labelCls}>WhatsApp Community invite</label>
+                <input id="admin-whatsapp-community" type="url"
+                  value={settings.social?.whatsapp_community_url || ""}
+                  onChange={(e) => handleNestedChange("social", "whatsapp_community_url", e.target.value.trim())}
+                  className={`${inputCls} font-mono text-xs`} placeholder="https://chat.whatsapp.com/…" />
+                <p className="mt-1 text-xs text-stone-600">Public invite on test results, practice library, homepage and footer. Clear to hide. Use a community intended for students.</p>
+              </div>
+              <div>
                 <label htmlFor="admin-whatsapp-channel" className={labelCls}>WhatsApp Updates Channel</label>
                 <input
                   id="admin-whatsapp-channel"

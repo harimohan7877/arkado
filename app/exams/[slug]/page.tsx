@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
+import { practiceForExam, publicSample } from "@/lib/practice-links";
 import { checkedPractice } from "@/lib/free-mocks/r2-index";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
@@ -103,10 +104,19 @@ export default async function ExamPage({ params }: PageProps) {
     : 0;
   const examId = String(exam.id);
   const practice = checkedPractice.find((sample) => sample.exams.includes(examId));
-  const nativePractice = examId === "5001" ? "/free-mock-tests/ssc-cgl"
-    : examId === "5101" ? "/free-mock-tests/rrb-ntpc" : undefined;
+  const nativePractice = practiceForExam(examId);
+  const samples = new Map<string, string>();
+  for (const kit of courses) {
+    const url = publicSample(kit);
+    if (url && !samples.has(url)) samples.set(url, kitLabel(kit.title));
+  }
   const practiceHref = nativePractice ?? (practice
     ? `/free-mock-tests?${new URLSearchParams({ q: practice.title })}#kit-demos` : undefined);
+  // Close the loop within a category so every exam has incoming links.
+  const siblings = exams.filter(e => e.category_id === exam.category_id);
+  const position = siblings.indexOf(exam);
+  const related = Array.from({ length: Math.min(4, siblings.length - 1) },
+    (_, i) => siblings[(position + i + 1) % siblings.length]);
   const examUrl = `${siteUrl}/exams/${canonicalSlug}`;
 
   const breadcrumbLd = {
@@ -213,6 +223,17 @@ export default async function ExamPage({ params }: PageProps) {
 
         {/* COURSES */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {samples.size > 0 && (
+            <details className="mb-4 rounded-xl border border-stone-200 bg-white px-5">
+              <summary className="cursor-pointer py-4 font-bold text-amber-900">Free sample PDFs ({samples.size})</summary>
+              <ul className="divide-y divide-stone-100 pb-3">
+                {Array.from(samples, ([url, title]) => (
+                  <li key={url}><a href={url} target="_blank" rel="noopener noreferrer"
+                    className="block py-3 text-sm font-medium text-stone-800 hover:underline">{title} ↗</a></li>
+                ))}
+              </ul>
+            </details>
+          )}
           <KitBuilder kits={courses} />
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
@@ -280,6 +301,19 @@ export default async function ExamPage({ params }: PageProps) {
             </ExamKitGrid>
           )}
         </section>
+        {related.length > 0 && (
+          <nav aria-label="Related exams" className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+            <h2 className="mb-3 text-lg font-bold">More exams in {exam.category_name || "this category"}</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {related.map(other => (
+                <Link key={other.id} prefetch={false} href={`/exams/${examSlug(other)}`}
+                  className="rounded-xl border border-stone-200 bg-white p-4 text-sm font-semibold text-amber-900 hover:border-amber-600">
+                  {other.name} →
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
       </main>
 
       <Footer />

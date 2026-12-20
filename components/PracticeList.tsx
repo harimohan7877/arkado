@@ -1,4 +1,5 @@
 "use client";
+import { practiceLaunch } from "@/lib/free-mocks/library";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
 import { readLocal, saveLocal, type Summary } from "@/lib/study-progress";
@@ -165,7 +166,7 @@ export default function PracticeList({
       <ul className={"mt-3 grid gap-3 sm:mt-7 sm:grid-cols-2 sm:gap-5 " + grid}>
         {papers.map((p) => (
           <li key={p.href}>
-            <a href={p.href} className={card}>
+            <a href={practiceLaunch(p.href)} className={card}>
               {heading(copy.exam_papers, p.title)}
               {p.language && <span className="text-sm uppercase text-stone-600">{p.language}</span>}
               <span className={action + " mt-auto"}>{copy.try_demo} →</span>

@@ -7,7 +7,7 @@ import { useState, useEffect, useRef } from "react";
 import type { StudyKit, Category, Settings } from "@/lib/store-types";
 import { matchesText, searchTerms } from "@/lib/discovery";
 import { studentCopy } from "@/lib/student-ui";
-import { getWhatsAppChannel } from "@/lib/public-social-links";
+import { getWhatsAppCommunity, getWhatsAppChannel } from "@/lib/public-social-links";
 import { saveLocal, readLocal } from "@/lib/study-progress";
 
 function list(value?: string) {
@@ -302,7 +302,8 @@ export function HomeExtras({
     .map((line) => line.split("|"))
     .filter(([name, text]) => name?.trim() && text?.trim())
     .slice(0, 6);
-  const channel = getWhatsAppChannel(settings?.social?.whatsapp_channel_url);
+  const community = getWhatsAppCommunity(settings?.social?.whatsapp_community_url);
+  const channel = community || getWhatsAppChannel(settings?.social?.whatsapp_channel_url);
   const cls =
     "rounded-xl border border-stone-200 bg-white p-4 text-sm font-semibold hover:border-amber-700";
   return (
@@ -368,7 +369,7 @@ export function HomeExtras({
           rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center rounded-xl bg-emerald-800 px-4 text-sm font-bold text-white"
         >
-          {copy.community} ↗
+          {community ? "Join WhatsApp Community" : copy.community} ↗
         </a>
       )}
     </div>

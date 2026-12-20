@@ -95,7 +95,11 @@ export default async function CoursePage({ params }: PageProps) {
   const canonicalId = course.slug || course.id;
   if (id !== canonicalId) permanentRedirect(`${siteUrl}/course/${canonicalId}`);
 
-  const initialSalePct = await fetchSalePctServer();
+  const [initialSalePct, directory] = await Promise.all([
+    fetchSalePctServer(), course.exam_id ? fetchExamsServer() : Promise.resolve([]),
+  ]);
+  const parent = directory.find(e => e.id === String(course.exam_id));
+  const parentExam = parent ? { id: parent.id, slug: examSlug(parent), name: parent.name } : undefined;
   const displayPrice = applySaleServer(course.price, initialSalePct);
   const image = absoluteImageUrl(course.cover_image);
   const jsonLd = {
@@ -133,7 +137,9 @@ export default async function CoursePage({ params }: PageProps) {
     },
   };
   const crumbs: { name: string; url: string }[] = [{ name: "Home", url: siteUrl }];
-  if (course.category) {
+  if (parentExam) {
+    crumbs.push({ name: parentExam.name, url: `${siteUrl}/exams/${parentExam.slug}` });
+  } else if (course.category) {
     crumbs.push({
       name: course.category_label || course.category,
       url: `${siteUrl}/category/${course.category}`,
@@ -169,6 +175,8 @@ export default async function CoursePage({ params }: PageProps) {
         key={id}
         params={params}
         initialCourse={initialCourse}
+        parentExam={parentExam}
+        reviewsEnabled={process.env.ARKADO_REVIEWS_ENABLED === "true"}
         initialSalePct={initialSalePct}
       />
     </>

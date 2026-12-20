@@ -1,3 +1,4 @@
+import { serveScorecard } from "@/lib/free-mocks/serve-scorecard";
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import { existsSync } from "fs";
@@ -21,6 +22,9 @@ export async function GET(
   if (/(^|\/)\.\.(\/|$)/.test(cleanName) || /%2e|%5c|\\/i.test(cleanName)) {
     return new NextResponse("Not found", { status: 404 });
   }
+
+  const scorecard = await serveScorecard(`/mock-tests/${cleanName}`);
+  if (scorecard) return scorecard;
 
   // 1. Check local disk (for development & files committed to git)
   const localPath = join(process.cwd(), "public", "mock-tests", cleanName);

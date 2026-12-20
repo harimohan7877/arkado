@@ -66,3 +66,9 @@ export function listKitDemos(courses: CatalogueKit[]) {
   for(const {href} of demos.values())counts.set(href,(counts.get(href)||0)+1);
   return [...demos.values()].map(d=>({...d,shared:(counts.get(d.href)||0)>1})).sort((a, b) => a.title.localeCompare(b.title));
 }
+
+// The Arkado route decorates indexed R2 scorecards. Local demos retain their paths.
+export function practiceLaunch(href: string) {
+  return href.startsWith(mockOrigin + "/mock-tests/") && publicMockPath(href) === href
+    ? href.slice(mockOrigin.length) : href;
+}

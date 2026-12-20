@@ -304,6 +304,7 @@ export interface Settings {
   social?: {
     whatsapp_url?: string;
     whatsapp_channel_url?: string;
+    whatsapp_community_url?: string;
     instagram_url?: string;
     facebook_url?: string;
     gmail_url?: string;

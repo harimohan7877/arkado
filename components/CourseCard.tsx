@@ -1,5 +1,6 @@
 "use client";
 
+import { practiceLaunch } from "@/lib/free-mocks/library";
 import {AddKit} from "./KitActions";
 import { kitCbt } from "@/lib/free-mocks/papers";
 import {studentCopy} from "@/lib/student-ui";
@@ -198,7 +199,7 @@ export default function CourseCard({
 
         <div className="mt-auto pt-1 sm:pt-2 space-y-1 sm:space-y-1.5">
           {style.show_discount_badge && strikePrice>salePrice && <span className="inline-block rounded bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700">{badgeText}</span>}
-          {demo && <a className="flex min-h-11 items-center justify-center rounded-lg border border-amber-800 text-xs font-bold text-amber-900" href={demo} target="_blank" rel="noopener noreferrer">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
+          {demo && <a className="flex min-h-11 items-center justify-center rounded-lg border border-amber-800 text-xs font-bold text-amber-900" href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
           {/* Inline Price + Button mode */}
           {style.button_layout === "inline_price" ? (
             <div className="flex flex-wrap items-center justify-between gap-1">

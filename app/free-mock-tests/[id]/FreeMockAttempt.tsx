@@ -6,14 +6,17 @@ import {studentCopy} from "@/lib/student-ui";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { scoreFreeMock, type FreeMock } from "@/lib/free-mocks/scoring";
-import { getWhatsAppChannel } from "@/lib/public-social-links";
+import { getWhatsAppCommunity, getWhatsAppChannel } from "@/lib/public-social-links";
 import { useSettings } from "@/lib/store-hooks";
 
 const primary = "inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white transition hover:bg-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98]";
 const secondary = "inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 transition hover:border-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 active:scale-[0.98] disabled:opacity-50";
 const scoreFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
-export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
+export default function FreeMockAttempt({ mock, kit }: {
+  mock: FreeMock;
+  kit?: { title: string; href: string; sample?: string };
+}) {
   const [phase, setPhase] = useState<"ready" | "running" | "result">("ready");
   const [secondsLeft, setSecondsLeft] = useState(mock.minutes * 60);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -234,8 +237,21 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
             <p className="mt-2 text-sm text-stone-700">{result.correct} correct · {result.incorrect} incorrect · {result.unanswered} unanswered</p>
             {result.correct+result.incorrect>0 && <p className="mt-2 font-bold text-emerald-800">{copy.accuracy} {accuracy(result.correct,result.incorrect)}%</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link href={mock.catalogue} className={primary}>Explore study kits</Link>
+              <a className={secondary} target="_blank" rel="noopener noreferrer"
+                href={`https://wa.me/?text=${encodeURIComponent(`I scored ${scoreFormat.format(result.score)}/${result.maximum} on the ${mock.name} practice test. Try it: https://www.arkado.store/free-mock-tests/${mock.id}?utm_source=whatsapp&utm_medium=share`)}`}>
+                Share score on WhatsApp
+              </a>
               <button type="button" className={secondary} onClick={start}>Retake test</button>
+            </div>
+          </section>
+          <section className="rounded-xl border border-amber-200 bg-amber-50 p-5">
+            <h2 className="font-bold text-amber-950">More practice for {mock.name}</h2>
+            {kit && <p className="mt-2 text-sm text-stone-800">{kit.title}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {kit?.sample && <a className={secondary} href={kit.sample} target="_blank" rel="noopener noreferrer">Free sample PDF ↗</a>}
+              <Link prefetch={false} href={kit?.href ?? `/search?q=${encodeURIComponent(mock.name)}`} className={primary}>
+                {kit ? "View paid kit & price" : "Explore study kits"}
+              </Link>
             </div>
           </section>
           <ExamUpdatesLink />
@@ -283,12 +299,13 @@ export default function FreeMockAttempt({ mock }: { mock: FreeMock }) {
 
 function ExamUpdatesLink() {
   const { settings } = useSettings();
-  const href = getWhatsAppChannel(settings?.social?.whatsapp_channel_url);
+  const community = getWhatsAppCommunity(settings?.social?.whatsapp_community_url);
+  const href = community || getWhatsAppChannel(settings?.social?.whatsapp_channel_url);
   if (!href) return null;
 
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={secondary}>
-      Follow Arkado Exam Updates on WhatsApp
+      {community ? "Join WhatsApp Community ↗" : "Follow Arkado Exam Updates on WhatsApp"}
     </a>
   );
 }

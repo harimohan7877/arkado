@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Settings } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
 import { DEFAULT_SETTINGS, getSectionVisibility } from "@/lib/default-settings";
-import { getSocialProfile, getWhatsAppChannel } from "@/lib/public-social-links";
+import { getSocialProfile, getWhatsAppCommunity, getWhatsAppChannel } from "@/lib/public-social-links";
 import {
   PhoneIcon,
   MailIcon,
@@ -129,6 +129,10 @@ export default function Footer({ settings: settingsProp }: { settings?: Settings
                 </a>
               ))}
             </div>
+            {getWhatsAppCommunity(social.whatsapp_community_url) && (
+              <a href={getWhatsAppCommunity(social.whatsapp_community_url)} target="_blank" rel="noopener noreferrer"
+                className="flex min-h-11 items-center text-sm font-semibold text-emerald-300 underline">Join WhatsApp Community ↗</a>
+            )}
             {whatsappChannel && (
               <a href={whatsappChannel} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-amber-200 underline">
                 Follow Arkado Exam Updates on WhatsApp

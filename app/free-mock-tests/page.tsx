@@ -1,3 +1,4 @@
+import { practiceLaunch } from "@/lib/free-mocks/library";
 import {practiceInfo} from "@/lib/practice-dashboard";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { checkedPractice } from "@/lib/free-mocks/r2-index";
 import legacyPreviews from "@/data/legacy-cbt-previews.json";
 import { listPaperCbts, paginationNumbers } from "@/lib/free-mocks/papers";
 import { getPublicSettings } from "@/lib/home-data";
-import { getWhatsAppChannel } from "@/lib/public-social-links";
+import { getWhatsAppCommunity, getWhatsAppChannel } from "@/lib/public-social-links";
 
 export const metadata: Metadata = {
   title: "Free CBT Mock Tests",
@@ -43,7 +44,8 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
   const query = typeof q === "string" ? q.trim().slice(0, 100) : "";
   const terms = searchTerms(query);
   const settings = await getPublicSettings();
-  const whatsappChannel = getWhatsAppChannel(settings.social?.whatsapp_channel_url);
+  const community = getWhatsAppCommunity(settings.social?.whatsapp_community_url);
+  const whatsappChannel = community || getWhatsAppChannel(settings.social?.whatsapp_channel_url);
   const copy = studentCopy(settings);
   const verified = listPaperCbts(settings.paper_cbts);
   const verifiedPaths = new Set(verified.map(({ href }) => href));
@@ -82,7 +84,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center text-sm font-semibold text-amber-900 underline"
           >
-            {copy.community}
+            {community ? "Join WhatsApp Community ↗" : copy.community}
           </a>
         )}
         <form action="/free-mock-tests" className="mt-5 flex flex-wrap items-end gap-2">
@@ -165,7 +167,7 @@ export default async function FreeMockTestsPage({ searchParams }: Props) {
                   {language && <p className="mt-1 text-sm text-stone-600">
                     {language === "en" ? "English" : language === "hi" ? "Hindi" : "Hindi & English"} questions
                   </p>}
-                  <a href={href} className="mt-2 inline-flex min-h-11 items-center font-semibold text-amber-900 underline">
+                  <a href={practiceLaunch(href)} className="mt-2 inline-flex min-h-11 items-center font-semibold text-amber-900 underline">
                     {verified ? "Start CBT" : "Open preview"}<span className="sr-only"> for {title}</span>
                   </a>
                 </li>

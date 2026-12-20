@@ -481,6 +481,7 @@ const readPublicCatalogPage = unstable_cache(
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
+      .retry(false)
       .range(offset, offset + PUBLIC_CATALOG_PAGE_SIZE - 1);
     const metrics = {
       event: "catalog_database_page",
@@ -489,7 +490,7 @@ const readPublicCatalogPage = unstable_cache(
       approximateJsonBytes: Buffer.byteLength(JSON.stringify(data ?? [])),
     };
     if (error) {
-      console.warn(JSON.stringify({ ...metrics, status }));
+      console.warn(JSON.stringify({ ...metrics, status, offset, reason: status ? "http" : /timeout|abort/i.test(error.message) ? "timeout_or_abort" : "transport" }));
       commerceEvent("catalog_read_failed", "public_catalog", status);
       throw error;
     }
@@ -506,10 +507,12 @@ let publicCatalogRead: Promise<Record<string, any>[]> | undefined;
 let publicCatalogRetryAt = 0;
 // Share the read-only public array across short bursts and discard on local writes.
 let warmCatalog: {rows:Record<string,any>[]; until:number}|undefined;
+let lastGood: {rows: Record<string, any>[]; until: number} | undefined;
 let catalogGeneration=0;
 function clearWarmCatalog(){
   revalidateTag("arkado-search-prefix", {expire: 0});
   warmCatalog=undefined;
+  lastGood=undefined;
   publicCatalogRead=undefined;
   catalogGeneration++;
   publicCatalogRetryAt=0;
@@ -550,13 +553,18 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
           if (courses.length !== total ||
               new Set(courses.map(c => c.id)).size !== courses.length)
             throw new Error("Catalog page mismatch");
-          return await hydrateList(courses);
+          const live = await hydrateList(courses);
+          if (generation === catalogGeneration) {
+            lastGood = {rows: live, until: Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS};
+          }
+          return live;
         } catch (error) {
           console.warn("catalog_fallback", error instanceof Error && error.message.startsWith("Catalog ") ? error.message : "page read failed");
           if(generation===catalogGeneration) publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
         }
       }
-      const rows = await savedKits();
+      // Mark only the copy as stale. A failed refresh must not mutate a previous response.
+      const rows = lastGood && Date.now() < lastGood.until ? lastGood.rows.slice() : await savedKits();
       fallbackCatalogs.add(rows);
       return rows;
     })().then(rows=>{

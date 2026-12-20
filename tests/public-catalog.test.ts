@@ -17,7 +17,7 @@ beforeEach(async()=>{
 describe("public catalog reads", () => {
   it("deduplicates concurrent requests, pages results and strips private fields", async () => {
     const order = vi.fn().mockReturnThis();
-    const select = vi.fn().mockReturnValue({ order, abortSignal: vi.fn().mockReturnThis(), range: db.range });
+    const select = vi.fn().mockReturnValue({ order, abortSignal: vi.fn().mockReturnThis(), retry: vi.fn().mockReturnThis(), range: db.range });
     db.from.mockReturnValue({ select });
     const row = (id: number) => ({
       id: String(id),
@@ -50,7 +50,7 @@ describe("public catalog reads", () => {
 
   it("discards partial pages when a subsequent page fails and uses the fallback", async () => {
     db.from.mockClear();
-    const productSelect = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), range: db.range };
+    const productSelect = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), retry: vi.fn().mockReturnThis(), range: db.range };
     db.from.mockImplementation((table: string) => table === "marketplace_products"
       ? { select: () => productSelect }
       : { select: () => ({ limit: () => ({ abortSignal: vi.fn(), maybeSingle: async () => ({
@@ -76,7 +76,7 @@ it("returns to primary at the retry deadline and respects an empty active catalo
   const { isFallbackCatalog } = await import("@/lib/store-data");
   const clock = vi.spyOn(Date, "now").mockReturnValue(100000);
   try {
-    const productSelect = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), range: db.range };
+    const productSelect = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), retry: vi.fn().mockReturnThis(), range: db.range };
     db.from.mockImplementation((table: string) => table === "marketplace_products"
       ? {select: () => productSelect}
       : {select: () => ({limit: () => ({abortSignal: vi.fn(), maybeSingle: async () => ({
@@ -100,7 +100,7 @@ it("reads 4702 rows once across concurrent consumers, in six pages with at most 
   const offsets: number[] = [];
   const select = {
     order: vi.fn().mockReturnThis(),
-    abortSignal: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(), retry: vi.fn().mockReturnThis(),
     range: async (offset: number) => {
       offsets.push(offset);
       peak = Math.max(peak, ++active);
@@ -118,6 +118,7 @@ it("reads 4702 rows once across concurrent consumers, in six pages with at most 
   expect(a).toHaveLength(4702);
   expect(a[4701].id).toBe("4701");
   expect(peak).toBe(3);
+  expect(select.retry.mock.calls).toEqual(Array.from({length:6},()=>[false]));
   expect(offsets).toEqual(Array.from({length:6},(_,i)=>800*i));
 });
 
@@ -152,10 +153,31 @@ it("never returns backup orders with featured settings in either schema", async 
 
 it("falls back to the full reviewed snapshot if live count metadata is missing", async () => {
   const { isFallbackCatalog } = await import("@/lib/store-data");
-  const request = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), range: db.range };
+  const request = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), retry: vi.fn().mockReturnThis(), range: db.range };
   db.from.mockReturnValue({ select: () => request });
   db.range.mockResolvedValueOnce({ count: null, data: [{ id: "partial" }] });
   const rows = await getPublicCatalog();
   expect(isFallbackCatalog(rows)).toBe(true);
   expect(rows).toHaveLength(4702);
+});
+
+it("serves the last good rows on a transport failure without retrying or tainting the original", async () => {
+  const { isFallbackCatalog } = await import("@/lib/store-data");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(5000);
+  try {
+    const page = { order: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(),
+      retry: vi.fn().mockReturnThis(), range: vi.fn()
+        .mockResolvedValueOnce({count:1,data:[{id:"fresh"}]})
+        .mockResolvedValueOnce({status:0,error:{message:"TimeoutError"}}) };
+    db.from.mockReturnValue({select:()=>page});
+    const live = await getPublicCatalog();
+    clock.mockReturnValue(16000);
+    const stale = await getPublicCatalog();
+    expect(stale).toEqual(live);
+    expect(isFallbackCatalog(stale)).toBe(true);
+    expect(isFallbackCatalog(live)).toBe(false);
+    clock.mockReturnValue(28000);
+    await getPublicCatalog();
+    expect(page.range).toHaveBeenCalledTimes(2);
+  } finally { clock.mockRestore(); }
 });

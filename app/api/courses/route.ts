@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isFallbackCatalog, getPublicCatalog, getStoreData, setStoreData } from "@/lib/store-data";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import {
+  loadFeaturedConfig,
   buildFeaturedCourses,
   buildNewArrivalCourses,
   sanitizePublicCourses,
@@ -86,7 +87,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (category && !includeInactive) {
-      const categories = await getStoreData<CategoryRecord[]>("categories", "data/categories.json", []);
+      const categories = await getStoreData<CategoryRecord[]>("categories", "data/categories.json", [], { publicGroups: true });
       const group = categories.find((entry) => entry.id === category);
       if (!group?.is_active) return NextResponse.json([], { headers: cacheHeaders });
       const exams = new Set(group.boards?.filter(b=>b.is_active).flatMap((board) =>
@@ -102,10 +103,7 @@ export async function GET(req: NextRequest) {
 
     // Read featured configuration from admin panel
     const featuredConfig = featured === "true" || newArrivals === "true"
-      ? await getStoreData<{ featured_exams?: any[]; new_arrivals?: any[] }>("featured_exams", "data/featured_exams.json", {
-          featured_exams: [],
-          new_arrivals: [],
-        })
+      ? await loadFeaturedConfig()
       : {};
 
     if (featured === "true") {

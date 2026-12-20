@@ -19,6 +19,7 @@ export const getPublicExamDirectory = unstable_cache(
   async () => {
     const read = { source: "unavailable" as StoreSource };
     const tree = await getStoreData<CategoryTree[]>("categories", "data/categories.json", [], {
+      publicGroups: true,
       onRead: ({ source }) => {
         read.source = source;
       },

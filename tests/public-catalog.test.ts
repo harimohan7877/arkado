@@ -40,7 +40,7 @@ describe("public catalog reads", () => {
     expect(first).toHaveLength(301);
     expect(db.range.mock.calls).toEqual([[0, 299], [300, 599]]);
     expect(order.mock.calls.map(([column]) => column)).toEqual(["created_at", "id", "created_at", "id"]);
-    expect(select.mock.calls.every(([columns]) => columns !== "*" && !columns.includes("drive_url"))).toBe(true);
+    expect(select.mock.calls.every(([columns]) => columns !== "*" && !columns.includes("drive_url") && !columns.includes("description"))).toBe(true);
     expect(first[300]).toMatchObject({ id: "300", subjects: ["Maths"] });
     expect(first[300]).not.toHaveProperty("drive_url");
     expect(first[300]).not.toHaveProperty("file_url");

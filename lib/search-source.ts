@@ -32,7 +32,7 @@ async function bounded<T>(read: Promise<T>, fallback: () => Promise<T>, ms = 750
 // Cache only a public projection, never the admin tree or paid links.
 const readDirectory = unstable_cache(
   async () => {
-    const rows = await getStoreData<Tree[]>("categories", "data/categories.json", []);
+    const rows = await getStoreData<Tree[]>("categories", "data/categories.json", [], { publicGroups: true });
     if (!rows?.length) throw new Error("Directory unavailable");
     return rows
       .filter((c) => c.is_active)

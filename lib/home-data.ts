@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import {getPublicExamDirectory} from "./exam-directory";
 import { distinctExams } from "./exam-calendar";
 import { sanitizePublicCourse } from "./public-course";
@@ -33,11 +34,15 @@ async function loadAllCourses(): Promise<any[]> {
   return getPublicCatalog();
 }
 
-async function loadFeaturedConfig(): Promise<FeaturedStore> {
+const cachedFeatured = unstable_cache(async (): Promise<FeaturedStore> => {
   return getStoreData<FeaturedStore>("featured_exams", "data/featured_exams.json", {
     featured_exams: [],
     new_arrivals: [],
   });
+}, ["arkado-public-collections-v1"], {revalidate: 21600, tags:["arkado-collections"]});
+
+export async function loadFeaturedConfig() {
+  return cachedFeatured().catch(() => ({} as FeaturedStore));
 }
 
 function matchFeaturedItem(allCourses: any[], featItem: any): any | undefined {

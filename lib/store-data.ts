@@ -334,14 +334,20 @@ const PUBLIC_CATALOG_PAGE_SIZE = 300;
 const PUBLIC_READ_TIMEOUT_MS = 3_000;
 // Admin writes invalidate the tag immediately. This is the maximum age
 // before external catalogue changes trigger background revalidation.
-const PUBLIC_CATALOG_REVALIDATE_SECONDS = 900;
+const PUBLIC_CATALOG_REVALIDATE_SECONDS = 21600;
 const PUBLIC_SETTINGS_TAG = "arkado-public-settings";
 const PUBLIC_CATALOG_RETRY_DELAY_MS = 60_000;
-const PUBLIC_PRODUCT_COLUMNS =
-  "id,title,description,sale_price,price,is_active,cover_image,language,exam_name,group_name,type,pages";
+const LIST_COLUMNS =
+  "id,title,sale_price,price,is_active,cover_image,language,exam_name,group_name,type,pages";
+
+const PUBLIC_PRODUCT_COLUMNS = LIST_COLUMNS + ",description";
 
 function mapMarketplaceKit(p: Record<string, any>) {
-  let meta: Record<string, any> = {};
+  return mapWithMetadata(p, {});
+}
+
+function mapWithMetadata(p: Record<string, any>, initial: object) {
+  let meta: Record<string, any> = {...initial};
   if (p.description) {
     try {
       if (p.description.startsWith("{") || p.description.startsWith("[")) {
@@ -435,6 +441,33 @@ export async function readPublicProduct(id: string) {
   return saved;
 }
 
+// Only the single-kit read needs full detail. Unknown IDs and renamed kits
+// need metadata too, so fetch those deltas in bounded groups, never one per card.
+const readDelta = unstable_cache(async (ids: string[]) => {
+  const {data,error} = await supabaseAdmin.from("marketplace_products")
+    .select("id,description").in("id",ids).abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS)).retry(false);
+  if (error || !data || data.length !== ids.length) throw new Error("Catalog delta incomplete");
+  return data.map(row => sanitizePublicCourse(mapMarketplaceKit(row)));
+}, ["arkado-catalog-delta-v1"], {revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags:[PUBLIC_CATALOG_TAG]});
+
+async function hydrateList(rows: Record<string, any>[]) {
+  const saved = new Map((await savedKits()).map(k=>[String(k.id),k]));
+  const missing: string[] = [];
+  for (const row of rows) {
+    const previous = saved.get(String(row.id));
+    if (row.is_active !== false && !row.description && row.title &&
+        (!previous || previous.title !== row.title)) missing.push(String(row.id));
+  }
+  const delta = new Map<string,Record<string,unknown>>();
+  for (let i=0;i<missing.length;i+=40) {
+    for (const kit of await readDelta(missing.slice(i,i+40))) delta.set(String(kit.id),kit);
+  }
+  return rows.map(row=>{
+    const base = delta.get(String(row.id)) ?? saved.get(String(row.id));
+    return sanitizePublicCourse(mapWithMetadata(row, base ?? {}));
+  });
+}
+
 // Cache bounded pages individually. The complete legacy response can exceed
 // Next.js's per-entry cache limit. Cache only successful public reads.
 const readPublicCatalogPage = unstable_cache(
@@ -442,7 +475,7 @@ const readPublicCatalogPage = unstable_cache(
     const started = performance.now();
     const { data, error, status, count } = await supabaseAdmin
       .from("marketplace_products")
-      .select(PUBLIC_PRODUCT_COLUMNS, offset === 0 ? {count:"exact"} : {})
+      .select(LIST_COLUMNS, offset === 0 ? {count:"exact"} : {})
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
@@ -460,9 +493,10 @@ const readPublicCatalogPage = unstable_cache(
     }
     if (!data || (offset === 0 && count == null)) throw new Error("Catalog metadata unavailable");
     console.info(JSON.stringify(metrics));
-    return { rows: (data ?? []).map((row) => sanitizePublicCourse(mapMarketplaceKit(row))), count };
+    // Cache compact primary rows only. Hydrate after cache retrieval.
+    return { rows: data, count };
   },
-  ["arkado-public-catalog-v6"],
+  ["arkado-public-catalog-slim-v7"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 
@@ -514,7 +548,7 @@ export function getPublicCatalog(): Promise<Record<string, any>[]> {
           if (courses.length !== total ||
               new Set(courses.map(c => c.id)).size !== courses.length)
             throw new Error("Catalog page mismatch");
-          return courses;
+          return await hydrateList(courses);
         } catch (error) {
           console.warn("catalog_fallback", error instanceof Error && error.message.startsWith("Catalog ") ? error.message : "page read failed");
           if(generation===catalogGeneration) publicCatalogRetryAt = Date.now() + PUBLIC_CATALOG_RETRY_DELAY_MS;
@@ -597,14 +631,24 @@ async function readCompleteAdminOrders(summary: boolean) {
   }
 }
 
+async function readGroups() {
+  const {data,error} = await supabaseAdmin.from("marketplace_groups")
+    .select("id,slug,name,logo_url,priority,is_active,description").order("priority",{ascending:true});
+  if (error || !data?.length) throw new Error("Group tree unavailable");
+  return data;
+}
+const cachedGroups = unstable_cache(readGroups,["arkado-groups-v2"],{
+  revalidate: 21600, tags:["arkado-search-tree"],
+});
+
 export async function getStoreData<T>(
   key: string,
   localFilePath: string,
   defaultValue: T,
-  options?: { freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; onRead?: (info: ReadInfo) => void },
+  options?: { publicGroups?: boolean; freshPrimaryCourses?: boolean; adminOrderView?: "list" | "summary"; onRead?: (info: ReadInfo) => void },
 ): Promise<T> {
   if (key === "courses_new") key = "courses";
-  const cacheKey = key;
+  const cacheKey = options?.publicGroups ? "public-groups" : key;
   const remember = (data: unknown, source: StoreSource) => {
     const timestamp = Date.now();
     if (!options?.adminOrderView) SERVER_STORE_CACHE[cacheKey] = {data, source, timestamp};
@@ -666,12 +710,9 @@ export async function getStoreData<T>(
 
   if (key === "categories") {
     try {
-      const { data: groups, error: gErr } = await supabaseAdmin
-        .from("marketplace_groups")
-        .select("*")
-        .order("priority", { ascending: true });
+      const groups = await (options?.publicGroups ? cachedGroups() : readGroups());
 
-      if (!gErr && Array.isArray(groups) && groups.length > 0) {
+      if (Array.isArray(groups) && groups.length > 0) {
         const categories = groups.map((g) => {
           let meta: Record<string, any> = {};
           if (g.description) {
@@ -907,7 +948,7 @@ const readCachedStorefrontSettings = unstable_cache(
     return settings;
   },
   ["arkado-public-settings-v1"],
-  { revalidate: 300, tags: [PUBLIC_SETTINGS_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_SETTINGS_TAG] },
 );
 
 let settingsRetryAt = 0;
@@ -1186,6 +1227,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
   // 3. On-demand Edge CDN & Next.js cache purge (Bust-on-write pattern)
   try {
     if (key === "courses" || key === "featured_exams") {
+      if (key === "featured_exams") revalidateTag("arkado-collections", {expire:0});
       if (key === "courses") {
         clearWarmCatalog();
         revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
@@ -1195,6 +1237,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
       revalidatePath("/exams");
       revalidatePath("/");
     } else if (key === "categories") {
+      delete SERVER_STORE_CACHE["public-groups"];
       revalidatePath("/api/search-suggest");
       revalidateTag("arkado-search-prefix", {expire: 0});
       revalidateTag("arkado-search-tree", {expire: 0});

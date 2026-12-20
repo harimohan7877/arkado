@@ -18,7 +18,7 @@ export async function GET(req: Request) {
         headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
       });
     }
-    let categories = await getStoreData<any[]>("categories", "data/categories.json", []);
+    let categories = await getStoreData<any[]>("categories", "data/categories.json", [], { publicGroups: true });
 
     // If public scope: only return categories where is_active === true (turned ON in admin panel)
     if (scope !== "all") {

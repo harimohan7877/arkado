@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const includeInactive = !id && (searchParams.get("include_inactive") === "true" || searchParams.get("all") === "true");
 
   try {
-    const categories = await getStoreData<any[]>("categories", "data/categories.json", []);
+    const categories = await getStoreData<any[]>("categories", "data/categories.json", [], { publicGroups: true });
     let exams: any[] = [];
 
     if (category) {

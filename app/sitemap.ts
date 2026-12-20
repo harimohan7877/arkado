@@ -3,6 +3,8 @@ import type { MetadataRoute } from "next";
 import { getSiteUrl, fetchCoursesServer, fetchCategoriesServer, fetchExamsServer, examSlug } from "@/lib/seo";
 import { fetchActiveBlogPostsServer } from "@/lib/blog";
 
+export const revalidate = 21600;
+
 /**
  * Real lastmod when the record carries an update timestamp, otherwise
  * omitted — a made-up "now" on every generation teaches Google to ignore

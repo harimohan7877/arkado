@@ -53,6 +53,7 @@ export async function GET(req: NextRequest) {
       course_id: courseId,
       course_title: resolvedTitle,
       exam_name: (o.exam_name || resolvedTitle) as string,
+      utm_source: typeof o.utm_source === "string" ? o.utm_source.slice(0, 80) : undefined,
       transaction_id: (o.razorpay_payment_id || o.transaction_id || "") as string,
       drive_url: (o.drive_url || "") as string,
       items: (o.items || undefined) as Array<{

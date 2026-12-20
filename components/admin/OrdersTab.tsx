@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import CampaignPanel from "./CampaignPanel";
 import {oldestFirst} from "@/lib/admin-queue";
 import { WhatsappIcon } from "@/components/icons";
 
 export interface Order {
   id: string;
   order_id: string;
+  utm_source?: string;
   db_id?: string;
   customer_name: string;
   customer_email: string;
@@ -451,6 +453,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
 
   return (
     <div className="space-y-5">
+      <CampaignPanel orders={orders} />
       {/* Top Header & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
         <div>

@@ -727,6 +727,7 @@ export async function getStoreData<T>(
             course_id: d.product_id || d.course_id || "",
             course_title: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
             exam_name: d.course_title || (options?.adminOrderView ? "" : "Course Bundle"),
+            ...(options?.adminOrderView === "list" && typeof d.utm_source === "string" ? { utm_source: d.utm_source } : {}),
             transaction_id: gatewayTransactionId || d.transaction_id || "",
             drive_url: d.drive_url || "",
             items: (d as Record<string, unknown>).items,

@@ -10,6 +10,7 @@ import CoursesTab from "@/components/admin/CoursesTab";
 import {queueAge,type CourseIssue} from "@/lib/admin-queue";
 import OrdersTab, { type OrderSubTab } from "@/components/admin/OrdersTab";
 import SecurityTab from "@/components/admin/SecurityTab";
+import ReviewsTab from "@/components/admin/ReviewsTab";
 import SettingsTab from "@/components/admin/SettingsTab";
 import SectionsTab from "@/components/admin/SectionsTab";
 import BlogTab from "@/components/admin/BlogTab";
@@ -63,7 +64,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-type TabType = "dashboard" | "categories" | "featured" | "sections" | "exams" | "courses" | "orders" | "blog" | "settings" | "security";
+type TabType = "dashboard" | "categories" | "featured" | "sections" | "exams" | "courses" | "orders" | "blog" | "settings" | "security" | "reviews";
 
 const NAV_ITEMS: { id: TabType; label: string; short: string; icon: string }[] = [
   { id: "dashboard", label: "Dashboard", short: "Dashboard", icon: "" },
@@ -73,6 +74,7 @@ const NAV_ITEMS: { id: TabType; label: string; short: string; icon: string }[] =
   { id: "exams", label: "Exams", short: "Exams", icon: "" },
   { id: "courses", label: "Courses & Books", short: "Courses", icon: "" },
   { id: "orders", label: "Orders", short: "Orders", icon: "" },
+  { id: "reviews", label: "Reviews", short: "Reviews", icon: "" },
   { id: "blog", label: "Blog / Articles", short: "Blog", icon: "" },
   { id: "security", label: "Security", short: "Security", icon: "" },
   { id: "settings", label: "Settings", short: "Settings", icon: "" },
@@ -204,6 +206,7 @@ export default function AdminDashboardPage() {
         {activeTab === "exams" && <ExamsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "courses" && <CoursesTab initialIssue={issue} getAuthHeaders={getAuthHeaders} />}
         {activeTab === "security" && <SecurityTab />}
+        {activeTab === "reviews" && <ReviewsTab />}
         {activeTab === "settings" && <SettingsTab getAuthHeaders={getAuthHeaders} />}
 
         {activeTab === "dashboard" && (

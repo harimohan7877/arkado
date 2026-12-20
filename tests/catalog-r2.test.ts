@@ -76,3 +76,37 @@ it("blocks the public uploads bucket and defaults to off",async()=>{
   expect(await savedKits()).toHaveLength(4702);
   expect(send).not.toHaveBeenCalled();
 });
+
+it("repairs a missed change from complete inventory, then skips identical writes",async()=>{
+  const {prepareRecovery}=await import("@/lib/catalog-snapshot");
+  vi.stubEnv("ARKADO_CATALOG_R2","0");
+  const base=await savedKits();
+  vi.stubEnv("ARKADO_CATALOG_R2","1");
+  const inventory=base.map(x=>({...x}));
+  inventory[0].price+=1;
+  inventory.pop();
+  send.mockRejectedValueOnce(failure("NoSuchKey")).mockResolvedValueOnce({});
+  expect(await (await prepareRecovery())!(inventory)).toBe(true);
+  const req=send.mock.calls[1][0].input;
+  expect(req.IfNoneMatch).toBe("*");
+  const patch=parsePatch(gunzipSync(req.Body).toString());
+  expect(Object.keys(patch)).toHaveLength(2);
+  expect(patch[base[0].id]?.price).toBe(inventory[0].price);
+  expect(patch[base.at(-1)!.id]).toBeNull();
+  send.mockResolvedValueOnce({ETag:"latest",ContentLength:req.Body.length,Body:{transformToByteArray:async()=>req.Body}});
+  expect(await (await prepareRecovery())!(inventory)).toBe(false);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+it("refuses truncated inventories and never retries a conflicting recovery",async()=>{
+  const {prepareRecovery}=await import("@/lib/catalog-snapshot");
+  send.mockResolvedValueOnce(response("other"));
+  expect(await (await prepareRecovery())!([row])).toBe(false);
+  expect(send).toHaveBeenCalledTimes(1);
+  vi.stubEnv("ARKADO_CATALOG_R2","0");
+  const base=await savedKits();
+  vi.stubEnv("ARKADO_CATALOG_R2","1");
+  send.mockResolvedValueOnce(response("other")).mockRejectedValueOnce(failure("PreconditionFailed"));
+  expect(await (await prepareRecovery())!(base.map(x=>({...x})))).toBe(false);
+  expect(send.mock.calls[2][0].input.IfMatch).toBe("other");
+  expect(send).toHaveBeenCalledTimes(3);
+});

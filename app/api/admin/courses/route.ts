@@ -1,3 +1,5 @@
+import { prepareRecovery } from "@/lib/catalog-snapshot";
+import { refreshRecoveredCatalogue } from "@/lib/store-data";
 import { paperCbtKey } from "@/lib/free-mocks/papers";
 import {publicMockPath} from "@/lib/free-mocks/library";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,8 +18,10 @@ export async function GET(req: NextRequest) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
+    const recover = req.nextUrl.searchParams.has("view") ? undefined : await prepareRecovery();
     const courses = await readCourses();
     if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
+    if (recover && await recover(courses)) refreshRecoveredCatalogue();
     const view = req.nextUrl.searchParams.get("view");
     const headers = { "Cache-Control": "private, no-store" };
     if (view === "picker") {

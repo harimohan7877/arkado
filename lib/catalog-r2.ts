@@ -32,19 +32,24 @@ export async function download(signal: AbortSignal) {
   }
 }
 
-export async function publish(changes: Change[]) {
+export async function replaceSnapshot(patch: ReturnType<typeof updatePatch>, tag?: string) {
   const {Bucket,client} = storage();
+  const entries = Object.entries(patch);
+  const raw = JSON.stringify({version:1,count:entries.length,entries});
+  if (Buffer.byteLength(raw)>128000000) throw new Error("Snapshot too large");
+  const Body = await promisify(gzip)(raw);
+  if (Body.length > 16000000) throw new Error("Snapshot too large");
+  await client.send(new PutObjectCommand({Bucket,Key,Body,ContentType:"application/gzip",
+    CacheControl:"private, no-store",...(tag ? {IfMatch:tag} : {IfNoneMatch:"*"})}),
+    {abortSignal:AbortSignal.timeout(6000)});
+}
+
+export async function publish(changes: Change[]) {
   const signal = AbortSignal.timeout(6000);
   let current = await download(signal);
   for (let attempt=0; attempt<2; attempt++) {
-    const entries = Object.entries(updatePatch(current.patch,changes));
-    const raw = JSON.stringify({version:1,count:entries.length,entries});
-    const Body = await promisify(gzip)(raw);
-    if (Body.length > 16000000 || Buffer.byteLength(raw)>128000000) throw new Error("Snapshot too large");
     try {
-      await client.send(new PutObjectCommand({Bucket,Key,Body,ContentType:"application/gzip",
-        CacheControl:"private, no-store",...(current.tag ? {IfMatch:current.tag} : {IfNoneMatch:"*"})}),
-        {abortSignal:signal});
+      await replaceSnapshot(updatePatch(current.patch,changes),current.tag);
       return;
     } catch (err) {
       if (attempt || !(err instanceof Error) || err.name !== "PreconditionFailed") throw err;

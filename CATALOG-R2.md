@@ -32,8 +32,17 @@ The object is rewritten as a whole, not the database. The application caches
 the merged snapshot for 60 seconds per worker. Route caching can last longer.
 A failed read uses the last in-memory snapshot or bundled base. A failed
 publish logs catalog_snapshot_publish_failed. The DB save still succeeds.
-Reconcile from a trusted export or re-save affected kits after recovery.
-Concurrent writes of the same ID, out-of-order saves, external SQL imports
-and changes while disabled require reconciliation. There is no durable queue.
+The next authenticated full GET /api/admin/courses captures the R2 ETag
+before the existing paginated primary read. A complete inventory reconciles
+active kits against the bundled catalog. No additional Supabase list query,
+scheduled job or public write is needed. Picker and exam-link reads are excluded.
+Unchanged patches skip PUT. A stale ETag defers to the next full inventory.
+The repair also covers missed external edits. There is no durable queue.
+No full inventory visits means no repair. A broken R2 object, invalid rows,
+empty inventory or a drop of more than 10% in active count requires review.
+Investigate catalog_snapshot_recovery_deferred and
+catalog_snapshot_recovery_unavailable before replacing a snapshot manually.
+Recovery invalidates local warm data and selected storefront routes.
+Other workers may continue serving previous cached results until expiry.
 Monitor object growth and rebase before 16 MB compressed or 128 MB decoded.
 To roll back disable ARKADO_CATALOG_R2 and redeploy. Retain the object.

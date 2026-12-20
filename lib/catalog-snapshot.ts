@@ -1,4 +1,5 @@
-import {applyPatch, type Change} from "./catalog-overlay";
+import { isDeepStrictEqual } from "node:util";
+import {applyPatch, inventoryDelta, type Change} from "./catalog-overlay";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -63,5 +64,36 @@ export async function syncSnapshot(changes: Change[]) {
     revision++;
     pending = undefined;
     until = 0;
+  }
+}
+
+// Capture the R2 version BEFORE the existing DB read. Never replay stale
+// changes on conflict. A later admin visit can retry with a new inventory.
+export async function prepareRecovery() {
+  if (process.env.ARKADO_CATALOG_R2 !== "1") return;
+  try {
+    const {download,replaceSnapshot} = await import("./catalog-r2");
+    const {tag,patch} = await download(AbortSignal.timeout(1800));
+    return async (inventory: Change[]) => {
+      try {
+        const base = await bundledKits();
+        const minimum = Math.ceil(applyPatch(base,patch).length * 0.9);
+        if (inventory.filter(k=>k.is_active !== false).length < minimum)
+          throw new Error("Inventory shrink needs review");
+        const next = inventoryDelta(base,inventory);
+        if (tag && isDeepStrictEqual(patch,next)) return false;
+        await replaceSnapshot(next,tag);
+        revision++;
+        until = 0;
+        pending = undefined;
+        recent = applyPatch(base,next);
+        return true;
+      } catch {
+        console.warn("catalog_snapshot_recovery_deferred");
+        return false;
+      }
+    };
+  } catch {
+    console.warn("catalog_snapshot_recovery_unavailable");
   }
 }

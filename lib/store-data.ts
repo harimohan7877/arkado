@@ -1042,6 +1042,13 @@ function toMarketplaceKitRow(course: StoredStudyKit) {
   };
 }
 
+export function refreshRecoveredCatalogue() {
+  clearWarmCatalog();
+  revalidatePath("/api/courses");
+  revalidatePath("/api/search-suggest");
+  revalidatePath("/");
+}
+
 function invalidateCatalogue() {
   revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
   delete SERVER_STORE_CACHE.courses;

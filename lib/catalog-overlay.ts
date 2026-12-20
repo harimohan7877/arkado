@@ -58,3 +58,20 @@ export function applyPatch(base: StudyKit[], patch: Patch) {
   }
   return [...rows.values()];
 }
+
+// Only called with a complete, count-checked primary admin inventory.
+// Compare the allowlisted representation, never serialized admin objects.
+export function inventoryDelta(base: StudyKit[], inventory: Change[]) {
+  if (!inventory.length || new Set(inventory.map(k=>String(k.id))).size !== inventory.length)
+    throw new Error("Unverified inventory");
+  const active = inventory.filter(k=>k.is_active !== false);
+  const current = updatePatch({},active);
+  const patch = new Map(Object.entries(current));
+  for (const kit of base) {
+    const id = String(kit.id);
+    const value = patch.get(id);
+    if (!value) patch.set(id,null);
+    else if (JSON.stringify(value) === JSON.stringify(project({...kit,id}))) patch.delete(id);
+  }
+  return Object.fromEntries([...patch].sort(([a],[b])=>a.localeCompare(b)));
+}

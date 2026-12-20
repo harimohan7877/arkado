@@ -1,4 +1,4 @@
-import {savedKits} from "./catalog-snapshot";
+import {savedKits, syncSnapshot} from "./catalog-snapshot";
 import { sanitizePublicCourse } from "./public-course";
 import { commerceEvent } from "@/lib/commerce-events";
 import { readFile, writeFile, mkdir } from "fs/promises";
@@ -401,11 +401,13 @@ export async function readCheckoutKits(ids: string[]) {
 
 // A cold product render must not wait through SDK retries or a catalog download.
 const PRODUCT_READ_MS = 1500;
-let snapshotIndex: Promise<Map<string, Record<string, unknown>>> | undefined;
+const snapshotIndexes = new WeakMap<object, Map<string, Record<string, unknown>>>();
 
 async function snapshotProduct(id: string) {
-  snapshotIndex ??= savedKits().then(rows => {
-    const index = new Map<string, Record<string, unknown>>();
+  const rows = await savedKits().catch(() => []);
+  let index = snapshotIndexes.get(rows);
+  if (!index) {
+    index = new Map();
     for (const row of rows) {
       if (!row.is_active) continue;
       const item = sanitizePublicCourse({ ...row, cover_image: coverToR2(row.cover_image) });
@@ -413,12 +415,9 @@ async function snapshotProduct(id: string) {
         if (key) index.set(String(key).toLowerCase(), item);
       }
     }
-    return index;
-  }).catch(() => {
-    snapshotIndex = undefined;
-    return new Map<string, Record<string, unknown>>();
-  });
-  return (await snapshotIndex).get(id.trim().toLowerCase());
+    snapshotIndexes.set(rows, index);
+  }
+  return index.get(id.trim().toLowerCase());
 }
 
 export async function readPublicProduct(id: string) {
@@ -436,7 +435,7 @@ export async function readPublicProduct(id: string) {
       return course.is_active ? sanitizePublicCourse(course) : undefined;
     }
   } catch {
-    // Transport failure. Use only the bundled storefront copy.
+    // Transport failure. Use the public snapshot.
   }
   const saved = await snapshotProduct(id);
   if (!saved) throw new Error("Kit lookup temporarily unavailable");
@@ -507,7 +506,7 @@ let publicCatalogRead: Promise<Record<string, any>[]> | undefined;
 let publicCatalogRetryAt = 0;
 // Share the read-only public array across short bursts and discard on local writes.
 let warmCatalog: {rows:Record<string,any>[]; until:number}|undefined;
-let lastGood: {rows: Record<string, any>[]; until: number} | undefined;
+let lastGood: typeof warmCatalog;
 let catalogGeneration=0;
 function clearWarmCatalog(){
   revalidateTag("arkado-search-prefix", {expire: 0});
@@ -1080,6 +1079,7 @@ export async function createCatalogueCourse(course: StoredStudyKit) {
   const { error } = await supabaseAdmin.from("marketplace_products").insert(toMarketplaceKitRow(course));
   if (error?.code === "23505") return false;
   if (error) throw error;
+  await syncSnapshot([mapMarketplaceKit(toMarketplaceKitRow(course))]);
   invalidateCatalogue();
   await invalidateCoursePages([course]);
   return true;
@@ -1089,6 +1089,7 @@ export async function saveCatalogueCourse(course: StoredStudyKit, previous?: Sto
   const { error } = await supabaseAdmin.from("marketplace_products")
     .upsert(toMarketplaceKitRow(course), { onConflict: "id" });
   if (error) throw error;
+  await syncSnapshot([mapMarketplaceKit(toMarketplaceKitRow(course))]);
   invalidateCatalogue();
   await invalidateCoursePages(previous ? [previous, course] : [course]);
 }
@@ -1096,6 +1097,7 @@ export async function saveCatalogueCourse(course: StoredStudyKit, previous?: Sto
 export async function deleteCatalogueCourse(course: StoredStudyKit) {
   const { error } = await supabaseAdmin.from("marketplace_products").delete().eq("id", course.id);
   if (error) throw error;
+  await syncSnapshot([{id:String(course.id),is_active:false}]);
   invalidateCatalogue();
   await invalidateCoursePages([course]);
 }
@@ -1174,6 +1176,7 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
     const { error } = await supabaseAdmin.from("marketplace_products")
       .upsert(courses.map(toMarketplaceKitRow), { onConflict: "id" });
     if (error) throw error;
+    if (process.env.ARKADO_CATALOG_R2 === "1") await syncSnapshot(courses.map(c => mapMarketplaceKit(toMarketplaceKitRow(c))));
   } else if (key === "categories" && Array.isArray(data)) {
     try {
       const rows = (data as any[]).map((cat, idx) => ({

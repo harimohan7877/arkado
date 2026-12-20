@@ -18,16 +18,17 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: "https://ci-mock.supabase.co"
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.ci-mock-anon-key"
+      SUPABASE_SERVICE_ROLE_KEY: "ci-placeholder-only"
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20 LTS
+      - name: Setup Node.js 22 LTS
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install Dependencies

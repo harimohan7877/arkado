@@ -79,7 +79,7 @@ function searchTree(mark: () => void) {
   }
 }
 
-export async function searchSource() {
+export async function searchSource({ kitsOnly = false } = {}) {
   let degraded = false;
   let partialCatalog = false;
   const mark = () => {
@@ -91,8 +91,9 @@ export async function searchSource() {
       partialCatalog = true;
       return savedKits();
     }, 1250),
-    searchTree(mark),
-    bounded(
+    // Empty grid searches cannot return directory or mock matches.
+    kitsOnly ? [] : searchTree(mark),
+    kitsOnly ? undefined : bounded(
       getPublicSettings().then((s) => s.paper_cbts),
       async () => {
         mark();

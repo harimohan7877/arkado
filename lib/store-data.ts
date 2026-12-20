@@ -329,8 +329,10 @@ export function hydrateSettingsWithEnv(settings: Record<string, any>) {
 }
 
 const PUBLIC_CATALOG_TAG = "arkado-public-catalog";
-// Keep individual Next.js cache entries below the platform size limit.
-const PUBLIC_CATALOG_PAGE_SIZE = 300;
+// Compact rows without descriptions fit larger cache pages. Keep below the
+// 1,000-row API cap and keep the three-request concurrency limit unchanged.
+// 4,702 kits need six pages in three rounds, including the initial count.
+const PUBLIC_CATALOG_PAGE_SIZE = 800;
 const PUBLIC_READ_TIMEOUT_MS = 3_000;
 // Admin writes invalidate the tag immediately. This is the maximum age
 // before external catalogue changes trigger background revalidation.
@@ -496,7 +498,7 @@ const readPublicCatalogPage = unstable_cache(
     // Cache compact primary rows only. Hydrate after cache retrieval.
     return { rows: data, count };
   },
-  ["arkado-public-catalog-slim-v7"],
+  ["arkado-public-catalog-slim-v8"],
   { revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOG_TAG] },
 );
 

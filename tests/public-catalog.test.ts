@@ -31,21 +31,21 @@ describe("public catalog reads", () => {
       }),
     });
     db.range
-      .mockResolvedValueOnce({ count: 301, data: Array.from({ length: 300 }, (_, i) => row(i)) })
-      .mockResolvedValueOnce({ data: [row(300)] });
+      .mockResolvedValueOnce({ count: 801, data: Array.from({ length: 800 }, (_, i) => row(i)) })
+      .mockResolvedValueOnce({ data: [row(800)] });
 
     const [first, second] = await Promise.all([getPublicCatalog(), getPublicCatalog()]);
     expect(first).toBe(second);
     expect(await getPublicCatalog()).toBe(first);
-    expect(first).toHaveLength(301);
-    expect(db.range.mock.calls).toEqual([[0, 299], [300, 599]]);
+    expect(first).toHaveLength(801);
+    expect(db.range.mock.calls).toEqual([[0, 799], [800, 1599]]);
     expect(order.mock.calls.map(([column]) => column)).toEqual(["created_at", "id", "created_at", "id"]);
     expect(select.mock.calls.every(([columns]) => columns !== "*" && !columns.includes("drive_url") && !columns.includes("description"))).toBe(true);
-    expect(first[300]).toMatchObject({ id: "300", subjects: ["Maths"] });
-    expect(first[300]).not.toHaveProperty("drive_url");
-    expect(first[300]).not.toHaveProperty("file_url");
-    expect(first[300].sample_pdf_url).toBe("sample");
-    expect(first[300]).not.toHaveProperty("promo_video_url");
+    expect(first[800]).toMatchObject({ id: "800", subjects: ["Maths"] });
+    expect(first[800]).not.toHaveProperty("drive_url");
+    expect(first[800]).not.toHaveProperty("file_url");
+    expect(first[800].sample_pdf_url).toBe("sample");
+    expect(first[800]).not.toHaveProperty("promo_video_url");
   });
 
   it("discards partial pages when a subsequent page fails and uses the fallback", async () => {
@@ -57,7 +57,7 @@ describe("public catalog reads", () => {
         data: { openrouter_key: JSON.stringify([{ id: "legacy", drive_url: "private" }]) },
       }) }) }) });
     db.range
-      .mockResolvedValueOnce({ count: 600, data: Array.from({ length: 300 }, () => ({ id: "partial" })) })
+      .mockResolvedValueOnce({ count: 1600, data: Array.from({ length: 800 }, () => ({ id: "partial" })) })
       .mockResolvedValueOnce({ error: { code: "402" } });
 
     const saved = await getPublicCatalog();
@@ -95,7 +95,7 @@ it("returns to primary at the retry deadline and respects an empty active catalo
   }
 });
 
-it("reads 4702 rows once across concurrent consumers, in at most three parallel pages", async () => {
+it("reads 4702 rows once across concurrent consumers, in six pages with at most three in flight", async () => {
   let active = 0, peak = 0;
   const offsets: number[] = [];
   const select = {
@@ -108,7 +108,7 @@ it("reads 4702 rows once across concurrent consumers, in at most three parallel 
       active--;
       return {
         count: offset === 0 ? 4702 : null,
-        data: Array.from({length: Math.min(300, 4702 - offset)}, (_, i) => ({ id: String(offset+i) })),
+        data: Array.from({length: Math.min(800, 4702 - offset)}, (_, i) => ({ id: String(offset+i) })),
       };
     },
   };
@@ -118,7 +118,7 @@ it("reads 4702 rows once across concurrent consumers, in at most three parallel 
   expect(a).toHaveLength(4702);
   expect(a[4701].id).toBe("4701");
   expect(peak).toBe(3);
-  expect(offsets).toEqual(Array.from({length:16},(_,i)=>300*i));
+  expect(offsets).toEqual(Array.from({length:6},(_,i)=>800*i));
 });
 
 it("rejects a truncated admin inventory without consulting legacy blobs or files", async () => {

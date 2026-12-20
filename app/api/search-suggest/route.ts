@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     const {
       values: [catalog, tree, registry],
       degraded, partialCatalog,
-    } = await searchSource();
+    } = await searchSource({ kitsOnly: view === "grid" && terms.length === 0 });
     const index = getSearchIndex(catalog);
     function result(words: string[]) {
       const found = index.find(words);

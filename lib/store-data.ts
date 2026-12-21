@@ -479,7 +479,7 @@ const readPublicCatalogPage = unstable_cache(
       .select(LIST_COLUMNS, offset === 0 ? {count:"exact"} : {})
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
-      .abortSignal(AbortSignal.timeout(PUBLIC_READ_TIMEOUT_MS))
+      .abortSignal(AbortSignal.timeout(8_000))
       .retry(false)
       .range(offset, offset + PUBLIC_CATALOG_PAGE_SIZE - 1);
     const metrics = {

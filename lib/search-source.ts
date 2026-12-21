@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {savedKits} from "./catalog-snapshot";
 import { unstable_cache } from "next/cache";
 import { readFile } from "node:fs/promises";
@@ -85,8 +86,9 @@ export async function searchSource({ kitsOnly = false } = {}) {
   const mark = () => {
     degraded = true;
   };
+  const catalog = getPublicCatalog();
   const values = await Promise.all([
-    bounded<Partial<StudyKit>[]>(getPublicCatalog(), () => {
+    bounded<Partial<StudyKit>[]>(catalog, () => {
       mark();
       partialCatalog = true;
       return savedKits();
@@ -101,6 +103,10 @@ export async function searchSource({ kitsOnly = false } = {}) {
       }
     ),
   ]);
+  // Keep the same read alive only when the search deadline wins.
+  if (partialCatalog) {
+    after(async () => { await catalog.catch(() => undefined); });
+  }
   partialCatalog ||= isFallbackCatalog(values[0]);
   return { values, degraded: degraded || partialCatalog, partialCatalog };
 }

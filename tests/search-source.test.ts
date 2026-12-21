@@ -24,3 +24,29 @@ it("skips directory and mock reads for kits-only grids, preserving full searches
   expect(getStoreData).toHaveBeenCalledOnce();
   expect(getPublicSettings).toHaveBeenCalledOnce();
 });
+
+const deferred = vi.hoisted(() => vi.fn());
+vi.mock("next/server", () => ({after: deferred}));
+vi.mock("@/lib/catalog-snapshot", () => ({savedKits: async () => [{id:"saved"}]}));
+
+it("keeps the original cold read alive after returning the snapshot without starting another read", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.clearAllMocks();
+    let finish!: () => void;
+    vi.mocked(getPublicCatalog).mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve([{id:"live"}]);
+    }));
+    const grid = searchSource({kitsOnly:true});
+    await vi.advanceTimersByTimeAsync(1251);
+    expect((await grid).partialCatalog).toBe(true);
+    let complete = false;
+    const pending = deferred.mock.calls[0][0]().then(()=>{complete=true;});
+    await Promise.resolve();
+    expect(complete).toBe(false);
+    finish();
+    await pending;
+    expect(complete).toBe(true);
+    expect(getPublicCatalog).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});

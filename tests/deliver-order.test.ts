@@ -212,3 +212,10 @@ describe("placeholder drive_url counts as missing (Fix A)", () => {
     expect(resolveDeliverableKits(single, [], "")).toHaveLength(0);
   });
 });
+
+it("restores the saved manual link for missing bundle items only after delivery", () => {
+  const link = "https://drive.google.com/drive/folders/TEST";
+  expect(resolveDeliverableKits({...partialBundleOrder, delivery_status:"delivered"}, [], link))
+    .toEqual([{title:"Kit A",drive_url:"https://drive.google.com/kit-a"},{title:"Kit B",drive_url:link}]);
+  expect(resolveDeliverableKits({...partialBundleOrder, delivery_status:"pending_link"}, [], link)).toHaveLength(1);
+});

@@ -1,6 +1,7 @@
 type CommerceEvent =
   | "checkout_started" | "checkout_failed" | "payment_checked"
   | "payment_check_failed" | "webhook_rejected" | "webhook_retry"
+  | "admin_email_accepted" | "admin_email_failed"
   | "delivery_email_accepted" | "delivery_email_failed"
   | "delivery_claim_failed" | "order_lookup_failed" | "order_write_failed"
   | "catalog_read_failed";
@@ -8,7 +9,7 @@ type CommerceEvent =
 type Stage =
   | "create_order" | "persist_order" | "phonepe" | "callback"
   | "order_lookup" | "order_update" | "claim" | "smtp"
-  | "pending_link_email" | "public_catalog" | "primary_catalog";
+  | "admin_smtp" | "pending_link_email" | "public_catalog" | "primary_catalog";
 
 export function commerceEvent(event: CommerceEvent, stage: Stage, status?: unknown) {
   // Only fixed event names, fixed stages and numeric HTTP status enter the log.

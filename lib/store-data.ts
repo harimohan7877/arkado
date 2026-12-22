@@ -756,8 +756,10 @@ export async function getStoreData<T>(
         : await supabaseAdmin.from("marketplace_orders").select("*").order("created_at", { ascending: false });
 
       if (!oErr && Array.isArray(dbOrders)) {
+        const explicitNotes = new Set<string>();
         const orders = dbOrders.map((d: Record<string, any>) => {
           const merchantOrderId = d.razorpay_order_id || (options?.adminOrderView && d.merchant_order_id) || d.id;
+          if (typeof d.admin_note === "string") explicitNotes.add(String(merchantOrderId));
           const gatewayTransactionId = d.razorpay_payment_id || (options?.adminOrderView && d.gateway_transaction_id);
           return {
             id: merchantOrderId,
@@ -854,7 +856,7 @@ export async function getStoreData<T>(
               if (key && Array.isArray(rec.items) && rec.items.length > 0) itemsById.set(key, rec.items);
             }
             for (const o of orders) {
-              if (!o.admin_note) {
+              if (!o.admin_note && !explicitNotes.has(String(o.order_id))) {
                 const n = notesById.get(String(o.order_id));
                 if (n) o.admin_note = n;
               }

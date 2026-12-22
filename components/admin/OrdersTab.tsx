@@ -1,10 +1,8 @@
 "use client";
-
 import { useState, useEffect } from "react";
 import CampaignPanel from "./CampaignPanel";
 import {oldestFirst} from "@/lib/admin-queue";
 import { WhatsappIcon } from "@/components/icons";
-
 export interface Order {
   id: string;
   order_id: string;
@@ -24,7 +22,7 @@ export interface Order {
   course_title: string;
   exam_name: string;
   payment_status: "pending" | "paid" | "failed";
-  delivery_status: "pending" | "pending_link" | "delivered";
+  delivery_status: "pending" | "pending_link" | "processing" | "delivered";
   drive_url?: string;
   admin_note?: string;
   created_at: string;
@@ -40,15 +38,12 @@ export interface Order {
     bundle_items?: Array<{ id: string; title: string; drive_url: string }>;
   }>;
 }
-
 interface OrdersTabProps {
   getAuthHeaders: () => Record<string, string>;
   orders?: Order[];
   initialTab?: OrderSubTab;
 }
-
-export type OrderSubTab = "pending" | "link_pending" | "approved" | "fake" | "all";
-
+export type OrderSubTab = "pending" | "link_pending" | "approved" | "failed" | "all";
 export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], initialTab = "pending" }: OrdersTabProps) {
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [loading, setLoading] = useState(true);
@@ -59,10 +54,13 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
-
   useEffect(() => {
     fetchOrders();
   }, []);
+  const switchTab = (tab: OrderSubTab) => {
+    setSearch("");
+    setActiveTab(tab);
+  };
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -76,32 +74,29 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       } else throw new Error("Unavailable");
     } catch {
       setAvailable(false);
-      setMessage({ type: "error", text: "ऑर्डर्स लोड करने में त्रुटि आई।" });
+      setMessage(null);
     } finally {
       setLoading(false);
     }
   };
-
   // 1. Add the Drive link & send the delivery email (paid orders only).
   // For pending_link orders the admin pastes the link in the detail
   // modal; for delivered orders this is a re-send (no link needed).
   const handleSendLink = async (order: Order, driveUrl?: string, isResend = false) => {
-    if (approvingId) return;
+    if (approvingId || actionId) return;
+    if (isResend && !window.confirm(order.order_id + " · ग्राहक को ईमेल दोबारा भेजें?")) return;
     setApprovingId(order.id);
     setMessage(null);
-
     try {
       const res = await fetch(`/api/admin/orders/${order.id}/send-link`, {
         method: "POST",
         headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(isResend ? { resend: true } : { drive_url: driveUrl || "" }),
       });
-
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || "लिंक नहीं भेजा जा सका।");
       }
-
       if (!isResend) {
         setOrders((prev) =>
           prev.map((o) =>
@@ -111,7 +106,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           )
         );
       }
-
       const targetEmail = order.customer_email || order.email || "छात्र";
       const msgId = data.messageId ? ` (ID: ${String(data.messageId).slice(0, 24)}…)` : "";
       setMessage({
@@ -121,7 +115,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           : `✅ ऑर्डर ${order.order_id} का Drive-link भेज दिया गया! Google Drive नोट्स ईमेल (${targetEmail}) पर भेज दिए गए और यह 'स्वीकृत' सब-सेक्शन में चला गया।${msgId}`,
       });
     } catch (err: any) {
-      console.error("Send-link error:", err);
+      await fetchOrders();
       setMessage({
         type: "error",
         text: `❌ ईमेल भेजने में त्रुटि: ${err.message || "कृपया SMTP सेटिंग्स जांचें"}`,
@@ -130,60 +124,48 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       setApprovingId(null);
     }
   };
-
-  // 2. Mark as Fake / Rejected (Moves out of Pending into Fake sub-section)
-  const handleMarkAsFake = async (order: Order) => {
-    if (actionId) return;
-
-    const confirmed = window.confirm(
-      `🚫 क्या आप इस ऑर्डर को 'फर्जी / अस्वीकृत (Fake / Rejected)' में डालना चाहते हैं?\n\nOrder ID: ${order.order_id}\nनाम: ${order.customer_name || order.name}\nराशि: ₹${order.amount}\n\nयह ऑर्डर मुख्य पेंडिंग स्क्रीन से हटकर 'फर्जी' सब-सेक्शन में सुरक्षित हो जाएगा।`
-    );
-    if (!confirmed) return;
-
+  const verifyPayment = async (order: Order) => {
+    if (actionId || approvingId || loading || !available) return;
+    if (!window.confirm(order.order_id + " • ₹" + order.amount + "\nPhonePe से जाँचें? पुष्टि पर डिलीवरी और ईमेल शुरू हो सकते हैं। कोई नया भुगतान नहीं होगा।")) return;
     setActionId(order.id);
+    setExpandedOrder(null);
     setMessage(null);
-
     try {
-      const url = `/api/admin/orders/${order.id}${order.db_id ? `?db_id=${order.db_id}` : ""}`;
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ payment_status: "failed", delivery_status: "pending" }),
+      const res = await fetch("/api/admin/orders/" + encodeURIComponent(order.order_id) + "/verify", {
+        method:"POST", headers:getAuthHeaders(), cache:"no-store"
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "ऑर्डर अपडेट नहीं हो सका।");
-      }
-
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id || o.order_id === order.order_id || (order.db_id && o.db_id === order.db_id)
-            ? { ...o, payment_status: "failed" }
-            : o
-        )
-      );
-
-      if (expandedOrder === order.id) setExpandedOrder(null);
-
-      setMessage({
-        type: "success",
-        text: `🚫 ऑर्डर ${order.order_id} को 'फर्जी / अस्वीकृत' सब-सेक्शन में स्थानांतरित कर दिया गया।`,
-      });
-    } catch (err: any) {
-      console.error("Mark fake error:", err);
-      setMessage({
-        type: "error",
-        text: `❌ एरर: ${err.message || "सर्वर समस्या"}`,
-      });
+      const result = await res.json();
+      if (!res.ok) throw new Error();
+      const state = result.state;
+      setMessage({type:state==="FAILED"?"error":"success", text:order.order_id + " · " + (
+        state==="COMPLETED" ? "भुगतान की पुष्टि हुई। नीचे अपडेट किया हुआ डिलीवरी स्टेटस देखें।" :
+        state==="FAILED" ? "PhonePe ने भुगतान असफल बताया।" : "PhonePe पर पुष्टि बाकी है। दोबारा भुगतान न माँगें।")});
+      setActiveTab("all");
+      setSearch(order.order_id);
+    } catch {
+      setMessage({type:"error",text:"पुष्टि नहीं हो सकी। पहले ऑर्डर और PhonePe का स्टेटस मिलाएँ। दोबारा भुगतान न माँगें।"});
     } finally {
+      await fetchOrders();
       setActionId(null);
     }
   };
 
+  const paymentAction = (order: Order) => {
+    if (order.delivery_status === "processing") return (
+      <span className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">Processing · पहले SMTP logs जाँचें, दोबारा न भेजें</span>
+    );
+    if (order.delivery_status !== "pending") return null;
+    if (!/^ARK-\d{4}-[A-Z0-9]{8}$/.test(order.order_id)) return <span>Manual review</span>;
+    return <button type="button" onClick={()=>verifyPayment(order)}
+      disabled={!!actionId || !!approvingId || loading}
+      className="min-h-11 rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-700 disabled:opacity-50">
+      {actionId===order.id ? "जाँच रहे हैं…" : order.payment_status==="paid" ? "Continue delivery" : "Verify with PhonePe"}
+    </button>;
+  };
+
   // 4b. Save internal admin note (visible only in admin panel, never to customer)
   const handleSaveNote = async (order: Order, note: string) => {
-    const url = `/api/admin/orders/${order.id}${order.db_id ? `?db_id=${order.db_id}` : ""}`;
+    const url = `/api/admin/orders/${encodeURIComponent(order.id)}`;
     const res = await fetch(url, {
       method: "PUT",
       headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
@@ -201,100 +183,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       )
     );
   };
-
-  // 3. Restore Order back to Pending
-  const handleRestoreOrder = async (order: Order) => {
-    if (actionId) return;
-    setActionId(order.id);
-    setMessage(null);
-
-    try {
-      const url = `/api/admin/orders/${order.id}${order.db_id ? `?db_id=${order.db_id}` : ""}`;
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ payment_status: "pending", delivery_status: "pending" }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "ऑर्डर रीस्टोर नहीं हो सका।");
-      }
-
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id || o.order_id === order.order_id || (order.db_id && o.db_id === order.db_id)
-            ? { ...o, payment_status: "pending", delivery_status: "pending" }
-            : o
-        )
-      );
-
-      if (expandedOrder === order.id) setExpandedOrder(null);
-
-      setMessage({
-        type: "success",
-        text: `↻ ऑर्डर ${order.order_id} को वापस 'सत्यापन बाकी' (Pending) में रीस्टोर कर दिया गया।`,
-      });
-    } catch (err: any) {
-      console.error("Restore error:", err);
-      setMessage({
-        type: "error",
-        text: `❌ एरर: ${err.message || "सर्वर समस्या"}`,
-      });
-    } finally {
-      setActionId(null);
-    }
-  };
-
-  // 4. Permanently Delete Fake/Invalid Submission from Supabase Database
-  const handlePermanentDelete = async (order: Order) => {
-    if (actionId) return;
-
-    const confirmed = window.confirm(
-      `🗑️ क्या आप इस ऑर्डर को Supabase डेटाबेस से हमेशा के लिए पूरी तरह मिटाना (Permanently Delete) चाहते हैं?\n\nOrder ID: ${order.order_id}\nनाम: ${order.customer_name || order.name}\nराशि: ₹${order.amount}\n\n⚠️ चेतावनी: यह क्रिया वापस नहीं ली जा सकती!`
-    );
-    if (!confirmed) return;
-
-    setActionId(order.id);
-    setMessage(null);
-
-    try {
-      const url = `/api/admin/orders/${order.id}${order.db_id ? `?db_id=${order.db_id}` : ""}`;
-      const res = await fetch(url, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "ऑर्डर नहीं हटाया जा सका।");
-      }
-
-      setOrders((prev) =>
-        prev.filter(
-          (o) =>
-            o.id !== order.id &&
-            o.order_id !== order.order_id &&
-            (!order.db_id || o.db_id !== order.db_id)
-        )
-      );
-      if (expandedOrder === order.id) setExpandedOrder(null);
-
-      setMessage({
-        type: "success",
-        text: `🗑️ ऑर्डर ${order.order_id} डेटाबेस से हमेशा के लिए मिटा दिया गया।`,
-      });
-    } catch (err: any) {
-      console.error("Delete error:", err);
-      setMessage({
-        type: "error",
-        text: `❌ हटाने में त्रुटि: ${err.message || "सर्वर समस्या"}`,
-      });
-    } finally {
-      setActionId(null);
-    }
-  };
-
   // 5. Export to Excel (CSV)
   const exportToExcelCSV = () => {
     const listToExport = filteredOrders;
@@ -302,7 +190,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       setMessage({ type: "error", text: "डाउनलोड करने के लिए कोई ऑर्डर मौजूद नहीं है।" });
       return;
     }
-
     const headers = [
       "Order ID",
       "Date",
@@ -316,7 +203,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       "Transaction ID",
       "Google Drive Link",
     ];
-
     const rows = listToExport.map((o) => [
       `"${o.order_id || o.id}"`,
       `"${new Date(o.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
@@ -330,7 +216,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       `"${(o.transaction_id || "").replace(/"/g, '""')}"`,
       `"${(o.drive_url || "").replace(/"/g, '""')}"`,
     ]);
-
     // Prepend UTF-8 BOM so Excel displays Hindi characters accurately
     const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -342,10 +227,8 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-
     setMessage({ type: "success", text: "📥 Excel (CSV) शीट सफलतापूर्वक डाउनलोड हो गई!" });
   };
-
   const handleSendWhatsApp = (order: Order) => {
     const txnLine = order.transaction_id ? `\nTransaction ID: ${order.transaction_id}` : "";
     // Per-kit download links: bundle orders list every kit, single-kit
@@ -375,29 +258,26 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
     const url = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
-
   const copyToClipboard = (text: string, label: string) => {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setMessage({ type: "success", text: `${label} कॉपी हो गया!` });
   };
-
   // Sub-Section Categories
-  // pending = payment not done yet (abandoned / in-progress checkouts)
+  // Pending means payment has not yet been confirmed by the server.
   // The delivery queue includes paid orders being processed and orders awaiting a link.
   const pendingOrders = orders.filter(
     (o) => o.payment_status !== "paid" && o.payment_status !== "failed" && o.delivery_status !== "delivered"
   );
   const linkPendingOrders = orders.filter(
-    (o) => o.payment_status === "paid" && (o.delivery_status === "pending_link" || o.delivery_status === "pending")
+    (o) => o.payment_status === "paid" && o.delivery_status !== "delivered"
   );
   const approvedOrders = orders.filter(
     (o) => o.payment_status === "paid" && o.delivery_status === "delivered"
   );
-  const fakeOrders = orders.filter(
+  const failedOrders = orders.filter(
     (o) => o.payment_status === "failed"
   );
-
   // Sub-Section Filtering
   const filteredOrders = orders
     .filter((o) => {
@@ -410,14 +290,14 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       if (activeTab === "approved") {
         return o.payment_status === "paid" && o.delivery_status === "delivered";
       }
-      if (activeTab === "fake") {
+      if (activeTab === "failed") {
         return o.payment_status === "failed";
       }
       return true; // 'all'
     })
     .filter((o) => {
       if (!search.trim()) return true;
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       return (
         (o.customer_name || o.name || "").toLowerCase().includes(q) ||
         (o.customer_email || o.email || "").toLowerCase().includes(q) ||
@@ -428,32 +308,25 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       );
     })
     .sort((a,b)=>activeTab==="link_pending"?oldestFirst(a,b):oldestFirst(b,a));
-
   if (!available) return <div role="status" className="rounded-xl bg-white p-6">{loading?"ऑर्डर लोड हो रहे हैं…":"लाइव ऑर्डर उपलब्ध नहीं हैं।"} {!loading&&<button onClick={fetchOrders} className="min-h-11 underline">फिर जाँचें</button>}</div>;
   const stats = {
     total: orders.length,
-    pending: pendingOrders.length,
-    linkPending: linkPendingOrders.length,
     approved: approvedOrders.length,
-    fake: fakeOrders.length,
+    failed: failedOrders.length,
     revenue: orders.filter((o) => o.payment_status === "paid").reduce((sum, o) => sum + (Number(o.amount) || 0), 0),
   };
-
   const getPaymentChip = (status: Order["payment_status"]) => {
     if (status === "paid") return "bg-emerald-50 text-emerald-700 border-emerald-200 font-bold";
     if (status === "failed") return "bg-red-50 text-red-700 border-red-200 font-bold";
     return "bg-amber-50 text-amber-800 border-amber-300 font-bold";
   };
-
   const getDeliveryChip = (status: Order["delivery_status"]) => {
     if (status === "delivered") return "bg-emerald-50 text-emerald-700 border-emerald-200 font-bold";
     if (status === "pending_link") return "bg-orange-50 text-orange-800 border-orange-300 font-bold";
     return "bg-amber-50 text-amber-800 border-amber-300 font-bold";
   };
-
   return (
     <div className="space-y-5">
-      <CampaignPanel orders={orders} />
       {/* Top Header & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
         <div>
@@ -461,7 +334,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             <span>📑</span> ऑर्डर व पेमेंट (Orders & Payments)
           </h2>
           <p className="text-stone-500 text-xs sm:text-sm mt-0.5">
-            PhonePe पेमेंट — 'लिंक बाकी' वाले पेड ऑर्डर में Drive लिंक डालकर 1-क्लिक में ईमेल भेजें, या फर्जी प्रविष्टियों को हटाएं।
+            Pending का मतलब भुगतान की पुष्टि बाकी है। पैसे कटने की शिकायत पर पहले Order ID मिलाएँ और PhonePe से जाँचें।
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -482,52 +355,41 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           </button>
         </div>
       </div>
-
-      {/* KPI Stats Cards - Clickable to switch sub-tabs */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div onClick={() => setActiveTab("pending")} className="cursor-pointer">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button onClick={()=>{setSearch("");setActiveTab("pending")}} className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left">
+          <strong className="text-sm text-amber-950">Payment checks · {pendingOrders.length}</strong>
+          <span className="mt-1 block text-xs leading-5 text-amber-900">नए ऑर्डर पहले दिखेंगे। जाँच करने पर ही PhonePe से स्टेटस लिया जाएगा।</span>
+        </button>
+        <button onClick={()=>{setSearch("");setActiveTab("link_pending")}} className="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-left">
+          <strong className="text-sm text-orange-950">Paid · Delivery due · {linkPendingOrders.length}</strong>
+          <span className="mt-1 block text-xs leading-5 text-orange-900">{linkPendingOrders.filter(o=>o.delivery_status==="pending_link").length} link / email review · {linkPendingOrders.filter(o=>o.delivery_status==="processing").length} processing · सबसे पुराना पहले</span>
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div onClick={() => switchTab("approved")} className="cursor-pointer">
           <StatCard
-            label="⏳ पेमेंट बाकी (Pending)"
-            value={stats.pending}
-            accent="amber"
-            highlight={stats.pending > 0}
-            active={activeTab === "pending"}
-          />
-        </div>
-        <div onClick={() => setActiveTab("link_pending")} className="cursor-pointer">
-          <StatCard
-            label="🔗 डिलीवरी बाकी (Delivery Queue)"
-            value={stats.linkPending}
-            accent="amber"
-            highlight={stats.linkPending > 0}
-            active={activeTab === "link_pending"}
-          />
-        </div>
-        <div onClick={() => setActiveTab("approved")} className="cursor-pointer">
-          <StatCard
-            label="✅ स्वीकृत व डिलीवर्ड (Approved)"
+            label="Delivered"
             value={stats.approved}
             accent="emerald"
             active={activeTab === "approved"}
           />
         </div>
-        <div onClick={() => setActiveTab("fake")} className="cursor-pointer">
+        <div onClick={() => switchTab("failed")} className="cursor-pointer">
           <StatCard
-            label="🚫 फर्जी / अस्वीकृत (Fake)"
-            value={stats.fake}
+            label="Failed"
+            value={stats.failed}
             accent="rose"
-            active={activeTab === "fake"}
+            active={activeTab === "failed"}
           />
         </div>
         <div>
           <StatCard
-            label="💰 सत्यापित कुल आय (Revenue)"
+            label="कुल भुगतान"
             value={`₹${stats.revenue.toLocaleString("en-IN")}`}
             accent="emerald"
           />
         </div>
       </div>
-
       {/* Toast Alert Message */}
       {message && (
         <div
@@ -537,17 +399,16 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
               : "bg-red-50 border-red-300 text-red-800"
           }`}
         >
-          <span>{message.text}</span>
+          <span role="status">{message.text}</span>
           <button onClick={() => setMessage(null)} className="text-stone-400 hover:text-stone-700 font-bold px-1 cursor-pointer">✕</button>
         </div>
       )}
-
-      {/* Sub-Tabs Navigation (Zero Kachra Sectioning) */}
+      {/* Order status filters */}
       <div className="bg-white border border-stone-200 rounded-2xl p-2 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1 md:pb-0">
           {/* Sub-Tab 1: Pending */}
           <button
-            onClick={() => setActiveTab("pending")}
+            onClick={() => switchTab("pending")}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
               activeTab === "pending"
                 ? "bg-amber-500 text-white shadow-xs"
@@ -555,7 +416,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             }`}
           >
             <span>⏳</span>
-            <span>सत्यापन बाकी (Pending)</span>
+            <span>Pending</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
                 activeTab === "pending" ? "bg-white/25 text-white" : "bg-amber-100 text-amber-900"
@@ -564,10 +425,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
               {pendingOrders.length}
             </span>
           </button>
-
           {/* Sub-Tab: Link Pending (paid, link not ready — 1-hour promise) */}
           <button
-            onClick={() => setActiveTab("link_pending")}
+            onClick={() => switchTab("link_pending")}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
               activeTab === "link_pending"
                 ? "bg-orange-500 text-white shadow-xs"
@@ -575,7 +435,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             }`}
           >
             <span>🔗</span>
-            <span>डिलीवरी बाकी (Delivery Queue)</span>
+            <span>Delivery due</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
                 activeTab === "link_pending" ? "bg-white/25 text-white" : "bg-orange-100 text-orange-900"
@@ -584,10 +444,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
               {linkPendingOrders.length}
             </span>
           </button>
-
           {/* Sub-Tab 2: Approved */}
           <button
-            onClick={() => setActiveTab("approved")}
+            onClick={() => switchTab("approved")}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
               activeTab === "approved"
                 ? "bg-emerald-600 text-white shadow-xs"
@@ -595,7 +454,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             }`}
           >
             <span>✅</span>
-            <span>स्वीकृत व डिलीवर्ड (Approved)</span>
+            <span>डिलीवर हो चुके</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
                 activeTab === "approved" ? "bg-white/25 text-white" : "bg-emerald-100 text-emerald-900"
@@ -604,30 +463,28 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
               {approvedOrders.length}
             </span>
           </button>
-
-          {/* Sub-Tab 3: Fake */}
+          {/* Sub-Tab 3: Failed */}
           <button
-            onClick={() => setActiveTab("fake")}
+            onClick={() => switchTab("failed")}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
-              activeTab === "fake"
+              activeTab === "failed"
                 ? "bg-rose-600 text-white shadow-xs"
                 : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
             }`}
           >
             <span>🚫</span>
-            <span>फर्जी / अस्वीकृत (Fake)</span>
+            <span>Failed</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                activeTab === "fake" ? "bg-white/25 text-white" : "bg-rose-100 text-rose-900"
+                activeTab === "failed" ? "bg-white/25 text-white" : "bg-rose-100 text-rose-900"
               }`}
             >
-              {fakeOrders.length}
+              {failedOrders.length}
             </span>
           </button>
-
           {/* Sub-Tab 4: All */}
           <button
-            onClick={() => setActiveTab("all")}
+            onClick={() => switchTab("all")}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
               activeTab === "all"
                 ? "bg-stone-800 text-white shadow-xs"
@@ -645,12 +502,11 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             </span>
           </button>
         </div>
-
         {/* Search Input */}
-        <div className="relative min-w-[240px] md:w-72">
+        <div className="relative min-w-0 md:min-w-[215px] md:w-72">
           <input
             type="text"
-            placeholder="🔍 खोजें: नाम, मोबाइल, Transaction ID, Order ID..."
+            aria-label="Search orders" placeholder="Order ID, नाम, फोन या Txn ID"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-3 pr-8 py-1.5 rounded-xl border border-stone-300 bg-stone-50 text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none text-xs"
@@ -665,13 +521,12 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           )}
         </div>
       </div>
-
       {/* Excel-Style Dense Table for Desktop */}
       <div className="hidden lg:block bg-white border border-stone-200 rounded-2xl shadow-xs overflow-hidden">
         {filteredOrders.length === 0 ? (
           <div className="p-16 text-center text-stone-400 text-sm space-y-2">
             <span className="text-3xl block">
-              {activeTab === "pending" ? "🎉" : activeTab === "fake" ? "🛡️" : "📦"}
+              {activeTab === "pending" ? "🎉" : activeTab === "failed" ? "🛡️" : "📦"}
             </span>
             <p className="font-bold text-stone-700">
               {search
@@ -680,12 +535,12 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                 ? "कोई पेंडिंग ऑर्डर नहीं है! सभी ऑर्डर्स सत्यापित हो चुके हैं।"
                 : activeTab === "approved"
                 ? "अभी तक कोई स्वीकृत ऑर्डर नहीं है।"
-                : activeTab === "fake"
-                ? "कोई फर्जी या अस्वीकृत ऑर्डर नहीं है।"
+                : activeTab === "failed"
+                ? "कोई असफल ऑर्डर नहीं है।"
                 : "कोई ऑर्डर मौजूद नहीं है।"}
             </p>
             {activeTab === "pending" && !search && (
-              <p className="text-xs text-stone-400">नया ऑर्डर आते ही वह सीधे यहाँ दिखाई देगा।</p>
+              <p className="text-xs text-stone-400">नए ऑर्डर देखने के लिए Refresh दबाएँ।</p>
             )}
           </div>
         ) : (
@@ -708,10 +563,8 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                   const phoneDigits = (order.customer_phone || order.phone || "").replace(/\D/g, "").slice(-10);
                   const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
                   const isFailed = order.payment_status === "failed";
-                  const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
+                  const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
                   const isApproving = approvingId === order.id;
-                  const isActing = actionId === order.id;
-
                   return (
                     <tr
                       key={order.id}
@@ -741,7 +594,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                           })}
                         </div>
                       </td>
-
                       {/* Student Name & Mobile */}
                       <td className="p-3 border-r border-stone-200 align-top">
                         <p className="font-bold text-stone-900 text-xs">{order.customer_name || order.name || "N/A"}</p>
@@ -764,7 +616,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                           <span className="text-[10px] text-stone-400">नंबर नहीं दिया</span>
                         )}
                       </td>
-
                       {/* Email Address */}
                       <td className="p-3 border-r border-stone-200 align-top">
                         <div className="flex items-center gap-1">
@@ -783,7 +634,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                         </div>
                         <span className="text-[10px] text-amber-700 font-semibold">नोट्स इसी ईमेल पर जाएंगे</span>
                       </td>
-
                       {/* Course */}
                       <td className="p-3 border-r border-stone-200 align-top">
                         <p className="font-bold text-stone-900 text-xs truncate max-w-[200px]" title={order.course_title}>
@@ -791,12 +641,10 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                         </p>
                         <p className="text-[10px] text-stone-400">{order.exam_name || "Course Bundle"}</p>
                       </td>
-
                       {/* Amount */}
                       <td className="p-3 text-right font-black text-emerald-800 text-sm border-r border-stone-200 align-top">
                         ₹{order.amount}
                       </td>
-
                       {/* PhonePe Transaction ID */}
                       <td className="p-3 border-r border-stone-200 align-top">
                         {order.transaction_id && order.transaction_id.trim().length > 0 ? (
@@ -814,21 +662,20 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                           <span className="text-[10px] text-stone-400 italic">—</span>
                         )}
                       </td>
-
                       {/* Status Badges */}
                       <td className="p-3 text-center border-r border-stone-200 align-top space-y-1">
                         <div>
                           <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${getPaymentChip(order.payment_status)}`}>
-                            {order.payment_status === "paid" ? "₹ Paid" : order.payment_status === "failed" ? "🚫 Rejected" : "⏳ Pending"}
+                            {order.payment_status === "paid" ? "₹ Paid" : order.payment_status === "failed" ? "Failed" : "⏳ Pending"}
                           </span>
                         </div>
                         <div>
                           <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${getDeliveryChip(order.delivery_status)}`}>
                             {order.delivery_status === "delivered"
                               ? "✉️ Delivered"
-                              : order.delivery_status === "pending_link"
-                              ? "🔗 Link Pending"
-                              : order.payment_status === "paid" ? "⏳ Delivery processing" : "⏳ Not Sent"}
+                              : order.delivery_status === "processing" ? "Processing" : order.delivery_status === "pending_link"
+                              ? "Link / email review"
+                              : order.payment_status === "paid" ? "Delivery pending" : "⏳ Not Sent"}
                           </span>
                         </div>
                         <div>
@@ -849,7 +696,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                           )}
                         </div>
                       </td>
-
                       {/* Contextual Actions Based on Order State */}
                       <td className="p-3 text-right align-top">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
@@ -864,41 +710,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                                 <span>🔗</span>
                                 <span>Add Link & Send</span>
                               </button>
-
-                              <button
-                                onClick={() => handleMarkAsFake(order)}
-                                disabled={isActing}
-                                className="px-2 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] rounded-lg border border-amber-200 transition disabled:opacity-50 cursor-pointer flex items-center gap-1"
-                                title="फर्जी ऑर्डर चिन्हित करें (Move to Fake Sub-Section)"
-                              >
-                                {isActing ? "..." : "🚫 Fake"}
-                              </button>
                             </>
                           )}
-
-                          {/* Case 1b: Payment not done — nothing to send yet */}
-                          {!isApproved && !isFailed && !isLinkPending && (
-                            <>
-                              <button
-                                onClick={() => handleMarkAsFake(order)}
-                                disabled={isActing}
-                                className="px-2 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] rounded-lg border border-amber-200 transition disabled:opacity-50 cursor-pointer flex items-center gap-1"
-                                title="फर्जी ऑर्डर चिन्हित करें (Move to Fake Sub-Section)"
-                              >
-                                {isActing ? "..." : "🚫 Fake"}
-                              </button>
-
-                              <button
-                                onClick={() => handlePermanentDelete(order)}
-                                disabled={isActing}
-                                className="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px] rounded-lg border border-red-200 transition disabled:opacity-50 cursor-pointer flex items-center gap-1"
-                                title="डेटाबेस से हमेशा के लिए पूरी तरह मिटाएं (Delete Permanently)"
-                              >
-                                {isActing ? "..." : "🗑️ Delete"}
-                              </button>
-                            </>
-                          )}
-
+                          {paymentAction(order)}
                           {/* Case 2: Approved & Delivered */}
                           {isApproved && (
                             <>
@@ -912,29 +726,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                               </button>
                             </>
                           )}
-
-                          {/* Case 3: Fake / Rejected */}
-                          {isFailed && (
-                            <>
-                              <button
-                                onClick={() => handleRestoreOrder(order)}
-                                disabled={isActing}
-                                className="px-2 py-1 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-[10px] rounded-lg border border-stone-300 transition cursor-pointer"
-                                title="वापस पेंडिंग में भेजें"
-                              >
-                                {isActing ? "..." : "↻ Restore"}
-                              </button>
-                              <button
-                                onClick={() => handlePermanentDelete(order)}
-                                disabled={isActing}
-                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white font-bold text-[10px] rounded-lg transition shadow-xs cursor-pointer"
-                                title="डेटाबेस से हमेशा के लिए पूरी तरह मिटाएं"
-                              >
-                                {isActing ? "..." : "🗑️ Delete"}
-                              </button>
-                            </>
-                          )}
-
                           <button
                             onClick={() => setExpandedOrder(order.id === expandedOrder ? null : order.id)}
                             className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold rounded-lg transition cursor-pointer"
@@ -951,7 +742,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           </div>
         )}
       </div>
-
       {/* Mobile Card View */}
       <div className="lg:hidden space-y-3">
         {filteredOrders.length === 0 ? (
@@ -966,11 +756,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           filteredOrders.map((order) => {
             const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
             const isFailed = order.payment_status === "failed";
-            const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
+            const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
             const isApproving = approvingId === order.id;
-            const isActing = actionId === order.id;
             const phoneDigits = (order.customer_phone || order.phone || "").replace(/\D/g, "").slice(-10);
-
             return (
               <div
                 key={order.id}
@@ -983,12 +771,14 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                     <span className="font-mono text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">
                       {order.order_id || order.id}
                     </span>
+                    <time className="block mt-1 text-xs text-stone-600" dateTime={order.created_at}>
+                      {new Date(order.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})} IST
+                    </time>
                     <h3 className="font-bold text-stone-900 text-sm mt-1">{order.customer_name || order.name}</h3>
                     <p className="text-[11px] text-stone-600 line-clamp-1">{order.course_title}</p>
                   </div>
                   <p className="font-black text-emerald-800 text-base shrink-0">₹{order.amount}</p>
                 </div>
-
                 <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs space-y-1">
                   <div className="flex justify-between items-center">
                     <span className="text-stone-500 text-[11px]">मोबाइल:</span>
@@ -1003,22 +793,20 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                     <span className="font-mono font-bold text-emerald-700">{order.transaction_id || "—"}</span>
                   </div>
                 </div>
-
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className={`px-2 py-0.5 rounded-full font-bold border text-[10px] ${getPaymentChip(order.payment_status)}`}>
-                    {order.payment_status === "paid" ? "₹ Paid" : order.payment_status === "failed" ? "🚫 Rejected" : "⏳ Pending"}
+                    {order.payment_status === "paid" ? "₹ Paid" : order.payment_status === "failed" ? "Failed" : "⏳ Pending"}
                   </span>
                   <span className={`px-2 py-0.5 rounded-full font-bold border text-[10px] ${getDeliveryChip(order.delivery_status)}`}>
                     {order.delivery_status === "delivered"
                       ? "✉️ Delivered"
-                      : order.delivery_status === "pending_link"
-                      ? "🔗 Link Pending"
-                      : "⏳ Pending Delivery"}
+                      : order.delivery_status === "processing" ? "Processing" : order.delivery_status === "pending_link"
+                      ? "Link / email review"
+                      : "Delivery pending"}
                   </span>
                 </div>
-
                 {/* Mobile Action Buttons */}
-                <div className="flex gap-2 pt-2 border-t border-stone-200">
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-stone-200">
                   {isLinkPending && (
                     <>
                       <button
@@ -1027,38 +815,9 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                       >
                         🔗 Add Link & Send
                       </button>
-                      <button
-                        onClick={() => handleMarkAsFake(order)}
-                        disabled={isActing}
-                        className="px-2.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl border border-amber-200 disabled:opacity-50 cursor-pointer"
-                        title="Move to Fake"
-                      >
-                        🚫 Fake
-                      </button>
                     </>
                   )}
-
-                  {!isApproved && !isFailed && !isLinkPending && (
-                    <>
-                      <button
-                        onClick={() => handleMarkAsFake(order)}
-                        disabled={isActing}
-                        className="px-2.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl border border-amber-200 disabled:opacity-50 cursor-pointer"
-                        title="Move to Fake"
-                      >
-                        🚫 Fake
-                      </button>
-                      <button
-                        onClick={() => handlePermanentDelete(order)}
-                        disabled={isActing}
-                        className="px-2.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-xl border border-red-200 disabled:opacity-50 cursor-pointer"
-                        title="Delete Permanently"
-                      >
-                        🗑️ Delete
-                      </button>
-                    </>
-                  )}
-
+                  {paymentAction(order)}
                   {isApproved && (
                     <button
                       onClick={() => handleSendLink(order, undefined, true)}
@@ -1068,26 +827,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                       {isApproving ? "..." : "↻ Re-send"}
                     </button>
                   )}
-
-                  {isFailed && (
-                    <>
-                      <button
-                        onClick={() => handleRestoreOrder(order)}
-                        disabled={isActing}
-                        className="flex-1 py-2 bg-stone-100 text-stone-800 font-bold text-xs rounded-xl border border-stone-300"
-                      >
-                        ↻ Restore
-                      </button>
-                      <button
-                        onClick={() => handlePermanentDelete(order)}
-                        disabled={isActing}
-                        className="px-3 py-2 bg-red-600 text-white font-bold text-xs rounded-xl"
-                      >
-                        🗑️ Delete
-                      </button>
-                    </>
-                  )}
-
                   <button
                     onClick={() => setExpandedOrder(order.id === expandedOrder ? null : order.id)}
                     className="px-3 py-2.5 bg-stone-100 text-stone-700 text-xs font-semibold rounded-xl"
@@ -1100,7 +839,6 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           })
         )}
       </div>
-
       {/* Expanded Order Detail Modal */}
       {expandedOrder && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-stone-900/60 backdrop-blur-sm">
@@ -1123,13 +861,10 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                   order={currentOrder}
                   onClose={() => setExpandedOrder(null)}
                   onSendLink={(driveUrl?: string, isResend?: boolean) => handleSendLink(currentOrder, driveUrl, isResend)}
-                  onMarkFake={() => handleMarkAsFake(currentOrder)}
-                  onRestore={() => handleRestoreOrder(currentOrder)}
-                  onPermanentDelete={() => handlePermanentDelete(currentOrder)}
+                  paymentAction={paymentAction(currentOrder)}
                   onSendWhatsApp={handleSendWhatsApp}
                   copyToClipboard={copyToClipboard}
                   isApproving={approvingId === currentOrder.id}
-                  isActing={actionId === currentOrder.id}
                   onSaveNote={(note) => handleSaveNote(currentOrder, note)}
                 />
               );
@@ -1137,10 +872,10 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           </div>
         </div>
       )}
+      <CampaignPanel orders={orders} />
     </div>
   );
 }
-
 function StatCard({
   label,
   value,
@@ -1160,7 +895,6 @@ function StatCard({
     stone: "bg-stone-50 border-stone-200 text-stone-700",
     rose: "bg-rose-50 border-rose-200 text-rose-700",
   };
-
   return (
     <div
       className={`border rounded-2xl p-4 transition ${accents[accent]} ${
@@ -1172,47 +906,37 @@ function StatCard({
     </div>
   );
 }
-
 function OrderDetailCard({
   order,
   onClose,
   onSendLink,
-  onMarkFake,
-  onRestore,
-  onPermanentDelete,
+  paymentAction,
   onSendWhatsApp,
   copyToClipboard,
   isApproving,
-  isActing,
   onSaveNote,
 }: {
   order: Order;
   onClose: () => void;
   onSendLink: (driveUrl?: string, isResend?: boolean) => void;
-  onMarkFake: () => void;
-  onRestore: () => void;
-  onPermanentDelete: () => void;
+  paymentAction: React.ReactNode;
   onSendWhatsApp: (o: Order) => void;
   copyToClipboard: (t: string, l: string) => void;
   isApproving: boolean;
-  isActing: boolean;
   onSaveNote: (note: string) => Promise<void>;
 }) {
   const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
-  const isFailed = order.payment_status === "failed";
-  const isLinkPending = order.payment_status === "paid" && (order.delivery_status === "pending_link" || order.delivery_status === "pending");
+  const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";
   const [note, setNote] = useState(order.admin_note || "");
   const [savingNote, setSavingNote] = useState(false);
   const [noteMsg, setNoteMsg] = useState("");
   const [linkInput, setLinkInput] = useState(order.drive_url || "");
-
   // reset fields when a different order is opened
   useEffect(() => {
     setNote(order.admin_note || "");
     setNoteMsg("");
     setLinkInput(order.drive_url || "");
   }, [order.id, order.admin_note, order.drive_url]);
-
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 p-3.5 bg-stone-50 rounded-xl border border-stone-200">
@@ -1224,7 +948,6 @@ function OrderDetailCard({
           <p className="text-xs text-stone-500">{order.exam_name || "Course Bundle"}</p>
         </div>
       </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <DetailItem label="विद्यार्थी का नाम" value={order.customer_name || order.name || "N/A"} />
         <DetailItem
@@ -1263,7 +986,6 @@ function OrderDetailCard({
           onCopy={() => copyToClipboard(order.drive_url || "", "Drive Link")}
         />
       </div>
-
       {/* Bundle contents — which kits are inside this order */}
       {Array.isArray((order as any).items) && (order as any).items.some((li: any) => Array.isArray(li.bundle_items) && li.bundle_items.length > 0) && (
         <div className="mt-3 p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200">
@@ -1287,7 +1009,6 @@ function OrderDetailCard({
           </div>
         </div>
       )}
-
       {/* Add Drive link — paid orders whose link is pending (1-hour promise) */}
       {isLinkPending && (
         <div className="p-3.5 bg-orange-50/70 rounded-xl border border-orange-300">
@@ -1306,7 +1027,6 @@ function OrderDetailCard({
           </p>
         </div>
       )}
-
       {/* Internal admin note — never shown to the customer */}
       <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200">
         <label className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
@@ -1342,7 +1062,6 @@ function OrderDetailCard({
           {noteMsg && <span className="text-[11px] font-semibold text-stone-600">{noteMsg}</span>}
         </div>
       </div>
-
       {/* Action Footer inside Modal */}
       <div className="flex flex-wrap gap-2 pt-4 border-t border-stone-200">
         {isLinkPending && (
@@ -1357,44 +1076,9 @@ function OrderDetailCard({
             >
               {isApproving ? "ईमेल भेजा जा रहा है..." : "🔗 Send Link & Email"}
             </button>
-            <button
-              onClick={() => {
-                onMarkFake();
-                onClose();
-              }}
-              disabled={isActing}
-              className="px-3.5 py-3 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-xl text-sm border border-amber-300 transition cursor-pointer"
-            >
-              🚫 Mark as Fake
-            </button>
           </>
         )}
-
-        {!isApproved && !isFailed && !isLinkPending && (
-          <>
-            <button
-              onClick={() => {
-                onMarkFake();
-                onClose();
-              }}
-              disabled={isActing}
-              className="px-3.5 py-3 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-xl text-sm border border-amber-300 transition cursor-pointer"
-            >
-              🚫 Mark as Fake
-            </button>
-            <button
-              onClick={() => {
-                onPermanentDelete();
-                onClose();
-              }}
-              disabled={isActing}
-              className="px-3.5 py-3 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-xl text-sm border border-red-200 transition cursor-pointer"
-            >
-              🗑️ Delete Permanently
-            </button>
-          </>
-        )}
-
+        {paymentAction}
         {isApproved && (
           <button
             onClick={() => {
@@ -1407,32 +1091,6 @@ function OrderDetailCard({
             ↻ Re-send Drive Link Email
           </button>
         )}
-
-        {isFailed && (
-          <>
-            <button
-              onClick={() => {
-                onRestore();
-                onClose();
-              }}
-              disabled={isActing}
-              className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold rounded-xl text-sm border border-stone-300 transition cursor-pointer"
-            >
-              ↻ Restore to Pending
-            </button>
-            <button
-              onClick={() => {
-                onPermanentDelete();
-                onClose();
-              }}
-              disabled={isActing}
-              className="px-4 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition cursor-pointer"
-            >
-              🗑️ Permanently Delete
-            </button>
-          </>
-        )}
-
         <button
           onClick={() => {
             onSendWhatsApp(order);
@@ -1441,7 +1099,6 @@ function OrderDetailCard({
         >
           <WhatsappIcon size={16} className="text-emerald-600 inline" /> WhatsApp
         </button>
-
         <button
           onClick={onClose}
           className="px-4 py-3 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-sm transition cursor-pointer"
@@ -1452,7 +1109,6 @@ function OrderDetailCard({
     </div>
   );
 }
-
 function DetailItem({
   label,
   value,

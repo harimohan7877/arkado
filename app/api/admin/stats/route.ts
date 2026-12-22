@@ -162,7 +162,7 @@ export async function GET(req: NextRequest) {
   }));
   const stalePending = pendingOrders.filter((o) => hoursAgo(o) >= 24);
   const undelivered = orders.filter((o) =>
-    o.payment_status === "paid" && (o.delivery_status === "pending_link" || o.delivery_status === "pending")
+    o.payment_status === "paid" && o.delivery_status !== "delivered"
   );
 
   undelivered.sort(oldestFirst);

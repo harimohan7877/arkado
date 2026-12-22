@@ -135,7 +135,7 @@ vi.mock("@/lib/phonepe", () => ({
 }));
 
 vi.mock("@/lib/notify", () => ({
-  notifyAdminNewOrder: vi.fn(async () => undefined),
+  notifyAdminNewOrder: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/deliver-order", async (importOriginal) => {
@@ -148,6 +148,7 @@ vi.mock("@/lib/deliver-order", async (importOriginal) => {
   };
 });
 
+import { notifyAdminNewOrder } from "@/lib/notify";
 import { completePhonePeOrder, claimDelivery } from "@/lib/order-completion";
 
 type SupabaseClientType = Parameters<typeof claimDelivery>[2];
@@ -248,6 +249,7 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
     expect(r1.state).toBe("COMPLETED");
     expect(r2.state).toBe("COMPLETED");
     expect(deliverOrderMock).toHaveBeenCalledTimes(1);
+    expect(notifyAdminNewOrder).toHaveBeenCalledTimes(1);
     expect(sendPendingLinkEmailMock).not.toHaveBeenCalled();
   });
 
@@ -283,6 +285,33 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  it("logs a failed admin alert without failing student delivery", async () => {
+    db.fake = makeFakeSupabase({ orderRows: [orderRow] });
+    vi.mocked(notifyAdminNewOrder).mockResolvedValueOnce(false);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await completePhonePeOrder(orderId)).toMatchObject({ok:true, pendingLink:false});
+      expect(JSON.stringify(log.mock.calls)).toContain("admin_email_failed");
+      expect(deliverOrderMock).toHaveBeenCalledTimes(1);
+    } finally { log.mockRestore(); }
+  });
+
+  it("never sends from a stale pending backup during a primary outage", async () => {
+    const {getStoreData} = await import("@/lib/store-data");
+    vi.mocked(getStoreData).mockResolvedValueOnce([{...orderRow,order_id:orderId}]);
+    db.fake = makeFakeSupabase({orderRows:[],lookupStatus:503});
+    expect(await completePhonePeOrder(orderId)).toMatchObject({ok:false,unavailable:true});
+    expect(deliverOrderMock).not.toHaveBeenCalled();
+    expect(notifyAdminNewOrder).not.toHaveBeenCalled();
+  });
+
+  it("keeps ambiguous post-SMTP persistence failures out of resend flow", async () => {
+    db.fake = makeFakeSupabase({orderRows:[orderRow]});
+    deliverOrderMock.mockResolvedValueOnce({ok:false,status:503,error:"SMTP accepted"});
+    expect(await completePhonePeOrder(orderId)).toMatchObject({ok:false,state:"UNKNOWN"});
+    expect(sendPendingLinkEmailMock).not.toHaveBeenCalled();
   });
 
   it("reports processing as paid but pending and does not send again", async () => {

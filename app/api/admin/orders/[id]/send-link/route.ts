@@ -1,21 +1,13 @@
 import { commerceEvent } from "@/lib/commerce-events";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
-import { getStoreData, setStoreData } from "@/lib/store-data";
-import { supabaseAdmin, buildOrderQueryFilter } from "@/lib/supabase";
+import { getStoreData } from "@/lib/store-data";
+import { supabaseAdmin, isUUID } from "@/lib/supabase";
 import { canTransitionOrderStatus } from "@/lib/checkout";
-import { deliverOrder } from "@/lib/deliver-order";
+import { deliverOrder, isRealDriveLink, findMissingKitTitles } from "@/lib/deliver-order";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-function readOrders() {
-  return getStoreData<any[]>("orders", "data/orders.json", []);
-}
-
-function writeOrders(data: unknown[]) {
-  return setStoreData("orders", "data/orders.json", data);
-}
 
 /**
  * Admin send-link — the manual-delivery step of the PhonePe flow.
@@ -29,10 +21,7 @@ function writeOrders(data: unknown[]) {
  *
  * Never sends links for unpaid or failed orders.
  */
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!(await verifyAdminSession(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -45,51 +34,37 @@ export async function POST(
     } catch {}
     const isResend = body.resend === true;
     const pastedUrl = String(body.drive_url || "").trim();
-
-    const orders = await readOrders();
-    let orderIndex = orders.findIndex(
-      (o: Record<string, unknown>) => o.id === id || o.order_id === id
-    );
-
-    let order = orderIndex !== -1 ? orders[orderIndex] : null;
-
-    // If not found in JSON, search Supabase marketplace_orders
-    if (!order) {
-      const filter = buildOrderQueryFilter(id);
-      const { data: dbOrder } = await supabaseAdmin
-        .from("marketplace_orders")
-        .select("*")
-        .or(filter)
-        .limit(1)
-        .maybeSingle();
-
-      if (dbOrder) {
-        order = {
-          id: dbOrder.razorpay_order_id || dbOrder.id,
-          order_id: dbOrder.razorpay_order_id || dbOrder.id,
-          customer_name: dbOrder.customer_name || "Student",
-          name: dbOrder.customer_name || "Student",
-          customer_email: dbOrder.customer_email || "",
-          email: dbOrder.customer_email || "",
-          customer_phone: dbOrder.customer_phone || "",
-          phone: dbOrder.customer_phone || "",
-          amount: Number(dbOrder.amount) || 0,
-          course_id: dbOrder.product_id || "",
-          course_title: dbOrder.course_title || "Course Bundle",
-          drive_url: dbOrder.drive_url || "",
-          items: Array.isArray(dbOrder.items) ? dbOrder.items : [],
-          delivery_mode: dbOrder.delivery_mode || "both",
-          payment_status: dbOrder.payment_status || "pending",
-          delivery_status: dbOrder.delivery_status || "pending",
-          created_at: dbOrder.created_at || new Date().toISOString(),
-        };
-        orders.unshift(order);
-        orderIndex = 0;
-      }
+    if (
+      pastedUrl &&
+      (!isRealDriveLink(pastedUrl) ||
+        !/^https:\/\/drive\.google\.com\/(?:file\/d\/|drive\/(?:u\/\d+\/)?folders\/|open\?id=)[\w-]+/i.test(
+          pastedUrl
+        ))
+    ) {
+      return NextResponse.json(
+        { error: "Enter a Google Drive file or folder link." },
+        { status: 400 }
+      );
     }
 
-    if (!order) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id))
+      return NextResponse.json({ error: "Invalid order" }, { status: 400 });
+    const column = isUUID(id) ? "id" : "razorpay_order_id";
+    const { data: row, error } = await supabaseAdmin
+      .from("marketplace_orders")
+      .select("*")
+      .eq(column, id)
+      .maybeSingle();
+    if (error || !row)
+      return NextResponse.json({ error: "Live order unavailable" }, { status: 409 });
+    const order = { ...row, order_id: row.razorpay_order_id || row.id, course_id: row.product_id };
+    if (!Array.isArray(order.items) || !order.items.length) {
+      const backup = await getStoreData<Array<{ order_id: string; items?: unknown[] }>>(
+        "orders",
+        "data/orders.json",
+        []
+      );
+      order.items = backup.find((o) => o.order_id === order.order_id)?.items ?? [];
     }
 
     const payStatus = (order.payment_status || "pending").toLowerCase();
@@ -118,7 +93,7 @@ export async function POST(
           { status: 409 }
         );
       }
-      if (!canTransitionOrderStatus(delStatus, "delivered")) {
+      if (delStatus !== "pending_link" || !canTransitionOrderStatus(delStatus, "delivered")) {
         return NextResponse.json(
           {
             success: false,
@@ -129,45 +104,14 @@ export async function POST(
       }
     }
 
-    // A Drive link is required unless the order's own items already carry
-    // per-kit links (bundle with links stored at purchase time).
-    const hasKitLinks =
-      Array.isArray(order.items) &&
-      order.items.some((li: any) =>
-        Array.isArray(li.bundle_items)
-          ? li.bundle_items.some((k: any) => k.drive_url)
-          : Boolean(li.drive_url)
-      );
-    const effectiveDriveUrl = pastedUrl || String(order.drive_url || "").trim();
-    if (!isResend && !effectiveDriveUrl && !hasKitLinks) {
+    const missing = findMissingKitTitles(order, []);
+    const saved = isRealDriveLink(order.drive_url) ? String(order.drive_url).trim() : "";
+    const effectiveDriveUrl = isResend ? saved : pastedUrl;
+    if ((!order.items.length || missing.length) && !effectiveDriveUrl) {
       return NextResponse.json(
-        { success: false, error: "Please paste the Google Drive link for this order." },
-        { status: 400 }
+        { error: "Check the missing kits and provide a complete Drive link before sending." },
+        { status: 409 }
       );
-    }
-    if (pastedUrl && !/^https?:\/\/.{10,}$/.test(pastedUrl)) {
-      return NextResponse.json(
-        { success: false, error: "Please paste a valid Drive link (https://...)." },
-        { status: 400 }
-      );
-    }
-
-    // Save the pasted link on the order (JSON + Supabase) before delivering.
-    if (pastedUrl && !isResend) {
-      order.drive_url = pastedUrl;
-      if (orderIndex !== -1) {
-        orders[orderIndex] = { ...orders[orderIndex], drive_url: pastedUrl };
-        await writeOrders(orders);
-      }
-      try {
-        const filter = buildOrderQueryFilter(id);
-        await supabaseAdmin
-          .from("marketplace_orders")
-          .update({ drive_url: pastedUrl })
-          .or(filter);
-      } catch (err) {
-        console.warn("[send-link] Supabase drive_url sync failed:", err);
-      }
     }
 
     const recipientEmail = (order.customer_email || order.email || "").trim();
@@ -178,13 +122,38 @@ export async function POST(
       );
     }
 
+    // Only one operator can start the initial delivery. Keep an ambiguous
+    // interruption in processing for manual review instead of auto-resending.
+    if (!isResend) {
+      const { data, error: claimError } = await supabaseAdmin
+        .from("marketplace_orders")
+        .update({ delivery_status: "processing", ...(pastedUrl ? { drive_url: pastedUrl } : {}) })
+        .eq(column, id)
+        .eq("payment_status", "paid")
+        .eq("delivery_status", "pending_link")
+        .select("id");
+      if (claimError || data?.length !== 1) {
+        return NextResponse.json(
+          { error: "Delivery could not be reserved. Refresh the order." },
+          { status: 409 }
+        );
+      }
+    }
     const delivery = await deliverOrder(order, {
       customDriveUrl: effectiveDriveUrl || undefined,
       resend: isResend,
     });
 
     if (!delivery.ok) {
-      if (delivery.status >= 500) commerceEvent("delivery_email_failed", "smtp", delivery.status);
+      if (!isResend && delivery.status !== 503) {
+        const { error: restoreError } = await supabaseAdmin
+          .from("marketplace_orders")
+          .update({ delivery_status: "pending_link" })
+          .eq(column, id)
+          .eq("delivery_status", "processing");
+        if (restoreError) commerceEvent("order_write_failed", "order_update");
+      }
+      if (delivery.status >= 500 && delivery.status !== 503) commerceEvent("delivery_email_failed", "smtp", delivery.status);
       return NextResponse.json(
         { success: false, error: delivery.error },
         { status: delivery.status }
@@ -197,14 +166,13 @@ export async function POST(
         ? `Course notes re-sent to ${recipientEmail}`
         : `Course notes successfully sent to ${recipientEmail}`,
       messageId: delivery.messageId,
-      order: delivery.order,
     });
-  } catch (err: unknown) {
+  } catch {
     commerceEvent("delivery_email_failed", "smtp", 500);
     return NextResponse.json(
       {
         success: false,
-        error: err instanceof Error ? err.message : "Failed to send the link",
+        error: "Delivery could not be confirmed. Check the order before retrying.",
       },
       { status: 500 }
     );

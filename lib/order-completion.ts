@@ -220,6 +220,25 @@ async function deliverPaidOrder(
     return { pendingLink: true, deliveredItems: [] };
   }
 
+  // Only the delivery claim owner alerts the merchant. Start both emails
+  // independently and keep the request alive until the admin alert settles.
+  const alert = notifyAdminNewOrder({
+    order_id: orderId,
+    name: String(order.customer_name || order.name || "Student"),
+    email: String(order.customer_email || order.email || ""),
+    phone: String(order.customer_phone || order.phone || ""),
+    course_title: String(order.course_title || "Course Bundle"),
+    amount: Number(order.amount) || 0,
+    transaction_id: String(order.transaction_id || order.razorpay_payment_id || ""),
+  }).catch(() => false);
+  try {
+    return await sendClaimedOrder(order);
+  } finally {
+    commerceEvent((await alert) ? "admin_email_accepted" : "admin_email_failed", "admin_smtp");
+  }
+}
+
+async function sendClaimedOrder(order: NormalizedOrder) {
   const courses = await deliveryCatalog(order);
   const kits = resolveDeliverableKits(order, courses, String(order.drive_url || ""));
 
@@ -244,6 +263,10 @@ async function deliverPaidOrder(
   if (kits.length > 0) {
     const delivery = await deliverOrder(order);
     if (!delivery.ok) {
+      if (delivery.status === 503) {
+        // SMTP already accepted the message. Do not offer a duplicate send.
+        return {pendingLink:true, deliveredItems:kits, claimError:"Delivery confirmation unavailable"};
+      }
       // Payment is proven — a failed email must NOT un-pay the order.
       // Mark it pending_link so the admin sees it and can re-send.
       commerceEvent("delivery_email_failed", "smtp", delivery.status);
@@ -269,7 +292,8 @@ async function deliverPaidOrder(
 }
 
 export async function completePhonePeOrder(
-  merchantOrderId: string
+  merchantOrderId: string,
+  options: { requirePrimary?: boolean } = {}
 ): Promise<CompletionResult> {
   const loaded = await loadOrder(merchantOrderId);
   if (!("order" in loaded)) {
@@ -283,11 +307,18 @@ export async function completePhonePeOrder(
   }
 
   const { order, fromSupabase } = loaded;
+  if (!fromSupabase && (options.requirePrimary || order.delivery_status !== "delivered" || order.payment_status !== "paid")) {
+    return {ok:false,state:"UNKNOWN",orderId:merchantOrderId,unavailable:true};
+  }
   const orderId = String(order.order_id || order.id || merchantOrderId);
   const payStatus = String(order.payment_status || "pending").toLowerCase();
   const delStatus = String(order.delivery_status || order.status || "pending").toLowerCase();
 
   // Already paid — idempotent: just report the current delivery state.
+  if (!["pending","failed","paid"].includes(payStatus) ||
+      !["pending","approved","processing","pending_link","delivered"].includes(delStatus)) {
+    return {ok:false,state:"UNKNOWN",orderId,error:"Order requires manual review."};
+  }
   if (payStatus === "paid") {
     if (delStatus === "delivered") {
       const courses = await deliveryCatalog(order);
@@ -312,7 +343,7 @@ export async function completePhonePeOrder(
     // Paid but delivery never ran (e.g. email failed mid-flight) — run it now.
     const done = await deliverPaidOrder(order, fromSupabase);
     if (done.claimError) {
-      return { ok: false, state: "UNKNOWN", orderId, error: done.claimError };
+      return { ok: false, state: "UNKNOWN", orderId, error: "Delivery verification is temporarily unavailable." };
     }
     return {
       ok: true,
@@ -375,26 +406,16 @@ export async function completePhonePeOrder(
       : {}),
   });
 
-  // Admin notification (paid orders only — fire-and-forget).
-  notifyAdminNewOrder({
-    order_id: orderId,
-    name: String(order.customer_name || order.name || "Student"),
-    email: String(order.customer_email || order.email || ""),
-    phone: String(order.customer_phone || order.phone || ""),
-    course_title: String(order.course_title || "Course Bundle"),
-    amount: Number(order.amount) || 0,
-    transaction_id: status.transactionId,
-  }).catch(() => commerceEvent("delivery_email_failed", "smtp"));
-
   const done = await deliverPaidOrder(
     {
       ...order,
+      transaction_id: status.transactionId,
       payment_status: "paid",
     },
     fromSupabase
   );
   if (done.claimError) {
-    return { ok: false, state: "UNKNOWN", orderId, error: done.claimError };
+    return { ok: false, state: "UNKNOWN", orderId, error: "Delivery verification is temporarily unavailable." };
   }
   return {
     ok: true,

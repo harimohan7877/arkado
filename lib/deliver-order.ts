@@ -123,6 +123,7 @@ export function normalizeGatewayRows(
   return {
     id: first.razorpay_order_id || first.id,
     order_id: first.razorpay_order_id || first.id,
+    transaction_id: first.razorpay_payment_id || "",
     customer_name: first.customer_name || "Student",
     name: first.customer_name || "Student",
     customer_email: first.customer_email || "",
@@ -202,6 +203,10 @@ export function resolveDeliverableKits(
         drive_url: String(li.drive_url),
       });
     }
+  }
+  if (!extraUrlForMissing && order.delivery_status === "delivered" &&
+      isRealDriveLink(resolvedDriveUrl) && !resolvedDriveUrl.includes("arkado.store/dashboard")) {
+    extraUrlForMissing = resolvedDriveUrl;
   }
   if (extraUrlForMissing) {
     for (const title of findMissingKitTitles(order, courses)) {
@@ -339,6 +344,9 @@ export async function deliverOrder(
     resolvedDriveUrl,
     opts?.customDriveUrl || ""
   );
+  if (!deliverableKits.length) {
+    return {ok:false, status:409, error:"No downloadable kit link is available."};
+  }
   const isBundleOrder = deliverableKits.length > 1;
 
   const transporter = nodemailer.createTransport({
@@ -507,33 +515,37 @@ https://www.arkado.store
     order.approved_at = new Date().toISOString();
     order.updated_at = new Date().toISOString();
 
-    const orders = await readOrders();
-    const orderIndex = orders.findIndex(
-      (o: Record<string, unknown>) => o.id === orderId || o.order_id === orderId
-    );
-    if (orderIndex !== -1) {
-      orders[orderIndex] = { ...orders[orderIndex], ...order };
-    } else {
-      orders.unshift(order);
-    }
-    await writeOrders(orders);
+    try {
+      const orders = await readOrders();
+      const orderIndex = orders.findIndex(
+        (o: Record<string, unknown>) => o.id === orderId || o.order_id === orderId
+      );
+      if (orderIndex !== -1) {
+        orders[orderIndex] = { ...orders[orderIndex], ...order };
+      } else {
+        orders.unshift(order);
+      }
+      await writeOrders(orders);
+    } catch { commerceEvent("order_write_failed","order_update"); }
 
     // Sync to Supabase marketplace_orders
     try {
       const filter = buildOrderQueryFilter(orderId);
-      const { error: sbErr, status } = await supabaseAdmin
+      const { data: savedRows, error: sbErr, status } = await supabaseAdmin
         .from("marketplace_orders")
         .update({
           payment_status: "paid",
           delivery_status: "delivered",
         })
-        .or(filter);
+        .or(filter).select("id");
 
-      if (sbErr) {
+      if (sbErr || !savedRows?.length) {
         commerceEvent("order_write_failed", "order_update", status);
+        return {ok:false,status:503,error:"Email accepted. Check delivery status before resending."};
       }
     } catch {
       commerceEvent("order_write_failed", "order_update");
+      return {ok:false,status:503,error:"Email accepted. Check delivery status before resending."};
     }
   }
 

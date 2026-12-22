@@ -49,11 +49,12 @@ describe("admin delivery alerts", () => {
     }finally{fixture.fallback="";fixture.orders=[]}
   });
 
-  it("counts paid delivery work across both states before limiting the preview", async () => {
+  it("counts paid delivery work including processing before limiting the preview", async () => {
     fixture.orders = [
       ...Array.from({ length: 11 }, (_, i) => ({
         order_id: `test-${i}`, payment_status: "paid", delivery_status: "pending_link",
       })),
+      { order_id: "in-flight", payment_status: "paid", delivery_status: "processing" },
       { order_id: "processing", payment_status: "paid", delivery_status: "pending" },
       { order_id: "delivered", payment_status: "paid", delivery_status: "delivered" },
       { order_id: "unpaid", payment_status: "pending", delivery_status: "pending" },
@@ -64,8 +65,8 @@ describe("admin delivery alerts", () => {
     expect(result).not.toHaveProperty("visitors");
     expect(tables).not.toHaveBeenCalledWith("page_views");
     expect(listing).toHaveBeenCalledTimes(1);
-    expect(result.pendingDelivery).toBe(12);
-    expect(result.alerts.undeliveredPaid.count).toBe(12);
+    expect(result.pendingDelivery).toBe(13);
+    expect(result.alerts.undeliveredPaid.count).toBe(13);
     expect(result.alerts.undeliveredPaid.items).toHaveLength(10);
   });
 });

@@ -37,8 +37,8 @@ export async function notifyAdminNewOrder(
   order: NewOrderNotification
 ): Promise<boolean> {
   try {
-    const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || "support@arkado.in";
-    const fromEmail = process.env.SMTP_FROM || "noreply@arkado.in";
+    const adminEmail = process.env.ADMIN_NOTIFY_EMAIL?.trim() || process.env.SMTP_USER;
+    const fromEmail = process.env.SMTP_FROM || process.env.SMTP_USER;
     const smtpUser = process.env.SMTP_USER;
     const smtpPass = process.env.SMTP_PASS;
 
@@ -58,6 +58,7 @@ export async function notifyAdminNewOrder(
     const nodemailer = await import("nodemailer");
     const transporter = nodemailer.default.createTransport({
       service: "gmail",
+      connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000,
       auth: {
         user: smtpUser,
         pass: smtpPass,
@@ -144,7 +145,7 @@ ${order.transaction_id ? `Transaction ID: ${order.transaction_id}\n` : ""}डि
 Admin Panel: https://www.arkado.store/ranjeet/admin
     `;
 
-    await transporter.sendMail({
+    const receipt = await transporter.sendMail({
       from: `"Arkado" <${fromEmail}>`,
       to: adminEmail,
       subject,
@@ -152,12 +153,9 @@ Admin Panel: https://www.arkado.store/ranjeet/admin
       html,
     });
 
-    return true;
-  } catch (err: unknown) {
-    console.error(
-      "[notify] Failed to send admin email:",
-      err instanceof Error ? err.message : err
-    );
+    return Boolean(receipt.accepted?.length) && !receipt.rejected?.length;
+  } catch {
+    // No raw SMTP errors or customer details in runtime logs.
     return false;
   }
 }

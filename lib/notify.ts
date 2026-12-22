@@ -159,3 +159,23 @@ Admin Panel: https://www.arkado.store/ranjeet/admin
     return false;
   }
 }
+
+/** Internal review only. No buyer data or download URL in the alert. */
+export async function notifyPaymentReview(id:string,paid:boolean,delivery:string){
+  const user=process.env.SMTP_USER;
+  const pass=process.env.SMTP_PASS;
+  if(!user||!pass)return false;
+  const nodemailer=await import("nodemailer");
+  const mail=nodemailer.default.createTransport({
+    service:"gmail",auth:{user,pass},connectionTimeout:5000,greetingTimeout:5000,socketTimeout:8000,
+  });
+  const instruction=!paid ? "Payment is unconfirmed. Check PhonePe before contacting the buyer. Do not request another payment." :
+    delivery==="processing" ? "Check Sent and the delivery logs first. Never resend an ambiguous delivery automatically." :
+    "Open Delivery due and review the kit links and email status.";
+  const result=await mail.sendMail({
+    from:process.env.SMTP_FROM||user,to:process.env.ADMIN_NOTIFY_EMAIL?.trim()||user,
+    subject:"Arkado · "+(paid?"Delivery review":"Payment review")+" · "+id,
+    text:[id,instruction,"https://www.arkado.store/ranjeet/admin"].join("\n"),
+  });
+  return Boolean(result.accepted?.length)&&!result.rejected?.length;
+}

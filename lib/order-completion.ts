@@ -59,7 +59,7 @@ function writeOrders(data: unknown[]) {
 
 /** Load the order by merchant order id — Supabase first, JSON backup. */
 async function loadOrder(
-  merchantOrderId: string
+  merchantOrderId: string, recovery = false
 ): Promise<{ order: NormalizedOrder; fromSupabase: boolean } | { unavailable: boolean }> {
   let unavailable = false;
   try {
@@ -72,6 +72,12 @@ async function loadOrder(
       commerceEvent("order_lookup_failed", "order_lookup", status);
     }
     if (Array.isArray(rows) && rows.length > 0) {
+      // An automated run must never fall through to a backup inventory.
+      if (recovery && (rows.length !== 1 || rows[0].razorpay_order_id !== merchantOrderId ||
+          !Array.isArray(rows[0].items) || !rows[0].items.length ||
+          !Number.isFinite(Number(rows[0].amount)) || Number(rows[0].amount)<1)) {
+        return {unavailable:true};
+      }
       // On older schemas the validated bundle/cart lives only in the backup.
       if (!Object.hasOwn(rows[0], "items")) {
         const backup = (await readOrders()).find(o => (o.order_id || o.id) === merchantOrderId);
@@ -88,6 +94,7 @@ async function loadOrder(
     commerceEvent("order_lookup_failed", "order_lookup");
   }
 
+  if (recovery) return {unavailable:true};
   try {
     const orders = await readOrders();
     const found = orders.find(
@@ -293,9 +300,9 @@ async function sendClaimedOrder(order: NormalizedOrder) {
 
 export async function completePhonePeOrder(
   merchantOrderId: string,
-  options: { requirePrimary?: boolean } = {}
+  options: { requirePrimary?: boolean; recovery?: boolean } = {}
 ): Promise<CompletionResult> {
-  const loaded = await loadOrder(merchantOrderId);
+  const loaded = await loadOrder(merchantOrderId,options.recovery);
   if (!("order" in loaded)) {
     return {
       ok: false,
@@ -314,12 +321,16 @@ export async function completePhonePeOrder(
   const payStatus = String(order.payment_status || "pending").toLowerCase();
   const delStatus = String(order.delivery_status || order.status || "pending").toLowerCase();
 
+  if (options.recovery && (delStatus !== "pending" || !["paid","pending"].includes(payStatus))) {
+    return {ok:true,state:"PENDING",orderId};
+  }
+
   // Already paid — idempotent: just report the current delivery state.
   if (!["pending","failed","paid"].includes(payStatus) ||
       !["pending","approved","processing","pending_link","delivered"].includes(delStatus)) {
     return {ok:false,state:"UNKNOWN",orderId,error:"Order requires manual review."};
   }
-  if (payStatus === "paid") {
+  if (payStatus === "paid" && !options.recovery) {
     if (delStatus === "delivered") {
       const courses = await deliveryCatalog(order);
       const kits = resolveDeliverableKits(order, courses, String(order.drive_url || ""));
@@ -369,8 +380,17 @@ export async function completePhonePeOrder(
     };
   }
 
+  if (status.merchantOrderId && status.merchantOrderId !== merchantOrderId) {
+    commerceEvent("payment_check_failed", "phonepe");
+    return {ok:false,state:"UNKNOWN",orderId};
+  }
   if (status.state === "FAILED") {
-    await syncOrderState(orderId, { payment_status: "failed" });
+    // A delayed FAILED observation must never undo a simultaneous completion.
+    if (payStatus === "paid") return {ok:false,state:"UNKNOWN",orderId};
+    const failed = await supabaseAdmin.from("marketplace_orders")
+      .update({payment_status:"failed"}).eq("razorpay_order_id",orderId)
+      .eq("payment_status","pending").eq("delivery_status","pending").select("id");
+    if (failed.error || !failed.data?.length) return {ok:false,state:"UNKNOWN",orderId};
     return { ok: true, state: "FAILED", orderId };
   }
 
@@ -380,8 +400,7 @@ export async function completePhonePeOrder(
 
   const expectedPaisa = rupeesToPaisa(Number(order.amount));
   if (!Number.isSafeInteger(expectedPaisa) || expectedPaisa <= 0 ||
-      !Number.isSafeInteger(status.amount) || status.amount !== expectedPaisa ||
-      (status.merchantOrderId && status.merchantOrderId !== merchantOrderId)) {
+      !Number.isSafeInteger(status.amount) || status.amount !== expectedPaisa) {
     commerceEvent("payment_check_failed", "phonepe");
     return {
       ok: false,
@@ -396,7 +415,14 @@ export async function completePhonePeOrder(
   // transaction_id is for the JSON store (admin reads it from there);
   // Supabase keeps the legacy razorpay_payment_id column (stripped
   // inside syncOrderState so its update can't fail on the extra key).
-  await syncOrderState(orderId, {
+  if (options.recovery) {
+    // Reserve only the matching pending order. Do not overwrite a newer state.
+    const saved = await supabaseAdmin.from("marketplace_orders")
+      .update({payment_status:"paid", ...(status.transactionId ? {razorpay_payment_id:status.transactionId} : {})})
+      .eq("razorpay_order_id",orderId).eq("amount",Number(order.amount))
+      .eq("payment_status",payStatus).eq("delivery_status","pending").select("id");
+    if (saved.error || saved.data?.length !== 1) return {ok:false,state:"UNKNOWN",orderId};
+  } else await syncOrderState(orderId, {
     payment_status: "paid",
     ...(status.transactionId
       ? {

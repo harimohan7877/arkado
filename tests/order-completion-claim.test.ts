@@ -16,6 +16,8 @@ import type { NormalizedOrder, DeliveryResult } from "@/lib/deliver-order";
 type QueryResult = { data: unknown; error: { message: string } | null; status?: number };
 
 interface FakeUpdateChain {
+  eq?: () => FakeUpdateChain;
+  select?: () => Promise<QueryResult>;
   or: () => FakeUpdateChain;
   in: () => { select: () => Promise<QueryResult> };
   then: (resolve: (value: unknown) => void) => void;
@@ -55,6 +57,8 @@ const { db, makeFakeSupabase, deliverOrderMock, sendPendingLinkEmailMock } =
         update: (): FakeUpdateChain => {
           const chain: FakeUpdateChain = {
             or: () => chain,
+            eq: () => chain,
+            select: async () => ({data:[{id:"test"}],error:null}),
             in: () => ({
               select: async (): Promise<QueryResult> => {
                 if (opts.claimError)
@@ -236,6 +240,26 @@ describe("completePhonePeOrder — concurrent webhook + status check", () => {
       ok: true,
       messageId: "test-msg-2",
     }));
+  });
+
+  it("reconciles a missing callback without sending twice alongside a webhook", async () => {
+    db.fake = makeFakeSupabase({ orderRows: [orderRow] });
+    await Promise.all([completePhonePeOrder(orderId,{recovery:true}),completePhonePeOrder(orderId)]);
+    expect(deliverOrderMock).toHaveBeenCalledTimes(1);
+    expect(notifyAdminNewOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers a paid gateway result from a pending order", async () => {
+    db.fake = makeFakeSupabase({ orderRows: [orderRow] });
+    expect(await completePhonePeOrder(orderId,{recovery:true})).toMatchObject({ok:true,state:"COMPLETED"});
+    expect(deliverOrderMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["processing","delivered","pending_link"])("never retries %s during recovery", async delivery_status => {
+    db.fake=makeFakeSupabase({orderRows:[{...orderRow,delivery_status,payment_status:"paid"}]});
+    await completePhonePeOrder(orderId,{recovery:true});
+    expect(deliverOrderMock).not.toHaveBeenCalled();
+    expect(notifyAdminNewOrder).not.toHaveBeenCalled();
   });
 
   it("two concurrent completions email exactly once", async () => {

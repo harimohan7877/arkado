@@ -1,3 +1,4 @@
+import { alertMuse } from "@/lib/muse-kits";
 import { commerceEvent } from "@/lib/commerce-events";
 /**
  * PhonePe order completion — the single place that turns a proven PhonePe
@@ -260,7 +261,7 @@ async function sendClaimedOrder(order: NormalizedOrder) {
       payment_status: "paid",
       delivery_status: "pending_link",
     });
-    const mailed = await sendPendingLinkEmail(order);
+    const [mailed] = await Promise.all([sendPendingLinkEmail(order), alertMuse(String(order.order_id || order.id || ""))]);
     if (!mailed.ok) {
       commerceEvent("delivery_email_failed", "pending_link_email", mailed.status);
     }
@@ -291,7 +292,7 @@ async function sendClaimedOrder(order: NormalizedOrder) {
     payment_status: "paid",
     delivery_status: "pending_link",
   });
-  const mailed = await sendPendingLinkEmail(order);
+  const [mailed] = await Promise.all([sendPendingLinkEmail(order), alertMuse(String(order.order_id || order.id || ""))]);
   if (!mailed.ok) {
     commerceEvent("delivery_email_failed", "pending_link_email", mailed.status);
   }

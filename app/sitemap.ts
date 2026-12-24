@@ -1,9 +1,10 @@
+import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { FREE_MOCKS } from "@/lib/free-mocks";
 import type { MetadataRoute } from "next";
-import { getSiteUrl, fetchCoursesServer, fetchCategoriesServer, fetchExamsServer, examSlug } from "@/lib/seo";
+import { getSiteUrl, fetchCoursesServer, examSlug } from "@/lib/seo";
 import { fetchActiveBlogPostsServer } from "@/lib/blog";
 
-export const revalidate = 21600;
+export const revalidate = 86400;
 
 /**
  * Real lastmod when the record carries an update timestamp, otherwise
@@ -38,12 +39,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: path === "" ? 1 : 0.6,
   }));
 
-  const [courses, categories, blogPosts, exams] = await Promise.all([
+  const [courses, { categories, exams }, blogPosts] = await Promise.all([
     fetchCoursesServer(),
-    fetchCategoriesServer(),
+    getPublicExamDirectory(),
     fetchActiveBlogPostsServer(),
-    fetchExamsServer(),
   ]);
+
+  // Preserve the last successful sitemap on temporary data loss.
+  if (process.env.VERCEL_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build" &&
+      (!courses.length || !categories.length || !exams.length)) {
+    throw new Error("Incomplete sitemap sources");
+  }
 
   // Canonical slug URLs only — courses without a slug are left out rather
   // than listed under a numeric id URL.

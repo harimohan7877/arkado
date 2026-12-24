@@ -1,3 +1,4 @@
+import { capPageLifetime } from "./page-lifetime";
 import { unstable_cache } from "next/cache";
 import { getStoreData, type StoreSource } from "./store-data";
 import type { Category, Exam } from "./store-types";
@@ -15,7 +16,7 @@ type CategoryTree = Category & {
   description?: string;
 };
 
-export const getPublicExamDirectory = unstable_cache(
+const readDirectory = unstable_cache(
   async () => {
     const read = { source: "unavailable" as StoreSource };
     const tree = await getStoreData<CategoryTree[]>("categories", "data/categories.json", [], {
@@ -67,8 +68,29 @@ export const getPublicExamDirectory = unstable_cache(
         };
       })
       .sort((a, b) => (a.priority || 0) - (b.priority || 0));
-    return { categories, exams, source: read.source };
+    const directory = { categories, exams, source: read.source };
+    // Do not persist a temporary local fallback in the weekly directory cache.
+    if (read.source !== "primary") throw new DirectoryFallback(directory);
+    return directory;
   },
   ["arkado-public-exam-directory-v1"],
-  { revalidate: 300, tags: ["arkado-search-tree"] }
+  { revalidate: 604800, tags: ["arkado-search-tree"] }
 );
+
+class DirectoryFallback extends Error {
+  constructor(readonly directory: Awaited<ReturnType<typeof readDirectory>>) {
+    super("Directory fallback");
+  }
+}
+
+export async function getPublicExamDirectory() {
+  try {
+    return await readDirectory();
+  } catch (error) {
+    if (error instanceof DirectoryFallback) {
+      await capPageLifetime(300);
+      return error.directory;
+    }
+    throw error;
+  }
+}

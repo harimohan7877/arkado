@@ -1,3 +1,4 @@
+import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
@@ -34,7 +35,7 @@ async function resolveSlug(params: PageProps["params"]): Promise<string> {
 }
 
 // Regenerate visited exam pages on demand, keeping builds independent of catalogue size.
-export const revalidate = 86400;
+export const revalidate = 604800;
 export function generateStaticParams() { return []; }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -144,12 +145,12 @@ export default async function ExamPage({ params }: PageProps) {
     <div className="min-h-screen flex flex-col bg-stone-50">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: structuredJson(breadcrumbLd) }}
       />
       {courses.length > 0 && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd) }}
+          dangerouslySetInnerHTML={{ __html: structuredJson(itemListLd) }}
         />
       )}
       <Navbar />

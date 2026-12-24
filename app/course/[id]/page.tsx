@@ -1,3 +1,4 @@
+import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -26,7 +27,7 @@ async function resolveId(params: PageProps["params"]): Promise<string> {
 }
 
 // Build on first visit so a catalogue update never requires pre-rendering thousands of kits.
-export const revalidate = 900;
+export const revalidate = 604800;
 export function generateStaticParams() { return []; }
 
 const getKitRoute = cache(async (id: string) => {
@@ -162,13 +163,13 @@ export default async function CoursePage({ params }: PageProps) {
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: structuredJson(jsonLd) }}
         />
       )}
       {breadcrumbLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+          dangerouslySetInnerHTML={{ __html: structuredJson(breadcrumbLd) }}
         />
       )}
       <CourseDetailClient

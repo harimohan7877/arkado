@@ -79,6 +79,17 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // Retired subject demos now lead to the same exam's combined preview.
+      ...["maths", "hindi", "english", "reasoning", "gk"].map((subject) => ({
+        source: `/mock-tests/ssc-gd-${subject}-demo-test.html`,
+        destination: "/mock-tests/ssc-gd-20q-demo-cbt-simulator.html",
+        permanent: true,
+      })),
+      {
+        source: "/mock-tests/ssc-chsl-demo-test.html",
+        destination: "/mock-tests/ssc-chsl-20q-demo-cbt-simulator.html",
+        permanent: true,
+      },
       {
         source: "/admin",
         destination: "/ranjeet/admin",

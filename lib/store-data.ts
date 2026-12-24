@@ -1,3 +1,4 @@
+import { capPageLifetime } from "./page-lifetime";
 import {savedKits, syncSnapshot} from "./catalog-snapshot";
 import { sanitizePublicCourse } from "./public-course";
 import { commerceEvent } from "@/lib/commerce-events";
@@ -336,7 +337,7 @@ const PUBLIC_CATALOG_PAGE_SIZE = 800;
 const PUBLIC_READ_TIMEOUT_MS = 3_000;
 // Admin writes invalidate the tag immediately. This is the maximum age
 // before external catalogue changes trigger background revalidation.
-const PUBLIC_CATALOG_REVALIDATE_SECONDS = 21600;
+const PUBLIC_CATALOG_REVALIDATE_SECONDS = 604800;
 const PUBLIC_SETTINGS_TAG = "arkado-public-settings";
 const PUBLIC_CATALOG_RETRY_DELAY_MS = 60_000;
 const LIST_COLUMNS =
@@ -439,6 +440,7 @@ export async function readPublicProduct(id: string) {
   }
   const saved = await snapshotProduct(id);
   if (!saved) throw new Error("Kit lookup temporarily unavailable");
+  await capPageLifetime(900);
   return saved;
 }
 
@@ -959,7 +961,7 @@ const readCachedStorefrontSettings = unstable_cache(
     return settings;
   },
   ["arkado-public-settings-v1"],
-  { revalidate: 3600, tags: [PUBLIC_SETTINGS_TAG] },
+  { revalidate: 604800, tags: [PUBLIC_SETTINGS_TAG] },
 );
 
 let settingsRetryAt = 0;
@@ -1251,6 +1253,10 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
     if (key === "courses" || key === "featured_exams") {
       if (key === "featured_exams") revalidateTag("arkado-collections", {expire:0});
       if (key === "courses") {
+        // Bulk replacement has no per-kit diff, including renamed and removed URLs.
+        revalidatePath("/course/[id]", "page");
+        revalidatePath("/exams/[slug]", "page");
+        revalidatePath("/sitemap.xml");
         clearWarmCatalog();
         revalidateTag(PUBLIC_CATALOG_TAG, { expire: 0 });
       }
@@ -1270,6 +1276,8 @@ export async function setStoreData<T>(key: string, localFilePath: string, data: 
       revalidatePath("/sitemap.xml");
       revalidatePath("/api/exams");
       revalidatePath("/");
+    } else if (key === "blog_posts") {
+      revalidatePath("/sitemap.xml");
     } else if (key === "settings") {
       invalidateStorefrontSettings();
     } else if (key === "orders") {

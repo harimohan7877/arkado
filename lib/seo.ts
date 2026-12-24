@@ -1,3 +1,4 @@
+import { capPageLifetime } from "./page-lifetime";
 import {getPublicExamDirectory} from "./exam-directory";
 import { cache } from "react";
 import type { StudyKit } from "@/lib/store-types";
@@ -23,6 +24,7 @@ export function getSiteUrl(): string {
 export async function fetchCoursesServer(): Promise<StudyKit[]> {
   try {
     const data = await getPublicCatalog();
+    if (!data.length || isFallbackCatalog(data)) await capPageLifetime(300);
     return data.filter(c => c.is_active) as StudyKit[];
   } catch {
     return [];
@@ -123,8 +125,17 @@ export function toMetaDescription(text: string, maxLen = 155): string {
  */
 export async function fetchSalePctServer(): Promise<number> {
   try {
-    const settings = await readStorefrontSettings(DEFAULT_SETTINGS);
-    return activeSalePercent(getFestivalOffer(settings));
+    const settings = await readStorefrontSettings<typeof DEFAULT_SETTINGS | null>(null);
+    if (!settings) {
+      await capPageLifetime(300);
+      return 0;
+    }
+    const offer = getFestivalOffer(settings);
+    const pct = activeSalePercent(offer);
+    if (pct && offer.sale_ends_at) {
+      await capPageLifetime((Date.parse(offer.sale_ends_at) - Date.now()) / 1000);
+    }
+    return pct;
   } catch {
     return 0;
   }

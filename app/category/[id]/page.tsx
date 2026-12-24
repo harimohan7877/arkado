@@ -20,7 +20,7 @@ async function resolveId(params: PageProps["params"]): Promise<string> {
   return resolved.id;
 }
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 // Generate category pages on demand and share their rendered HTML across visits.
 export function generateStaticParams() {

@@ -1,3 +1,4 @@
+import { kitMetadata } from "@/lib/kit-metadata";
 import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import { cache } from "react";
@@ -14,7 +15,6 @@ import {
   examSlug,
   absoluteImageUrl,
   toMetaDescription,
-  unbrandedTitle,
 } from "@/lib/seo";
 
 interface PageProps {
@@ -52,12 +52,7 @@ export async function generateMetadata({
     const { course } = await getKitRoute(id);
     if (!course) return {};
 
-    const title = unbrandedTitle(course.meta_title?.trim() || course.title) || course.title;
-    const description = toMetaDescription(
-      course.meta_description?.trim() ||
-        course.short_description ||
-        `${course.title} — pattern-decoded notes, topic-weightage analysis and MCQs for All-India exam preparation.`
-    );
+    const { title, description } = kitMetadata(course);
     const url = `${siteUrl}/course/${course.slug || course.id}`;
     const image = absoluteImageUrl(course.cover_image);
 

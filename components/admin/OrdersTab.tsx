@@ -6,6 +6,7 @@ import { WhatsappIcon } from "@/components/icons";
 export interface Order {
   id: string;
   order_id: string;
+  muse_ack_at?: string;
   utm_source?: string;
   db_id?: string;
   customer_name: string;
@@ -591,7 +592,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                             day: "numeric",
                             hour: "2-digit",
                             minute: "2-digit",
-                          })}
+                          })} IST
                         </div>
                       </td>
                       {/* Student Name & Mobile */}
@@ -674,7 +675,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                             {order.delivery_status === "delivered"
                               ? "✉️ Delivered"
                               : order.delivery_status === "processing" ? "Processing" : order.delivery_status === "pending_link"
-                              ? "Link / email review"
+                              ? (order.muse_ack_at ? "Muse accepted review · " + new Date(order.muse_ack_at).toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata"}) + " IST" : "Link / email review · No Muse ACK")
                               : order.payment_status === "paid" ? "Delivery pending" : "⏳ Not Sent"}
                           </span>
                         </div>
@@ -801,7 +802,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                     {order.delivery_status === "delivered"
                       ? "✉️ Delivered"
                       : order.delivery_status === "processing" ? "Processing" : order.delivery_status === "pending_link"
-                      ? "Link / email review"
+                      ? (order.muse_ack_at ? "Muse accepted review · " + new Date(order.muse_ack_at).toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata"}) + " IST" : "Link / email review · No Muse ACK")
                       : "Delivery pending"}
                   </span>
                 </div>

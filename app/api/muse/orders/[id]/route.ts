@@ -63,16 +63,18 @@ async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
           typeof input.productId !== "string" ||
           typeof input.driveUrl !== "string" ||
           !drivePattern.test(input.driveUrl)
-        : Object.keys(input).length !== 1 || input.confirmDelivery !== true)
+        : Object.keys(input).length !== 1 || (input.confirmDelivery !== true && input.acknowledge !== true))
     )
       return reply(400, { error: "Invalid body" });
   }
   try {
-    const state = await pending(id);
+    const accept = req.method === "POST" && input.acknowledge === true;
+    const state = await pending(id, accept);
     if (!state) return reply(404, { error: "No eligible paid pending-kit order" });
-    if (req.method === "GET")
+    if (req.method === "GET" || accept)
       return reply(200, {
         orderId: id,
+        ...(accept ? { acknowledgedAt: state.row.muse_ack_at } : {}),
         paid: true,
         delivery: "pending_link",
         kits: state.kits.map((k) => k.info),

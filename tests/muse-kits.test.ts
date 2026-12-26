@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ from: vi.fn(), send: vi.fn(), deliver: vi.fn() }));
-vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), send: vi.fn(), deliver: vi.fn() }));
+vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("@/lib/store-data", () => ({}));
 vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail: mocks.send }) } }));
 vi.mock("@/lib/deliver-order", async (original) => ({
@@ -122,4 +122,48 @@ it("disables alerts without token", async () => {
   vi.stubEnv("MUSE_API_TOKEN", "");
   await alertMuse(id);
   expect(mocks.from).not.toHaveBeenCalled();
+});
+
+it("logs a safe order reference on uncertain SMTP failure without duplicating", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    mocks.send.mockRejectedValueOnce(new Error("private@example.org"));
+    expect(await alertMuse(id)).toBe(false);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("muse_pending_alert_failed", { orderId: id, reason: "smtp_send" });
+  } finally { log.mockRestore(); }
+});
+it("rechecks eligibility and retries a temporary SMTP refusal once", async () => {
+  mocks.send.mockRejectedValueOnce({responseCode: 451});
+  expect(await alertMuse(id)).toBe(true);
+  expect(mocks.send).toHaveBeenCalledTimes(2);
+});
+it("never retries after delivery or a permanent rejection", async () => {
+  mocks.send.mockImplementationOnce(async () => {
+    row.delivery_status = "delivered";
+    throw {responseCode: 450};
+  });
+  expect(await alertMuse(id)).toBe(false);
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  row.delivery_status = "pending_link";
+  mocks.send.mockRejectedValueOnce({responseCode: 550});
+  expect(await alertMuse(id)).toBe(false);
+  expect(mocks.send).toHaveBeenCalledTimes(2);
+});
+
+it("accepts review in place of GET without approval, delivery or buyer disclosure", async () => {
+  const at = "2026-12-26T04:47:00Z";
+  mocks.rpc.mockResolvedValue({data:{...row,muse_ack_at:at}});
+  const ack = {acknowledge:true};
+  expect((await call("POST", {...ack,confirmDelivery:true})).status).toBe(400);
+  expect((await call("POST", ack,"invalid")).status).toBe(401);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  const response = await call("POST", ack);
+  expect(mocks.rpc).toHaveBeenCalledWith("arkado_muse_accept",{mid:id});
+  expect(await response.json()).toMatchObject({acknowledgedAt:at,paid:true});
+  expect(mocks.from).toHaveBeenCalledTimes(1);
+  mocks.rpc.mockResolvedValueOnce({data:null});
+  expect((await call("POST",ack)).status).toBe(404);
+  expect(mocks.deliver).not.toHaveBeenCalled();
+  expect(mocks.send).not.toHaveBeenCalled();
 });

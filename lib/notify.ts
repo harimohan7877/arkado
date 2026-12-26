@@ -171,6 +171,7 @@ export async function notifyPaymentReview(id:string,paid:boolean,delivery:string
   });
   const instruction=!paid ? "Payment is unconfirmed. Check PhonePe before contacting the buyer. Do not request another payment." :
     delivery==="processing" ? "Check Sent and the delivery logs first. Never resend an ambiguous delivery automatically." :
+    delivery==="pending_link" ? "Action required now. Check Delivery due and Gmail Sent for ARKADO PENDING KIT - "+id+". Confirm Muse is working on it. If unconfirmed, prepare the kit manually before the one-hour deadline. Check delivery before resending." :
     "Open Delivery due and review the kit links and email status.";
   const result=await mail.sendMail({
     from:process.env.SMTP_FROM||user,to:process.env.ADMIN_NOTIFY_EMAIL?.trim()||user,

@@ -1,3 +1,4 @@
+import { orderInstant } from "@/lib/order-time";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminSession } from "@/lib/admin-auth";
 import { getStoreData, readKitTitles } from "@/lib/store-data";
@@ -66,8 +67,9 @@ export async function GET(req: NextRequest) {
             bundle_items?: Array<{ id: string; title: string; drive_url: string }>;
           }>
         | undefined,
-      created_at: (o.created_at || new Date().toISOString()) as string,
-      updated_at: (o.updated_at || o.created_at || new Date().toISOString()) as string,
+      created_at: orderInstant(String(o.created_at || new Date().toISOString())),
+      ...(o.muse_ack_at ? { muse_ack_at: o.muse_ack_at } : {}),
+      updated_at: orderInstant(String(o.updated_at || o.created_at || new Date().toISOString())),
     };
   });
 

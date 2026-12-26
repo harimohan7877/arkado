@@ -767,6 +767,7 @@ export async function getStoreData<T>(
             id: merchantOrderId,
             order_id: merchantOrderId,
             db_id: d.id,
+            ...(options?.adminOrderView === "list" && d.muse_ack_at ? { muse_ack_at: d.muse_ack_at } : {}),
             name: d.customer_name || "Customer",
             customer_name: d.customer_name || "Customer",
             email: d.customer_email || "",

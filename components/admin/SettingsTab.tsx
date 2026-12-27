@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, startTransition, useRef } from "react";
+import { ABOUT_STORY, PUBLIC_ADDRESS, PUBLIC_EMAIL } from "@/lib/business-identity";
 import { DEFAULT_TERMS_TEXT, DEFAULT_DELIVERY_TEXT } from "@/lib/legal";
 import { deliveryFaq, withCurrentDeliveryCopy } from "@/lib/storefront-copy";
 import PracticePreview from "../PracticePreview";
@@ -29,7 +30,7 @@ type TabKey =
 
 const DEFAULT_SETTINGS: Settings = {
   whatsapp_support_number: "917852004401",
-  gmail_support_email: "support@arkado.in",
+  gmail_support_email: PUBLIC_EMAIL,
   site_name: "Arkado",
   site_tagline: "Deep-Level Exam Analysis & Pattern-Based Premium Notes",
   currency: "INR",
@@ -76,10 +77,10 @@ const DEFAULT_SETTINGS: Settings = {
       title: "Crack Any Exam with Deep-Level Analysis",
       subtitle: "Premium pattern-decoded notes for Rajasthan & All-India Exams",
       bullets: [
-        "Last 5 Years Pattern Decoded",
-        "Topic-Weightage Analysis",
-        "3000-5000+ Topic MCQs",
-        "Free Sample PDF",
+        "5-year exam pattern analysis",
+        "Latest syllabus & topic weightage",
+        "Topic-wise MCQ practice",
+        "Free PDF samples & demo tests",
         "Printable A4 Format",
         "Digital Delivery",
       ],
@@ -110,8 +111,8 @@ const DEFAULT_SETTINGS: Settings = {
   contact: {
     phone: "+91 7852004401",
     whatsapp_number: "917852004401",
-    email: "support@arkado.in",
-    address: "Ward No 14, Sardarshahar, Churu, Rajasthan - 331403",
+    email: PUBLIC_EMAIL,
+    address: PUBLIC_ADDRESS,
     support_hours: "10:00 AM - 9:00 PM (All 7 Days)",
   },
   trending_searches: ["CET 2026", "Patwari", "REET Level 1", "Police Constable", "SSC CGL", "Banking", "UPSC CSE"],
@@ -126,13 +127,11 @@ const DEFAULT_SETTINGS: Settings = {
   about: {
     title: "About Arkado",
     subtitle: "All-India exam preparation — deep-level analysis & pattern-based notes.",
-    story:
-      "Arkado is a premium study-material marketplace for All-India competitive exams (CET, Patwari, Police, REET, SSC, UPSC, Banking). We deliver deep-level analysis notes — not just topic lists — built from last 5+ years question paper patterns.",
+    story: ABOUT_STORY,
     founder_name: "Harimohan Sharma",
-    founder_location: "Sardarshahar (Churu, Rajasthan)",
-    experience_years: "5+ years",
+    founder_location: PUBLIC_ADDRESS,
     highlights: [
-      "Topic-weightage analysis from last 5+ years of exam shifts",
+      "Topic analysis based on the latest syllabus and five years of exam patterns",
       "PYQ-tagged MCQs with step-by-step reasoning",
       "Digital files sent by email",
       "Secure online payment via PhonePe",
@@ -152,7 +151,7 @@ const DEFAULT_SETTINGS: Settings = {
     whatsapp_url: "https://wa.me/917852004401",
     instagram_url: "https://instagram.com/",
     facebook_url: "https://facebook.com/",
-    gmail_url: "mailto:support@arkado.in",
+    gmail_url: `mailto:${PUBLIC_EMAIL}`,
     share_enabled: true,
   },
   updated_at: new Date().toISOString(),
@@ -655,7 +654,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   handleNestedChange("contact", "email", val);
                 }}
                 className={inputCls}
-                placeholder="support@arkado.in"
+                placeholder={PUBLIC_EMAIL}
               />
             </div>
 
@@ -678,7 +677,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
               value={settings.contact?.address || ""}
               onChange={(e) => handleNestedChange("contact", "address", e.target.value)}
               className={inputCls}
-              placeholder="Ward No 14, Sardarshahar, Churu, Rajasthan - 331403"
+              placeholder={PUBLIC_ADDRESS}
             />
           </div>
 
@@ -1736,13 +1735,7 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                 />
               </div>
               <div>
-                <label className={labelCls}>अनुभव (Experience)</label>
-                <input
-                  type="text"
-                  value={settings.about?.experience_years || ""}
-                  onChange={(e) => handleNestedChange("about", "experience_years", e.target.value)}
-                  className={inputCls}
-                />
+                <p className={labelCls}>Founded in 2026</p>
               </div>
             </div>
 

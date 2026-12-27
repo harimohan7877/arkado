@@ -1,3 +1,4 @@
+import { normalizeIdentity } from "./business-identity";
 import { capPageLifetime } from "./page-lifetime";
 import {savedKits, syncSnapshot} from "./catalog-snapshot";
 import { sanitizePublicCourse } from "./public-course";
@@ -327,6 +328,7 @@ export function hydrateSettingsWithEnv(settings: Record<string, any>) {
       settings.social.gmail_url = `mailto:${process.env.DEFAULT_SUPPORT_EMAIL}`;
     }
   }
+  normalizeIdentity(settings);
 }
 
 const PUBLIC_CATALOG_TAG = "arkado-public-catalog";
@@ -958,7 +960,6 @@ const readCachedStorefrontSettings = unstable_cache(
     if (typeof raw !== "string" || !raw) return null;
     const settings: unknown = JSON.parse(raw);
     if (!isSettingsObject(settings)) throw new Error("Invalid storefront settings");
-    hydrateSettingsWithEnv(settings);
     return settings;
   },
   ["arkado-public-settings-v1"],
@@ -978,7 +979,15 @@ export async function readStorefrontSettings<T>(defaults: T): Promise<T> {
   }).finally(() => {
     if (generation === settingsGeneration) storefrontSettingsRead = undefined;
   });
-  return (await storefrontSettingsRead as T | null) ?? defaults;
+  const cached = await storefrontSettingsRead;
+  if (!cached) return defaults;
+  // Normalize even cache hits from deployments with older contact defaults.
+  const settings = { ...cached };
+  for (const key of ["contact", "about", "social"]) {
+    if (isSettingsObject(cached[key])) settings[key] = { ...cached[key] };
+  }
+  hydrateSettingsWithEnv(settings);
+  return settings as T;
 }
 
 function invalidateStorefrontSettings() {

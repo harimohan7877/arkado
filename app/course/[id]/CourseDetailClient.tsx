@@ -60,7 +60,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
 
   // Multi-Kit Exam Hub States & Sample Modal
   const [matchedExam, setMatchedExam] = useState<any | null>(parentExam ?? null);
-  const [examKits, setExamKits] = useState<CourseBundle[]>([]);
+  const [loadedKits, setExamKits] = useState<CourseBundle[]>([]);
   const [isMultiKitExam, setIsMultiKitExam] = useState(false);
   const [selectedCourseForSample, setSelectedCourseForSample] = useState<CourseBundle | null>(null);
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
@@ -285,6 +285,55 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   const sample=validSample(course.sample_pdf_url);
   const price=applySale(course.price,salePct);
 
+  const examId = String(isMultiKitExam ? matchedExam?.id ?? "" : course.exam_id ?? "");
+  const examName = String(matchedExam?.id ?? "") === examId ? matchedExam?.name : course.title;
+  const examKits = isMultiKitExam ? loadedKits : Array.from(new Map(loadedKits.filter(k =>
+    examId && String(k.exam_id) === examId && k.is_active && k.price > 0 &&
+    !k.id.startsWith("bundle-") && !k.bundle_items?.length
+  ).map(k => [k.id, k])).values());
+  // ---- Full Bundle: saari kits ka jod par % chhoot (admin: bundle_card settings) ----
+  const bc = settings?.bundle_card || {};
+  const bundleEnabled = bc.enabled !== false && (isMultiKitExam || Boolean(settings && examId &&
+    examKits.length > 1 && examKits.some(k => k.id === course.id)));
+  const discountPct = typeof bc.discount_percent === "number" ? bc.discount_percent : 5;
+  const bundleBadge = bc.badge_text || "🎁 Best Value";
+  const bundleTitle = bc.title || "Complete Selection Bundle";
+  const bundleSubtitle = (bc.subtitle || "Get all {count} study kits for {exam} together — cheaper than buying separately.")
+    .replace("{exam}", examName)
+    .replace("{count}", String(examKits.length));
+  const bundleButtonText = bc.button_text || "Buy Full Bundle →";
+  const showBundleTotal = bc.show_total !== false;
+  const savingsDisplay = bc.savings_display || "percent_only";
+  // Bundle total = sum of (sale-adjusted) kit prices; then the extra bundle % off on top.
+  // During a site-wide sale the customer gets BOTH: sale % off each kit + extra bundle % off.
+  const bundleTotal = examKits.reduce((sum, k) => sum + applySale(k.price || 0, salePct), 0);
+  const bundlePrice = Math.max(1, Math.round(bundleTotal * (1 - discountPct / 100)));
+  const bundleSavings = bundleTotal - bundlePrice;
+  // Pre-sale reference: what the bundle cost before the site-wide sale (for the strike-through)
+  const bundleWas = Math.round(
+    examKits.reduce((sum, k) => sum + (k.price || 0), 0) * (1 - discountPct / 100)
+  );
+  const savingsLabel =
+    savingsDisplay === "percent_and_amount"
+      ? `${discountPct}% OFF • ₹${bundleSavings.toLocaleString("en-IN")} bachao`
+      : savingsDisplay === "percent_only"
+      ? `${discountPct}% OFF`
+      : "";
+  const bundleCourse: CourseBundle = {
+    ...course,
+    id: `bundle-exam-${examId}`,
+    slug: `bundle-exam-${examId}`,
+    title: `${examName} — ${bundleTitle} (${examKits.length} Kits)`,
+    short_description: bundleSubtitle,
+    price: bundlePrice,
+    // original_price = pre-sale bundle price; cart skips re-discounting bundle-* items
+    original_price: saleLive ? bundleWas : bundleTotal,
+    badge: `Full Bundle • ${discountPct}% OFF`,
+    exam_id: examId,
+    // Backend: which kits are inside this bundle (for order + delivery)
+    bundle_items: examKits.map((k) => k.id),
+  };
+
   // =========================================================
   // MULTI-KIT EXAM STUDY MATERIAL HUB (Level 4 Website View)
   // When an exam has multiple books/kits (e.g. SSC CGL with 4-5 kits)
@@ -292,48 +341,6 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   if (isMultiKitExam && matchedExam) {
     const minPrice = examKits.length > 0 ? Math.min(...examKits.map((k) => applySale(k.price || 99, salePct))) : 99;
     const maxPrice = examKits.length > 0 ? Math.max(...examKits.map((k) => applySale(k.price || 199, salePct))) : 199;
-
-    // ---- Full Bundle: saari kits ka jod par % chhoot (admin: bundle_card settings) ----
-    const bc = settings?.bundle_card || {};
-    const bundleEnabled = bc.enabled !== false;
-    const discountPct = typeof bc.discount_percent === "number" ? bc.discount_percent : 5;
-    const bundleBadge = bc.badge_text || "🎁 Best Value";
-    const bundleTitle = bc.title || "Complete Selection Bundle";
-    const bundleSubtitle = (bc.subtitle || "Get all {count} study kits for {exam} together — cheaper than buying separately.")
-      .replace("{exam}", matchedExam.name)
-      .replace("{count}", String(examKits.length));
-    const bundleButtonText = bc.button_text || "Buy Full Bundle →";
-    const showBundleTotal = bc.show_total !== false;
-    const savingsDisplay = bc.savings_display || "percent_only";
-    // Bundle total = sum of (sale-adjusted) kit prices; then the extra bundle % off on top.
-    // During a site-wide sale the customer gets BOTH: sale % off each kit + extra bundle % off.
-    const bundleTotal = examKits.reduce((sum, k) => sum + applySale(k.price || 0, salePct), 0);
-    const bundlePrice = Math.round(bundleTotal * (1 - discountPct / 100));
-    const bundleSavings = bundleTotal - bundlePrice;
-    // Pre-sale reference: what the bundle cost before the site-wide sale (for the strike-through)
-    const bundleWas = Math.round(
-      examKits.reduce((sum, k) => sum + (k.price || 0), 0) * (1 - discountPct / 100)
-    );
-    const savingsLabel =
-      savingsDisplay === "percent_and_amount"
-        ? `${discountPct}% OFF • ₹${bundleSavings.toLocaleString("en-IN")} bachao`
-        : savingsDisplay === "percent_only"
-        ? `${discountPct}% OFF`
-        : "";
-    const bundleCourse: CourseBundle = {
-      ...examKits[0],
-      id: `bundle-exam-${matchedExam.id}`,
-      slug: `bundle-exam-${matchedExam.id}`,
-      title: `${matchedExam.name} — ${bundleTitle} (${examKits.length} Kits)`,
-      short_description: bundleSubtitle,
-      price: bundlePrice,
-      // original_price = pre-sale bundle price; cart skips re-discounting bundle-* items
-      original_price: saleLive ? bundleWas : bundleTotal,
-      badge: `Full Bundle • ${discountPct}% OFF`,
-      exam_id: matchedExam.id,
-      // Backend: which kits are inside this bundle (for order + delivery)
-      bundle_items: examKits.map((k) => k.id),
-    };
 
     return (
       <div className="min-h-screen bg-stone-50 flex flex-col justify-between font-sans">
@@ -685,6 +692,31 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
               </h1>
 
               <p className="text-2xl font-black text-stone-900 lg:hidden">₹{price}</p>
+              {bundleEnabled && (
+                <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-stone-900">{bundleTitle} · {examKits.length} kits</h2>
+                    {bundleSavings > 0 && savingsLabel && (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
+                        {savingsLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <strong className="text-2xl text-stone-950">₹{bundlePrice.toLocaleString("en-IN")}</strong>
+                      {showBundleTotal && bundleSavings > 0 && (
+                        <del className="text-sm text-stone-600">₹{bundleTotal.toLocaleString("en-IN")}</del>
+                      )}
+                    </div>
+                    <button type="button" onClick={() => handleBuyNow(bundleCourse)}
+                      className="min-h-11 grow rounded-xl bg-amber-800 px-4 text-sm font-bold text-white hover:bg-amber-900 sm:grow-0">
+                      {bundleButtonText}
+                    </button>
+                  </div>
+                </section>
+              )}
+              <KitBuilder key={examId} kits={examKits} fullBundle={bundleEnabled ? bundleCourse : undefined} />
               <p className="text-base text-neutral-700 leading-relaxed">
                 {course.short_description}
               </p>
@@ -831,7 +863,6 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
         {reviewsEnabled && <KitReviews key={course.id} kitId={course.id} />}
         {/* SIBLING KITS FOR THIS SAME EXAM */}
         {/* Sibling navigation follows the kit grid so late results cannot shift the title or cover */}
-        <KitBuilder kits={examKits} />
         {examKits.length > 1 && (
           <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
             <div className="flex items-center gap-3">

@@ -35,7 +35,7 @@ export const studentDefaults = {
   buy: "Buy Now",
   try_demo: "Try Free CBT",
   delivery:
-    "After PhonePe confirms payment, check your order and email. If a file is being prepared, we’ll email it within 1 hour.",
+    "Ready kits are available instantly after payment confirmation, on your order page and by email. If your order needs preparation, we’ll email the links within 1 hour.",
   guest: "Guest checkout",
   sign_in: "Sign in instead",
   choose: "Choose your exam",

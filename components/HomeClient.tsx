@@ -128,10 +128,10 @@ export default function HomeClient({
                     {(settings?.homepage?.promo_banner?.bullets && settings.homepage.promo_banner.bullets.length > 0
                       ? settings.homepage.promo_banner.bullets
                       : [
-                          "Last 5 Years Pattern Decoded",
-                          "Topic-Weightage Analysis",
-                          "3000-5000+ Topic MCQs",
-                          "Free Sample PDF",
+                          "5-year exam pattern analysis",
+                          "Latest syllabus & topic weightage",
+                          "Topic-wise MCQ practice",
+                          "Free PDF samples & demo tests",
                           "Printable A4 Format",
                           "Email Delivery"
                         ]

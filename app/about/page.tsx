@@ -1,103 +1,104 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import CartNavbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
-import { Settings } from "@/lib/store-types";
+import type { Settings } from "@/lib/store-types";
 import { DEFAULT_SETTINGS, getCleanWhatsAppNumber } from "@/lib/default-settings";
 import { WhatsappIcon, CheckCircleIcon } from "@/components/icons";
+
+const story = "Arkado is an independent exam preparation platform. We create our own study kits for national and state exams, from SSC and banking to state CETs.";
+const features = [
+  "Subject-wise practice books and full-length mock tests",
+  "Printable PDF notes and sample questions",
+  "Computer-based tests on mobile and desktop",
+  "Digital delivery by email",
+];
 
 export default function AboutPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((r) => r.json())
+      .then((r) => r.ok ? r.json() : null)
       .then(setSettings)
       .catch(() => {});
   }, []);
 
   const about = settings?.about;
-  const title = about?.title || "About Arkado";
-  const subtitle = about?.subtitle || "All-India exam preparation — deep-level analysis & pattern-based notes.";
-  const story = about?.story || "Arkado is a premium study-material marketplace for All-India competitive exams (CET, Patwari, Police, REET, SSC, UPSC, Banking). We deliver deep-level analysis notes — not just topic lists — built from last 5+ years' question paper patterns.";
-  const founderName = about?.founder_name || "Harimohan Sharma";
-  const founderLocation = about?.founder_location || "Sardarshahar (Churu, Rajasthan)";
-  const expYears = about?.experience_years || "5+ years";
-
-  const defaultHighlights = [
-    "Topic-weightage analysis from last 5+ years of exam shifts",
-    "PYQ-tagged MCQs with step-by-step reasoning",
-    "Digital files sent by email",
-    "Secure online payment via PhonePe",
-    `WhatsApp expert support — ${settings?.contact?.whatsapp_number || DEFAULT_SETTINGS.whatsapp_support_number}`,
-    "Printable A4 PDFs — print at any cyber cafe"
-  ];
-
-  const highlights = (about?.highlights && about.highlights.length > 0) ? about.highlights : defaultHighlights;
-
-  const whatsappUrl =
-    settings?.social?.whatsapp_url ||
+  const founder = about?.founder_name?.trim() || "Harimohan Sharma";
+  const location = about?.founder_location?.trim();
+  const village = location && !/sardarshahar/i.test(location)
+    ? location : DEFAULT_SETTINGS.contact?.address;
+  const intro = about?.story?.trim();
+  const subtitle = about?.subtitle?.trim();
+  const highlights = about?.highlights?.filter(Boolean);
+  const whatsappUrl = settings?.social?.whatsapp_url ||
     `https://wa.me/${getCleanWhatsAppNumber(settings)}`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-white text-stone-900">
       <CartNavbar />
-
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
-        <h1 className="text-3xl sm:text-4xl font-black text-stone-900">
-          {title}
-        </h1>
-        <p className="mt-3 text-sm text-stone-700">ARKADO · Udyam Registration No. <strong>UDYAM-RJ-11-0091114</strong></p>
-        <p className="text-sm text-stone-500 mt-2">
-          {subtitle}
-        </p>
-
-        <div className="prose prose-stone mt-6 text-stone-700 leading-relaxed space-y-6">
-          <p className="text-base font-medium text-stone-800">
-            {story}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-8 sm:py-14">
+        <header className="rounded-3xl bg-amber-50 px-5 py-7 sm:p-10">
+          <h1 className="text-3xl font-black tracking-tight sm:text-5xl">{about?.title || "About Arkado"}</h1>
+          <p className="mt-4 max-w-2xl text-lg font-semibold text-amber-900">
+            {subtitle && !/deep-level analysis|marketplace/i.test(subtitle)
+              ? subtitle : "Exam preparation for students across India"}
           </p>
-
-          <h3 className="text-xl font-bold text-stone-900 mt-6">What We Do Differently</h3>
-          <p>
-            Most platforms just list topics. We analyze which topics repeat every year,
-            which questions are being rephrased, and which distractors (wrong options)
-            are most commonly used — and pack this intelligence into every note.
+          <p className="mt-3 max-w-2xl leading-7 text-stone-700">
+            {intro && !/marketplace/i.test(intro) ? intro : story}
           </p>
+          <Link href="/free-mock-tests" className="mt-6 inline-flex rounded-xl bg-amber-800 px-5 py-3 text-sm font-bold text-white hover:bg-amber-900">
+            Try a free mock test →
+          </Link>
+        </header>
 
-          <h3 className="text-xl font-bold text-stone-900 mt-6">Key Features</h3>
-          <ul className="space-y-2.5 text-sm list-none p-0">
-            {highlights.map((hl, idx) => (
-              <li key={idx} className="flex items-start gap-2.5">
-                <CheckCircleIcon size={16} className="text-amber-700 mt-0.5 shrink-0" />
-                <span>{hl}</span>
-              </li>
-            ))}
-          </ul>
-
-          <h3 className="text-xl font-bold text-stone-900 mt-6">The Team</h3>
-          <p>
-            Built by <strong>{founderName}</strong> from <strong>{founderLocation}</strong> with {expYears}
-            {" "}of experience in competitive-exam content curation. The mission: affordable
-            pattern-decoded notes for every aspirant in India.
-          </p>
-
-          <p className="text-sm text-stone-500">
-            Registered trade name: Arkado
-          </p>
+        <div className="my-9 grid gap-8 md:grid-cols-2 md:gap-12">
+          <section>
+            <h2 className="text-xl font-bold">Meet the founder</h2>
+            <p className="mt-3 leading-7 text-stone-700">
+              <strong>{founder}</strong> founded Arkado in 2026.
+              He is from Dhadhriya Banirotan, a village in Churu, Rajasthan, and holds a BCA degree from MGSU.
+            </p>
+            <h2 className="mt-6 text-xl font-bold">Our mission</h2>
+            <p className="mt-3 leading-7 text-stone-700">
+              We want students in villages and small towns to have affordable access to exam practice.
+              Students can start with one subject or choose a bundle for their exam.
+            </p>
+          </section>
+          <section>
+            <h2 className="text-xl font-bold">How we build a study kit</h2>
+            <p className="mt-3 leading-7 text-stone-700">
+              We start with the latest syllabus and review the past five years of papers where available.
+              Recurring topics guide our practice questions. On the kit page, look for a sample PDF or a timed computer-based test (CBT) to try before buying.
+            </p>
+            <ul className="mt-4 space-y-3 text-sm text-stone-700">
+              {(highlights?.length ? highlights : features).map((item, index) => (
+                <li key={index} className="flex gap-2">
+                  <CheckCircleIcon size={16} className="mt-0.5 shrink-0 text-amber-800" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
 
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-pill-success mt-8 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition"
-        >
-          <WhatsappIcon size={16} />
-          <span>Talk to us on WhatsApp</span>
-        </a>
+        <section className="flex flex-col items-start gap-5 rounded-2xl border border-stone-200 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+          <div className="text-sm leading-6 text-stone-700">
+            <h2 className="text-lg font-bold text-stone-900">ARKADO</h2>
+            <p>Udyam Registration No. <strong className="inline-block">UDYAM-RJ-11-0091114</strong></p>
+            <address className="not-italic">{village}</address>
+            <a href="mailto:hello@arkado.store" className="font-semibold text-amber-900 underline underline-offset-4">hello@arkado.store</a>
+          </div>
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800">
+            <WhatsappIcon size={16} />
+            Talk to us on WhatsApp
+          </a>
+        </section>
       </main>
-
       <Footer />
     </div>
   );

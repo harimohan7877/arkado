@@ -6,7 +6,7 @@ import { finalItemPrice, useSiteSale } from "@/lib/sale-pricing";
 import { studentCopy } from "@/lib/student-ui";
 import { useSettings } from "@/lib/store-hooks";
 
-export default function KitBuilder({ kits }: { kits: StudyKit[] }) {
+export default function KitBuilder({ kits, fullBundle }: { kits: StudyKit[]; fullBundle?: StudyKit }) {
   const { checkoutSelection } = useCart();
   const { pct } = useSiteSale();
   const { settings } = useSettings();
@@ -21,6 +21,10 @@ export default function KitBuilder({ kits }: { kits: StudyKit[] }) {
   );
   if (choices.length < 2) return null;
   const selected = choices.filter((k) => ids.includes(k.id));
+  // Explicitly choosing every included kit should cost the same as the bundle CTA.
+  const checkout = fullBundle && selected.length === choices.length &&
+    fullBundle.bundle_items?.length === selected.length &&
+    selected.every(kit => fullBundle.bundle_items?.includes(kit.id)) ? [fullBundle] : selected;
   return (
     <details
       id="choose-kits"
@@ -50,10 +54,10 @@ export default function KitBuilder({ kits }: { kits: StudyKit[] }) {
         type="button"
         disabled={!selected.length}
         className="mt-4 min-h-11 rounded-xl bg-amber-800 px-5 font-bold text-white disabled:opacity-50"
-        onClick={() => checkoutSelection(selected)}
+        onClick={() => checkoutSelection(checkout)}
       >
         {copy.buy} ({selected.length}) · ₹
-        {selected.reduce((sum, k) => sum + finalItemPrice(k, pct), 0)}
+        {checkout.reduce((sum, k) => sum + finalItemPrice(k, pct), 0)}
       </button>
     </details>
   );

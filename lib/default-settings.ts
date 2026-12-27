@@ -4,6 +4,7 @@
  * Ensures zero-crash across slow networks and eliminates scattered hardcodes.
  */
 
+import { PUBLIC_ADDRESS, publicEmail } from "./business-identity";
 import { BundleCardStyle } from "./store-types";
 
 export const DEFAULT_SECTION_ORDER = [
@@ -63,13 +64,13 @@ export const DEFAULT_SETTINGS = {
   site_tagline: "Deep-Level Exam Analysis & Pattern-Based Premium Notes",
   currency: "INR",
   whatsapp_support_number: process.env.DEFAULT_WHATSAPP_NUMBER || "917852004401",
-  gmail_support_email: process.env.DEFAULT_SUPPORT_EMAIL || "hello@arkado.store",
+  gmail_support_email: publicEmail(process.env.DEFAULT_SUPPORT_EMAIL),
 
   contact: {
     phone: process.env.DEFAULT_SUPPORT_PHONE || "+91 7852004401",
     whatsapp_number: process.env.DEFAULT_WHATSAPP_NUMBER || "917852004401",
-    email: process.env.DEFAULT_SUPPORT_EMAIL || "hello@arkado.store",
-    address: "Dhadhriya Banirotan, Churu, Rajasthan - 331001",
+    email: publicEmail(process.env.DEFAULT_SUPPORT_EMAIL),
+    address: PUBLIC_ADDRESS,
     support_hours: "10:00 AM - 9:00 PM (All 7 Days)",
   },
 
@@ -77,7 +78,7 @@ export const DEFAULT_SETTINGS = {
     whatsapp_url: `https://wa.me/${process.env.DEFAULT_WHATSAPP_NUMBER || "917852004401"}`,
     instagram_url: "https://instagram.com/",
     facebook_url: "https://facebook.com/",
-    gmail_url: `mailto:${process.env.DEFAULT_SUPPORT_EMAIL || "hello@arkado.store"}`,
+    gmail_url: `mailto:${publicEmail(process.env.DEFAULT_SUPPORT_EMAIL)}`,
     share_enabled: true,
   },
 

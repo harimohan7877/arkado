@@ -6,6 +6,7 @@ import { WhatsappIcon } from "@/components/icons";
 export interface Order {
   id: string;
   order_id: string;
+  testArchived?: boolean;
   muse_ack_at?: string;
   utm_source?: string;
   db_id?: string;
@@ -46,7 +47,10 @@ interface OrdersTabProps {
 }
 export type OrderSubTab = "pending" | "link_pending" | "approved" | "failed" | "all";
 export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], initialTab = "pending" }: OrdersTabProps) {
-  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [records, setOrders] = useState<Order[]>(initialOrders);
+  const orders=records.filter(o=>!o.testArchived);
+  const archived=records.filter(o=>o.testArchived);
+  const [page,setPage]=useState(1);
   const [loading, setLoading] = useState(true);
   const [available,setAvailable] = useState(false);
   const [search, setSearch] = useState("");
@@ -60,6 +64,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
   }, []);
   const switchTab = (tab: OrderSubTab) => {
     setSearch("");
+    setPage(1);
     setActiveTab(tab);
   };
 
@@ -309,6 +314,23 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
       );
     })
     .sort((a,b)=>activeTab==="link_pending"?oldestFirst(a,b):oldestFirst(b,a));
+  const pages=Math.max(1,Math.ceil(filteredOrders.length/25));
+  const current=Math.min(page,pages);
+  const visible=filteredOrders.slice((current-1)*25,current*25);
+  const eligible=visible.filter(o=>o.delivery_status==="pending" && !o.transaction_id &&
+    ["pending","failed"].includes(o.payment_status) && /^ARK-\d{4}-[A-Z0-9]{8}$/.test(o.order_id));
+  async function moveTests(rows:Order[], action:"archive"|"restore") {
+    if (!rows.length || !window.confirm((action==="archive"?"Archive only your unpaid test orders?":"Restore to active orders?")+"\n"+rows.map(o=>o.order_id).join("\n"))) return;
+    setLoading(true);
+    try {
+      const response=await fetch("/api/admin/orders/test-archive",{method:"POST",headers:{...getAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({action,ids:rows.map(o=>o.order_id)})});
+      if(!response.ok) throw Error();
+      const result=await response.json();
+      await fetchOrders();
+      setMessage({type:result.skipped?"error":"success",text:"Updated "+result.changed+" · Skipped "+result.skipped});
+    } catch {setMessage({type:"error",text:"Could not confirm update. Refresh orders."});}
+    finally {setLoading(false);}
+  }
   if (!available) return <div role="status" className="rounded-xl bg-white p-6">{loading?"ऑर्डर लोड हो रहे हैं…":"लाइव ऑर्डर उपलब्ध नहीं हैं।"} {!loading&&<button onClick={fetchOrders} className="min-h-11 underline">फिर जाँचें</button>}</div>;
   const stats = {
     total: orders.length,
@@ -509,7 +531,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
             type="text"
             aria-label="Search orders" placeholder="Order ID, नाम, फोन या Txn ID"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setPage(1);setSearch(e.target.value)}}
             className="w-full pl-3 pr-8 py-1.5 rounded-xl border border-stone-300 bg-stone-50 text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none text-xs"
           />
           {search && (
@@ -522,6 +544,20 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
           )}
         </div>
       </div>
+      <details className="mb-3 rounded-xl border border-stone-200 bg-white p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">Manage test orders · {archived.length} archived</summary>
+        <p className="my-2">Archive only known tests. Payments and recovery stay active. Paid orders return automatically.</p>
+        {eligible.length>1 && <button disabled={loading} className="min-h-11 font-bold text-amber-900" onClick={()=>moveTests(eligible,"archive")}>Archive all eligible on this page ({eligible.length})</button>}
+        {[...eligible,...archived].map(o=><div key={o.order_id} className="flex flex-wrap items-center justify-between gap-2 border-t py-1">
+          <span>{o.order_id} · ₹{o.amount} · {o.payment_status}</span>
+          <button disabled={loading} className="min-h-11 px-3 font-semibold underline" onClick={()=>moveTests([o],o.testArchived?"restore":"archive")}>{o.testArchived?"Restore":"Archive as test"}</button>
+        </div>)}
+      </details>
+      {pages>1 && <nav aria-label="Order pages" className="flex items-center justify-center gap-4">
+        <button className="min-h-11" disabled={current===1} onClick={()=>setPage(current-1)}>Previous</button>
+        {current} / {pages}
+        <button className="min-h-11" disabled={current===pages} onClick={()=>setPage(current+1)}>Next</button>
+      </nav>}
       {/* Excel-Style Dense Table for Desktop */}
       <div className="hidden lg:block bg-white border border-stone-200 rounded-2xl shadow-xs overflow-hidden">
         {filteredOrders.length === 0 ? (
@@ -560,7 +596,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-200 font-medium text-stone-800">
-                {filteredOrders.map((order, idx) => {
+                {visible.map((order, idx) => {
                   const phoneDigits = (order.customer_phone || order.phone || "").replace(/\D/g, "").slice(-10);
                   const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
                   const isFailed = order.payment_status === "failed";
@@ -754,7 +790,7 @@ export default function OrdersTab({ getAuthHeaders, orders: initialOrders = [], 
               : "कोई ऑर्डर नहीं मिला।"}
           </div>
         ) : (
-          filteredOrders.map((order) => {
+          visible.map((order) => {
             const isApproved = order.payment_status === "paid" && order.delivery_status === "delivered";
             const isFailed = order.payment_status === "failed";
             const isLinkPending = order.payment_status === "paid" && order.delivery_status === "pending_link";

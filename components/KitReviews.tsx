@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { recentRating, reviewInput } from "@/lib/kit-reviews";
 import { supabase } from "@/lib/supabase";
 
 type Review = {rating:number;body:string;created_at:string};
@@ -14,6 +15,7 @@ export default function KitReviews({kitId}:{kitId:string}) {
   const [sending,setSending] = useState(false);
   const [message,setMessage] = useState("");
   const [writing,setWriting] = useState(false);
+  const summary = recentRating(rows ?? []);
   async function load() {
     setLoading(true);
     setFailed(false);
@@ -26,6 +28,11 @@ export default function KitReviews({kitId}:{kitId:string}) {
   }
 
   async function submit(form: FormData) {
+    const input = reviewInput({
+      kit:kitId, order:String(form.get("order")).trim().toUpperCase(),
+      rating:Number(form.get("rating")), body:form.get("body"),
+    });
+    if (!input) return setMessage("Check the order ID and keep personal details, order numbers and links out of the review.");
     setSending(true);
     setMessage("");
     try {
@@ -33,8 +40,7 @@ export default function KitReviews({kitId}:{kitId:string}) {
       if (!session) return setMessage("Sign in with your purchase email first.");
       const response = await fetch("/api/reviews",{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
-        body:JSON.stringify({kit:kitId,order:String(form.get("order")).trim().toUpperCase(),
-          rating:Number(form.get("rating")),body:form.get("body")}),
+        body:JSON.stringify(input),
       });
       if (response.ok) {
         setWriting(false);
@@ -62,6 +68,9 @@ export default function KitReviews({kitId}:{kitId:string}) {
       <button className={button} onClick={()=>setWriting(!writing)} aria-expanded={writing}>{writing ? "Cancel" : "Write a review"}</button>
     </div>
     {rows?.length===0 && <p>No published reviews yet.</p>}
+    {summary && <p className="text-sm text-stone-700">
+      <strong>{summary.average}/5</strong> · Based on the latest {summary.count} published {summary.count === 1 ? "review" : "reviews"}
+    </p>}
     {rows?.map((row,i)=><article key={i} className="border-t border-stone-100 pt-3">
       <p className="text-sm font-bold text-amber-900">{row.rating}/5 · Verified buyer</p>
       <p className="mt-1 break-words">{row.body}</p>

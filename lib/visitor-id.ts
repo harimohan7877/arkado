@@ -1,3 +1,5 @@
+import { landingTag, parseTag } from "./campaign-tag";
+
 /**
  * Anonymous visitor/session IDs for ORDER ATTRIBUTION only (Phase E).
  *
@@ -14,8 +16,14 @@ const SESSION_KEY = "arkado-session";
 const UTM_KEY = "arkado-utm";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
+function optedOut() {
+  return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true ||
+    navigator.doNotTrack === "1";
+}
+
 export function getVisitorId(): string {
   try {
+    if (optedOut()) return "anon";
     let id = localStorage.getItem(VISITOR_KEY);
     if (!id) {
       id = crypto.randomUUID();
@@ -29,6 +37,7 @@ export function getVisitorId(): string {
 
 export function getSessionId(): string {
   try {
+    if (optedOut()) return "anon";
     const now = Date.now();
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (raw) {
@@ -49,9 +58,17 @@ export function getSessionId(): string {
 
 export function getUtmSource(): string {
   try {
+    if (optedOut()) {
+      sessionStorage.removeItem(UTM_KEY);
+      return "";
+    }
     const existing = sessionStorage.getItem(UTM_KEY);
-    if (existing) return existing;
-    const utm = new URLSearchParams(window.location.search).get("utm_source") || "";
+    if (existing) {
+      const { source, campaign } = parseTag(existing);
+      if (source === "Other tagged" || source === "Unattributed") return "other";
+      return campaign ? source + ":" + campaign : source;
+    }
+    const utm = landingTag(window.location.search);
     if (utm) sessionStorage.setItem(UTM_KEY, utm);
     return utm;
   } catch {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { purchased, reviewInput } from "@/lib/kit-reviews";
+import { purchased, recentRating, reviewInput } from "@/lib/kit-reviews";
 
 const user = {id:"buyer",email:"buyer@example.org"};
 const paid = {customer_email:user.email, payment_status:"paid", delivery_status:"delivered",product_id:"kit"};
@@ -24,4 +24,16 @@ it("allows honest low ratings, rejects malformed reviews and strips extra fields
     {body:"message user@example.org"},{body:"call 1234567890"},{kit:""},{order:"bad"}]){
     expect(reviewInput({...input,...override})).toBeUndefined();
   }
+});
+
+it("keeps order IDs, formatted phones and disguised email addresses out of public text",()=>{
+  const fields = {kit:"kit",order:"ARK-2026-ABCDEFGH",rating:3};
+  for (const body of ["My order ark-2026-abcdefgh","Call (123) 456.7890","फोन १२३४५६७८९०","Help me＠example.org"]) {
+    expect(reviewInput({...fields, body})).toBeUndefined();
+  }
+  expect(reviewInput({...fields,body:"500 MCQs in 10 tests."})).toBeDefined();
+});
+it("summarizes only the published sample supplied, including low scores",()=>{
+  expect(recentRating([])).toBeNull();
+  expect(recentRating([{rating:1},{rating:4},{rating:5}])).toEqual({average:"3.3",count:3});
 });

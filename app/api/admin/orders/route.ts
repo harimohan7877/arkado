@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
     return {
       id: (o.razorpay_order_id || o.id || o.order_id || "") as string,
       order_id: (o.razorpay_order_id || o.order_id || o.id || "") as string,
+      testArchived: o.testArchived === true,
       db_id: (o.db_id || o.id || "") as string,
       customer_name: (o.customer_name || o.name || "Customer") as string,
       name: (o.customer_name || o.name || "Customer") as string,

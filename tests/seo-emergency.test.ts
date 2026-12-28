@@ -44,3 +44,13 @@ describe("public ISR and SEO", () => {
     }
   });
 });
+
+it("keeps compact product names distinct for the full offline kit inventory",async()=>{
+  const {savedKits}=await import("@/lib/catalog-snapshot");
+  const {kitMetadata}=await import("@/lib/kit-metadata");
+  const kits=await savedKits();
+  expect(kits.length).toBeGreaterThanOrEqual(4702);
+  const names=kits.map(kit=>structuredName(kit.title.length>150 ? kitMetadata(kit).title : kit.title).normalize().toLowerCase());
+  expect(new Set(names).size).toBe(kits.length);
+  expect(Math.max(...names.map(n=>n.length))).toBeLessThanOrEqual(150);
+});

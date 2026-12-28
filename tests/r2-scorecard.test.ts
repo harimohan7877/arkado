@@ -49,3 +49,19 @@ it("matches every indexed R2 result to the correct catalog records",async()=>{
   }
   console.log("R2 scorecards",r2Practice.length,"average extra HTML bytes",Math.round(overhead/r2Practice.length));
 },30000);
+
+it("carries only allowed CBT campaign tags to paid links and respects privacy signals",async()=>{
+  const {runInNewContext}=await import("node:vm");
+  const {tagResultLinks}=await import("@/lib/free-mocks/scorecard");
+  function run(hash:string,navigator={}) {
+    const a={search:""};
+    const document={querySelectorAll:(selector:string)=>selector==='#arkado-next a[href^="/course/"]'?[a]:[]};
+    runInNewContext(tagResultLinks,{location:{hash},navigator,URLSearchParams,document});
+    return a.search;
+  }
+  const tag="#utm_source=youtube&utm_campaign=video_1&phone=000";
+  expect(run(tag)).toBe("utm_source=youtube&utm_medium=social&utm_campaign=video_1");
+  expect(run(tag,{doNotTrack:"1"})).toBe("");
+  expect(run(tag,{globalPrivacyControl:true})).toBe("");
+  expect(run("#utm_source=youtube&utm_campaign=a%40b.com")).toBe("");
+});

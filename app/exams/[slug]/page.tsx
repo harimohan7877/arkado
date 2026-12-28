@@ -2,8 +2,9 @@ import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
-import { practiceForExam, publicSample } from "@/lib/practice-links";
+import { practiceForExam } from "@/lib/practice-links";
 import { checkedPractice } from "@/lib/free-mocks/r2-index";
+import { examSamples } from "@/lib/exam-samples";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { permanentRedirect, notFound } from "next/navigation";
@@ -106,11 +107,7 @@ export default async function ExamPage({ params }: PageProps) {
   const examId = String(exam.id);
   const practice = checkedPractice.find((sample) => sample.exams.includes(examId));
   const nativePractice = practiceForExam(examId);
-  const samples = new Map<string, string>();
-  for (const kit of courses) {
-    const url = publicSample(kit);
-    if (url && !samples.has(url)) samples.set(url, kitLabel(kit.title));
-  }
+  const samples = examSamples(examId, courses);
   const practiceHref = nativePractice ?? (practice
     ? `/free-mock-tests?${new URLSearchParams({ q: practice.title })}#kit-demos` : undefined);
   // Close the loop within a category so every exam has incoming links.
@@ -211,11 +208,20 @@ export default async function ExamPage({ params }: PageProps) {
                     "Study material for this exam is being prepared."
                   )}
                 </p>
-                {practiceHref && (
-                  <Link href={practiceHref} prefetch={false}
-                    className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-amber-300 px-4 text-sm font-bold text-stone-950 hover:bg-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-300">
-                    Free Practice{nativePractice ? " · 20 questions" : ""}
-                  </Link>
+                {(practiceHref || samples.length > 0) && (
+                  <div className="mt-4 flex flex-wrap gap-2 text-sm font-bold">
+                    {practiceHref && (
+                      <Link href={practiceHref} prefetch={false}
+                        className="inline-flex min-h-11 items-center rounded-xl bg-amber-300 px-4 text-stone-950 hover:bg-amber-200 active:scale-[.98]">
+                        Free Practice{nativePractice ? " · 20 questions" : ""}
+                      </Link>
+                    )}
+                    {samples.length > 0 && (
+                      <a href="#free-pdfs" className="inline-flex min-h-11 items-center rounded-xl border border-stone-400 px-4 text-white hover:bg-white/10 active:scale-[.98]">
+                        Free sample PDFs ({samples.length}) ↓
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -224,18 +230,24 @@ export default async function ExamPage({ params }: PageProps) {
 
         {/* COURSES */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          {samples.size > 0 && (
-            <details className="mb-4 rounded-xl border border-stone-200 bg-white px-5">
-              <summary className="cursor-pointer py-4 font-bold text-amber-900">Free sample PDFs ({samples.size})</summary>
-              <ul className="divide-y divide-stone-100 pb-3">
-                {Array.from(samples, ([url, title]) => (
-                  <li key={url}><a href={url} target="_blank" rel="noopener noreferrer"
-                    className="block py-3 text-sm font-medium text-stone-800 hover:underline">{title} ↗</a></li>
-                ))}
+          {samples.length > 0 && (
+            <section id="free-pdfs" aria-labelledby="pdf-heading"
+              className="mb-5 scroll-mt-36 rounded-xl border border-stone-200 bg-white px-4 py-3">
+              <h2 id="pdf-heading" className="font-bold text-stone-900">Free sample PDFs ({samples.length})</h2>
+              <ul className="grid gap-x-6 sm:grid-cols-2">
+                {samples.slice(0, 2).map((row, index) => sampleRow(row, exam.name, index + 1))}
               </ul>
-            </details>
+              {samples.length > 2 && (
+                <details>
+                  <summary className="cursor-pointer py-3 text-sm font-bold text-amber-900 hover:underline active:opacity-80">
+                    More PDFs ({samples.length - 2})
+                  </summary>
+                  <ul className="grid gap-x-6 sm:grid-cols-2">{samples.slice(2).map((row, index) => sampleRow(row, exam.name, index + 3))}</ul>
+                </details>
+              )}
+            </section>
           )}
-          <KitBuilder kits={courses} />
+          <div id="study-kits" className="scroll-mt-36"><KitBuilder kits={courses} /></div>
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <h2 className="text-base font-bold text-stone-800">Courses coming soon</h2>
@@ -319,5 +331,28 @@ export default async function ExamPage({ params }: PageProps) {
 
       <Footer />
     </div>
+  );
+}
+
+function sampleRow(row: ReturnType<typeof examSamples>[number], examName: string, number: number) {
+  const { url, kitHref } = row;
+  const title = row.title || `${examName} · Sample ${number}`;
+  return (
+    <li key={url} className="flex items-center gap-3 border-b border-stone-100 text-sm">
+      <a href={url} target="_blank" rel="noopener noreferrer"
+        className="min-w-0 flex-1 break-words py-3 font-medium text-stone-800 hover:underline active:opacity-75">
+        {title} <span className="whitespace-nowrap text-amber-900">PDF ↗</span>
+      </a>
+      {!row.title ? (
+        <a href="#study-kits" className="shrink-0 py-3 font-semibold text-amber-900 hover:underline active:opacity-75">
+          View kits ↓
+        </a>
+      ) : kitHref && (
+        <Link href={kitHref} prefetch={false} aria-label={`View kit: ${title}`}
+          className="shrink-0 py-3 font-semibold text-amber-900 hover:underline active:opacity-75">
+          View kit →
+        </Link>
+      )}
+    </li>
   );
 }

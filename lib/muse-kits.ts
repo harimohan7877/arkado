@@ -6,6 +6,7 @@ export const merchantPattern = /^ARK-[0-9]{4}-[A-Z0-9]{8}$/;
 export const drivePattern =
   /^https:\/\/drive\.google\.com\/(?:file\/d\/[\w-]{10,}(?:\/view)?|drive\/(?:u\/\d+\/)?folders\/[\w-]{10,})\/?(?:\?(?:usp=[\w-]+|resourcekey=[\w-]+)(?:&(?:usp=[\w-]+|resourcekey=[\w-]+))?)?$/;
 export function museToken() {
+  if (process.env.MUSE_DISABLED === "1") return null;
   const key = process.env.MUSE_API_TOKEN;
   return key && /^[A-Za-z0-9_-]{43,128}$/.test(key) && process.env.VERCEL_ENV === "production"
     ? key

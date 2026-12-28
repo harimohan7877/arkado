@@ -1,3 +1,4 @@
+import { archivedTest } from "./test-archive";
 import { normalizeIdentity } from "./business-identity";
 import { capPageLifetime } from "./page-lifetime";
 import {savedKits, syncSnapshot} from "./catalog-snapshot";
@@ -617,23 +618,25 @@ export async function readKitTitles(ids: string[]): Promise<Map<string, string>>
   return titles;
 }
 
-async function readCompleteAdminOrders(summary: boolean) {
+async function readCompleteAdminOrders(summary: boolean, legacy = false): Promise<{data: Record<string, any>[] | null; error: unknown}> {
   const orders: Record<string, unknown>[] = [];
   const pageSize = 250;
   const signal = AbortSignal.timeout(6000);
   // PostgREST aliases keep the indexed storage names compatible with PhonePe.
-  // The summary never needs the gateway transaction ID or delivery links.
+  // The summary checks for late transaction IDs before hiding tests.
   const columns = summary
-    ? "id,merchant_order_id:razorpay_order_id,customer_name,amount,payment_status,delivery_status,created_at"
+    ? "id,merchant_order_id:razorpay_order_id,customer_name,amount,payment_status,delivery_status,created_at,test_archived_at,razorpay_payment_id"
     : "*";
   let cursor: string | undefined;
   for (;;) {
     const query = supabaseAdmin.from("marketplace_orders")
-      .select(columns)
+      .select(legacy ? columns.replace(",test_archived_at","") : columns)
       .order("id", { ascending: true }).limit(pageSize)
       .abortSignal(signal).retry(false);
     if (cursor) query.gt("id", cursor);
     const { data, error } = await query;
+    if(summary && !legacy && error?.code==="42703" && error.message.includes("test_archived_at"))
+      return readCompleteAdminOrders(true,true);
     if (error || !data) return { data: null, error };
     const page = data as unknown as Record<string, unknown>[];
     orders.push(...page);
@@ -761,7 +764,7 @@ export async function getStoreData<T>(
 
       if (!oErr && Array.isArray(dbOrders)) {
         const explicitNotes = new Set<string>();
-        const orders = dbOrders.map((d: Record<string, any>) => {
+        let orders = dbOrders.map((d: Record<string, any>) => {
           const merchantOrderId = d.razorpay_order_id || (options?.adminOrderView && d.merchant_order_id) || d.id;
           if (typeof d.admin_note === "string") explicitNotes.add(String(merchantOrderId));
           const gatewayTransactionId = d.razorpay_payment_id || (options?.adminOrderView && d.gateway_transaction_id);
@@ -769,6 +772,7 @@ export async function getStoreData<T>(
             id: merchantOrderId,
             order_id: merchantOrderId,
             db_id: d.id,
+            ...(options?.adminOrderView && archivedTest(d) ? {testArchived:true} : {}),
             ...(options?.adminOrderView === "list" && d.muse_ack_at ? { muse_ack_at: d.muse_ack_at } : {}),
             name: d.customer_name || "Customer",
             customer_name: d.customer_name || "Customer",
@@ -876,6 +880,7 @@ export async function getStoreData<T>(
           }
         } catch { /* backup merge is best-effort */ }
 
+        if (options?.adminOrderView === "summary") orders = orders.filter(o=>!o.testArchived);
         remember(orders, "primary");
         return orders as unknown as T;
       }

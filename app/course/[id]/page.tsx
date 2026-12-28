@@ -101,7 +101,7 @@ export default async function CoursePage({ params }: PageProps) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: course.title,
+    name: course.title.length > 150 ? kitMetadata(course).title : course.title,
     description: toMetaDescription(
       course.meta_description?.trim() || course.short_description || course.title,
       300

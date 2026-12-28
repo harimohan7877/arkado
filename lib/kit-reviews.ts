@@ -8,7 +8,10 @@ export function reviewInput(data: unknown) {
       typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5 ||
       typeof body !== "string") return;
   const text = body.trim();
-  if (text.length < 10 || text.length > 500 || /@|https?:|www\.|(?:\d[\s-]*){10}/i.test(text)) return;
+  if (text.length < 10 || text.length > 500) return;
+  // Screen common contact details and order IDs before moderation, including pasted formatted digits.
+  const screened = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  if (/@|https?:|www\.|ARK-\d{4}-[A-Z0-9]{8}|(?:\p{Nd}[\s().-]*){10}/iu.test(screened)) return;
   return {kit, order, rating, body:text};
 }
 
@@ -24,4 +27,11 @@ export function purchased(order: Purchase, user: {id: string; email?: string}, k
   return order.items.some(item => Array.isArray(item?.bundle_items) && item.bundle_items.length
     ? item.bundle_items.some((child: {id?:string}) => child?.id === kit)
     : item?.id === kit);
+}
+
+// The public endpoint returns up to ten recent reviews, never the all-time count.
+export function recentRating(rows: ReadonlyArray<{rating:number}>) {
+  if (!rows.length) return null;
+  const total = rows.reduce((sum, row) => sum + row.rating, 0);
+  return {average: (total / rows.length).toFixed(1), count: rows.length};
 }

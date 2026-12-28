@@ -28,6 +28,17 @@ function escapeText(text:string) {
   return text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 }
 
+// Runs inside the existing sandbox. No cookies, pixel, storage or requests.
+// Never copy arbitrary hashes, question data or campaign codes to WhatsApp.
+export const tagResultLinks = `(function(){
+  if(navigator.globalPrivacyControl || navigator.doNotTrack==="1") return;
+  const params=new URLSearchParams(location.hash.slice(1));
+  const source=params.get("utm_source"), code=params.get("utm_campaign");
+  if(!["instagram","youtube","facebook","whatsapp"].includes(source)||!code||!/^[a-z0-9_-]{1,64}$/i.test(code)) return;
+  const tag=new URLSearchParams({utm_source:source,utm_medium:"social",utm_campaign:code});
+  document.querySelectorAll('#arkado-next a[href^="/course/"]').forEach(a=>a.search=tag.toString());
+})();`;
+
 export function addScorecard(html:string,entry:Entry,kits:Kit[],settings:Options) {
   const marker = /<button\b[^>]*\bid="btnReview"[^>]*>[^<]*<\/button>/;
   if (!marker.test(html) || html.includes('id="arkado-next"')) return html;
@@ -43,7 +54,7 @@ export function addScorecard(html:string,entry:Entry,kits:Kit[],settings:Options
   const block = `<section id="arkado-next">
     ${links.length ? `<h3>Paid study kits · ${escapeText(entry.title)}</h3><p>Open a kit for details and current pricing.</p>${links.slice(0,3).join("")}${extra}` : ""}
     ${whatsapp ? `<a class="ark-join" href="${escapeText(whatsapp)}" target="_blank" rel="noopener noreferrer">${community?"Join WhatsApp Community":"Follow WhatsApp exam updates"} ↗</a>` : ""}
-  </section>`;
+  </section><script>${tagResultLinks}</script>`;
   return html.replace("</head>",`<style>
   #arkado-next{margin-top:16px;border-top:1px solid #ded9d3;padding-top:14px;text-align:left;overflow-wrap:anywhere}
   #arkado-next h3{font-size:16px;line-height:1.4;color:#292524;margin:0}

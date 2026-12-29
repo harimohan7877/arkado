@@ -1,4 +1,4 @@
-// Offline only. Run: node_modules/.bin/vite-node scripts/catalog-health.ts [saved-sitemap.xml]
+// Offline only. Run: node_modules/.bin/vite-node scripts/catalog-health.ts [saved-sitemap.xml] [public-catalog.json]
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {examSamples} from "../lib/exam-samples";
@@ -8,7 +8,8 @@ import {campaignLink} from "../lib/campaigns";
 import files from "../data/r2-practice.json";
 import type {StudyKit} from "../lib/store-types";
 
-const kits:StudyKit[] = JSON.parse(gunzipSync(readFileSync("data/public-kits.json.gz")).toString());
+const kits:StudyKit[] = JSON.parse(process.argv[3] ? readFileSync(process.argv[3],"utf8") : gunzipSync(readFileSync("data/public-kits.json.gz")).toString());
+if (!Array.isArray(kits) || !kits.length) throw Error("Expected a non-empty public catalog");
 const exams = new Map<string,StudyKit[]>();
 const issues: Record<string,string[]> = {};
 function flag(reason:string,id:string) { (issues[reason] ??= []).push(id); }

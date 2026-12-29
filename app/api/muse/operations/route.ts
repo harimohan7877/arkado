@@ -1,3 +1,4 @@
+import { museAllowed } from "@/lib/muse-access";
 import { timingSafeEqual } from "node:crypto";
 import { savedKits } from "@/lib/catalog-snapshot";
 import { museToken } from "@/lib/muse-kits";
@@ -18,11 +19,10 @@ export async function GET(req:Request) {
     return reply(401,{error:"Unauthorized"});
   const params=new URL(req.url).searchParams;
   const view=params.get("view")??"catalog";
-  if(!["catalog","queue","sales"].includes(view) ||
-    !process.env.MUSE_READ_SCOPES?.split(",").map(s=>s.trim()).includes(view))
-    return reply(403,{error:"Scope disabled"});
   if(Date.now()>=until){until=Date.now()+60000;calls=0;}
   if(++calls>20) return reply(429,{error:"Slow down"});
+  if ((view !== "catalog" && view !== "queue" && view !== "sales") || !await museAllowed(view))
+    return reply(403,{error:"Scope disabled"});
   const page=Number(params.get("page")??1);
   const q=(params.get("q")??"").trim().toLowerCase();
   if(!Number.isInteger(page)||page<1||page>2000||q.length>80) return reply(400,{error:"Invalid filters"});

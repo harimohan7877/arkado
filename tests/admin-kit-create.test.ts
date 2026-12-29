@@ -113,3 +113,19 @@ it("keeps the duplicate-slug guard on a slug rename", async () => {
   expect((await PUT(request, {params:Promise.resolve({id:"existing"})})).status).toBe(409);
   expect(saveCatalogueCourse).not.toHaveBeenCalled();
 });
+
+it("checks active new kit fields before reading the catalog or uploading assets", async () => {
+  const body = form();
+  body.set("is_active","true");
+  expect((await send(body)).status).toBe(400);
+  body.set("exam_id","5001");
+  body.set("drive_url","https://drive.google.com/file/d/AbCd12/view");
+  body.set("sample_pdf_url","https://drive.google.com/open?id=AbCd12");
+  expect((await send(body)).status).toBe(400);
+  expect(getStoreData).not.toHaveBeenCalled();
+  expect(saveUploadedHtmlFile).not.toHaveBeenCalled();
+  body.delete("drive_url");
+  vi.mocked(saveUploadedHtmlFile).mockResolvedValueOnce("/mock-tests/new.html");
+  expect((await send(body)).status).toBe(201);
+  expect(getStoreData).toHaveBeenCalledTimes(1);
+});

@@ -61,8 +61,8 @@ describe("public catalog reads", () => {
       .mockResolvedValueOnce({ error: { code: "402" } });
 
     const saved = await getPublicCatalog();
-    expect(saved).toHaveLength(4702);
-    expect(new Set(saved.map(row=>row.id)).size).toBe(4702);
+    expect(saved).toHaveLength(4795);
+    expect(new Set(saved.map(row=>row.id)).size).toBe(4795);
     expect(saved.every(row=>row.is_active && !row.drive_url && !row.file_url)).toBe(true);
     const { isFallbackCatalog } = await import("@/lib/store-data");
     expect(isFallbackCatalog(await getPublicCatalog())).toBe(true);
@@ -158,7 +158,7 @@ it("falls back to the full reviewed snapshot if live count metadata is missing",
   db.range.mockResolvedValueOnce({ count: null, data: [{ id: "partial" }] });
   const rows = await getPublicCatalog();
   expect(isFallbackCatalog(rows)).toBe(true);
-  expect(rows).toHaveLength(4702);
+  expect(rows).toHaveLength(4795);
 });
 
 it("serves the last good rows on a transport failure without retrying or tainting the original", async () => {

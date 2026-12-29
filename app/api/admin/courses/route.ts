@@ -1,3 +1,4 @@
+import {publishError} from "@/lib/publish-guard";
 import { prepareRecovery } from "@/lib/catalog-snapshot";
 import { refreshRecoveredCatalogue } from "@/lib/store-data";
 import { paperCbtKey } from "@/lib/free-mocks/papers";
@@ -97,6 +98,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (data.is_active === true) {
+      const error = publishError(data);
+      if (error) return NextResponse.json({error}, {status:400});
+    }
     const courses = await readCourses();
     if (!courses) return NextResponse.json({ error: "Live kits unavailable. Please retry." }, { status: 503 });
     const slug = String(data.slug || data.title || "").trim().toLowerCase().replace(/\s+/g, "-");

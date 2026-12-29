@@ -10,6 +10,8 @@ import CoursesTab from "@/components/admin/CoursesTab";
 import {queueAge,type CourseIssue} from "@/lib/admin-queue";
 import OrdersTab, { type OrderSubTab } from "@/components/admin/OrdersTab";
 import SecurityTab from "@/components/admin/SecurityTab";
+import MuseAccess from "@/components/admin/MuseAccess";
+import MuseDraftList from "@/components/admin/MuseDraftList";
 import ReviewsTab from "@/components/admin/ReviewsTab";
 import SettingsTab from "@/components/admin/SettingsTab";
 import SectionsTab from "@/components/admin/SectionsTab";
@@ -205,7 +207,7 @@ export default function AdminDashboardPage() {
         {activeTab === "sections" && <SectionsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "exams" && <ExamsTab getAuthHeaders={getAuthHeaders} />}
         {activeTab === "courses" && <CoursesTab initialIssue={issue} getAuthHeaders={getAuthHeaders} />}
-        {activeTab === "security" && <SecurityTab />}
+        {activeTab === "security" && <><SecurityTab /><MuseAccess /><MuseDraftList /></>}
         {activeTab === "reviews" && <ReviewsTab />}
         {activeTab === "settings" && <SettingsTab getAuthHeaders={getAuthHeaders} />}
 

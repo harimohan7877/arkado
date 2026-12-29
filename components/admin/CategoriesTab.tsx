@@ -1,5 +1,7 @@
 "use client";
 
+import {confirmNewKit} from "@/lib/publish-guard";
+
 import { useState, useEffect, useMemo, useTransition, useRef } from "react";
 
 // ==========================================
@@ -546,6 +548,8 @@ export default function CategoriesTab({ getAuthHeaders }: CategoriesTabProps) {
   const handleSaveKit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!currentExam) return;
+    if (!editingKitId && kitFormData.is_active &&
+      !confirmNewKit({...kitFormData, exam_id: currentExam.id}, courses)) return;
     setSavingKit(true);
     try {
       const isEdit = !!editingKitId;

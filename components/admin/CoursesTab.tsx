@@ -1,5 +1,7 @@
 "use client";
 
+import {confirmNewKit} from "@/lib/publish-guard";
+
 import {hasIssue,issueNames,type CourseIssue} from "@/lib/admin-queue";
 import {publicMockPath} from "@/lib/free-mocks/library";
 import { useState, useEffect, startTransition, useMemo } from "react";
@@ -286,6 +288,9 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingCourse && formData.is_active && !confirmNewKit(formData, courses, {
+      cover: !!coverFile?.size, demo: !!mockHtmlFile?.size,
+    })) return;
     setSaving(true);
     setMessage(null);
     try {

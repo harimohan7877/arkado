@@ -1,3 +1,4 @@
+import { museAllowed } from "@/lib/muse-access";
 import { timingSafeEqual } from "node:crypto";
 import {
   museToken,
@@ -46,6 +47,7 @@ async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!valid) return reply(401, { error: "Unauthorized" });
   const { id } = await ctx.params;
   if (!merchantPattern.test(id)) return reply(400, { error: "Invalid order ID" });
+  if (!await museAllowed("orders")) return reply(403,{error:"Scope disabled"});
   let input;
   if (req.method !== "GET") {
     if (

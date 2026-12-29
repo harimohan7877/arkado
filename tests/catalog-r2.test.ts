@@ -61,7 +61,7 @@ it("deduplicates snapshot reads and retains the last good copy on failure",async
   send.mockResolvedValueOnce(response("extra"));
   const [a,b]=await Promise.all([savedKits(),savedKits()]);
   expect(a).toBe(b);
-  expect(a).toHaveLength(4703);
+  expect(a).toHaveLength(4796);
   expect(send).toHaveBeenCalledTimes(1);
   send.mockRejectedValue(failure("TimeoutError"));
   await syncSnapshot([row]);
@@ -73,7 +73,7 @@ it("blocks the public uploads bucket and defaults to off",async()=>{
   await expect(publish([row])).rejects.toThrow("configuration");
   vi.stubEnv("ARKADO_CATALOG_R2","");
   await syncSnapshot([row]);
-  expect(await savedKits()).toHaveLength(4702);
+  expect(await savedKits()).toHaveLength(4795);
   expect(send).not.toHaveBeenCalled();
 });
 

@@ -14,11 +14,13 @@ export default function PracticeList({
   settings,
   compact = false,
   exam = "",
+  favourites = [],
 }: {
   mocks: Practice[];
   settings: Settings | null;
   compact?: boolean;
   exam?: string;
+  favourites?: string[];
 }) {
   const [filter, setFilter] = useState("all");
   const [group, setGroup] = useState("");
@@ -74,12 +76,19 @@ export default function PracticeList({
           ).values(),
         ].slice(0, 2)
       : [];
+  const completed = new Set(mocks.filter(m => progress[m.id]?.score).map(m => m.id));
   const entries = compact
-    ? recommend(mocks, exam, active, group).slice(0, 3 - papers.length)
+    ? recommend(mocks, exam, active, group, favourites, completed).slice(0, 3 - papers.length)
     : mocks.filter(
         (m) =>
           filter === "all" || (filter === "done" ? !!progress[m.id]?.score : !progress[m.id]?.score)
       );
+  const latest = compact && !group && settings?.homepage?.discovery_hero?.personal !== false
+    ? mocks.flatMap(m => {
+        const score = progress[m.id]?.score;
+        return score && Number.isFinite(score.date) ? [{m, score}] : [];
+      }).sort((a,b) => b.score.date - a.score.date)[0]
+    : undefined;
   const grid = compact ? "lg:grid-cols-3" : "lg:grid-cols-2";
   const card =
     "flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 sm:gap-5 sm:min-h-[265px] shadow-[0_3px_12px_#29160605] transition hover:border-orange-400 hover:shadow-md focus-visible:outline-2 focus-visible:outline-orange-700 sm:p-5";
@@ -116,6 +125,13 @@ export default function PracticeList({
               {copy.view_all_tests} →
             </Link>
           </div>
+          {latest && (
+            <Link href={"/free-mock-tests/"+latest.m.id} prefetch={false}
+              className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-stone-100 px-3 py-2 text-sm hover:bg-orange-50">
+              <span className="min-w-0">{copy.latest_result} · {latest.m.name}</span>
+              <strong className="shrink-0 text-orange-900">{Number(latest.score.score.toFixed(2))}/{latest.score.maximum} →</strong>
+            </Link>
+          )}
           <div className="mt-1 flex gap-1 overflow-x-auto pb-1 sm:mt-5 sm:gap-3">
             {["", ...new Set(mocks.map((m) => m.group))].map((g) => (
               <button
@@ -192,6 +208,9 @@ export default function PracticeList({
             >
               <Link href={"/free-mock-tests/" + m.id} prefetch={false} className={card}>
                 {heading(m.group, m.name)}
+                {compact && !group && !papers.length && i === 0 && !p?.deadline && !score &&
+                  (exam === m.examId || favourites.includes(m.examId) || (!exam && !favourites.length && completed.size > 0)) &&
+                  <span className="text-sm font-semibold text-emerald-800">{copy.next_practice}</span>}
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] min-[380px]:ml-[76px] sm:ml-0 sm:mt-auto sm:text-base text-stone-800">
                   <span className="flex items-center gap-2">
                     <Glyph path="M6 3h8l4 4v14H6ZM14 3v5h4M9 12h6m-6 4h4" />

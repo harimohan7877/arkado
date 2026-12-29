@@ -1,5 +1,6 @@
 "use client";
 
+import { startExamIndex } from "@/lib/admin-exam-index";
 import {confirmNewKit} from "@/lib/publish-guard";
 
 import {hasIssue,issueNames,type CourseIssue} from "@/lib/admin-queue";
@@ -112,6 +113,8 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
   const [filterType, setFilterType] = useState<"all" | "custom" | "synced">("all");
 
   const fetchData = async () => {
+    const indexLoaded = startExamIndex();
+    let loaded: Course[] = [];
     try {
       setLoading(true);
       const [coursesRes, examsRes] = await Promise.all([
@@ -122,11 +125,13 @@ export default function CoursesTab({ getAuthHeaders,initialIssue="all" }: Course
       {
         setKitsUnavailable(false);
         const cData = await coursesRes.json();
-        setCourses(Array.isArray(cData) ? cData : []);
+        loaded = Array.isArray(cData) ? cData : [];
+        setCourses(loaded);
       }
       if (examsRes.ok) {
         const examsData = await examsRes.json();
         const list = Array.isArray(examsData) ? examsData : [];
+        indexLoaded(loaded, list);
         setExams(
           list.map((e: any) => ({
             id: e.id,

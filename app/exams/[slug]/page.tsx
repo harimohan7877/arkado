@@ -3,6 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { practiceForExam } from "@/lib/practice-links";
+import { practiceLaunch } from "@/lib/free-mocks/library";
+import { studentDefaults } from "@/lib/student-ui";
+import ExamNotices from "@/components/ExamNotices";
+import { reviewedCalendar } from "@/lib/calendar-data";
+import { istDate } from "@/lib/exam-calendar";
+import { examNotices } from "@/lib/exam-notices";
 import { checkedPractice } from "@/lib/free-mocks/r2-index";
 import { examSamples } from "@/lib/exam-samples";
 import { kitLabel } from "@/lib/kit-label";
@@ -105,11 +111,19 @@ export default async function ExamPage({ params }: PageProps) {
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))
     : 0;
   const examId = String(exam.id);
-  const practice = checkedPractice.find((sample) => sample.exams.includes(examId));
+  const notices = examNotices(reviewedCalendar, examId, istDate());
   const nativePractice = practiceForExam(examId);
   const samples = examSamples(examId, courses);
-  const practiceHref = nativePractice ?? (practice
-    ? `/free-mock-tests?${new URLSearchParams({ q: practice.title })}#kit-demos` : undefined);
+  // Keep distinct papers selectable (e.g. CTET I and II). Prefer the indexed
+  // R2 version when a legacy demo has the same title. No library search request.
+  const papers = new Map<string, string>();
+  if (!nativePractice) {
+    for (const entry of checkedPractice) {
+      if (entry.exams.includes(examId) && !papers.has(entry.title)) {
+        papers.set(entry.title, practiceLaunch(entry.href));
+      }
+    }
+  }
   // Close the loop within a category so every exam has incoming links.
   const siblings = exams.filter(e => e.category_id === exam.category_id);
   const position = siblings.indexOf(exam);
@@ -154,10 +168,10 @@ export default async function ExamPage({ params }: PageProps) {
 
       <main className="flex-1">
         {/* HERO */}
-        <section className="bg-gradient-to-b from-stone-900 via-stone-900 to-stone-800 text-white py-10 px-4 sm:px-6 lg:px-8 border-b border-stone-800">
+        <section className="bg-stone-900 text-white py-5 sm:py-8 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto space-y-4">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <Link href="/" className="hover:underline text-stone-400">Home</Link>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <Link href="/" prefetch={false} className="hover:underline text-stone-400">Home</Link>
               <span className="text-stone-500">/</span>
               <Link href="/exams" prefetch={false} className="hover:underline text-stone-400">All Exams</Link>
               {exam.category_id && <>
@@ -169,9 +183,9 @@ export default async function ExamPage({ params }: PageProps) {
               <span className="text-stone-500">/</span>
               <span className="text-amber-400 font-bold">{exam.name}</span>
             </div>
-            <div className="flex flex-col md:flex-row md:items-start gap-5">
+            <div className="flex items-start gap-3 sm:gap-5">
               {exam.logo_url && (
-                <div className="size-24 rounded-2xl bg-white p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="size-16 sm:size-24 rounded-2xl bg-white p-1 shrink-0 flex items-center justify-center overflow-hidden">
                   <Image
                     src={exam.logo_url}
                     alt={exam.name}
@@ -182,16 +196,14 @@ export default async function ExamPage({ params }: PageProps) {
                   />
                 </div>
               )}
-              <div>
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-tight">
+              <div className="min-w-0 break-words">
+                <h1 className="text-xl sm:text-4xl font-black tracking-tight text-white leading-tight">
                   {exam.name}
                 </h1>
                 <p className="text-stone-300 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
-                  {exam.board}
-                  {exam.eligibility ? ` • ${exam.eligibility}` : ""}
-                  {exam.exam_pattern ? ` • ${exam.exam_pattern}` : ""}
+                  {[exam.board, exam.eligibility, exam.exam_pattern].filter(Boolean).join(" • ")}
                 </p>
-                <p className="text-stone-400 text-xs sm:text-sm mt-2">
+                <p className="text-stone-300 text-xs sm:text-sm mt-2">
                   {courses.length > 0 ? (
                     <>
                       <span className="text-amber-400 font-bold">{courses.length}</span>{" "}
@@ -208,33 +220,45 @@ export default async function ExamPage({ params }: PageProps) {
                     "Study material for this exam is being prepared."
                   )}
                 </p>
-                {(practiceHref || samples.length > 0) && (
-                  <div className="mt-4 flex flex-wrap gap-2 text-sm font-bold">
-                    {practiceHref && (
-                      <Link href={practiceHref} prefetch={false}
-                        className="inline-flex min-h-11 items-center rounded-xl bg-amber-300 px-4 text-stone-950 hover:bg-amber-200 active:scale-[.98]">
-                        Free Practice{nativePractice ? " · 20 questions" : ""}
-                      </Link>
-                    )}
-                    {samples.length > 0 && (
-                      <a href="#free-pdfs" className="inline-flex min-h-11 items-center rounded-xl border border-stone-400 px-4 text-white hover:bg-white/10 active:scale-[.98]">
-                        Free sample PDFs ({samples.length}) ↓
-                      </a>
-                    )}
-                  </div>
-                )}
               </div>
             </div>
+            {notices.length > 0 && <ExamNotices entries={notices} />}
+            {(courses.length > 0 || nativePractice || papers.size > 0 || samples.length > 0) && (
+              <nav aria-label={exam.name} className="flex flex-wrap gap-2 text-sm font-bold">
+                {courses.length > 0 && (
+                  <a href="#study-kits" className="inline-flex min-h-11 flex-auto items-center justify-center rounded-xl bg-amber-300 px-4 text-stone-950 hover:bg-amber-200 active:scale-[.98] sm:flex-none">
+                    {studentDefaults.builder} ({courses.length}) ↓
+                  </a>
+                )}
+                {nativePractice && (
+                  <Link href={nativePractice} prefetch={false}
+                    className="inline-flex min-h-11 flex-auto items-center justify-center rounded-xl bg-white px-4 text-stone-900 hover:bg-amber-50 active:scale-[.98] sm:flex-none">
+                    Free Practice · 20 questions →
+                  </Link>
+                )}
+                {Array.from(papers, ([title, href]) => (
+                  <a key={title} href={href} rel="nofollow"
+                    className="inline-flex min-h-11 flex-auto items-center justify-center rounded-xl bg-white px-4 py-2 text-center text-stone-900 hover:bg-amber-50 active:scale-[.98] sm:flex-none">
+                    {studentDefaults.free_cbt} · {title} →
+                  </a>
+                ))}
+                {samples.length > 0 && (
+                  <a href="#free-pdfs" className="inline-flex min-h-11 flex-auto items-center justify-center rounded-xl border border-stone-400 px-4 text-white hover:bg-white/10 active:scale-[.98] sm:flex-none">
+                    Free sample PDFs ({samples.length}) ↓
+                  </a>
+                )}
+              </nav>
+            )}
           </div>
         </section>
 
         {/* COURSES */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
           {samples.length > 0 && (
             <section id="free-pdfs" aria-labelledby="pdf-heading"
               className="mb-5 scroll-mt-36 rounded-xl border border-stone-200 bg-white px-4 py-3">
               <h2 id="pdf-heading" className="font-bold text-stone-900">Free sample PDFs ({samples.length})</h2>
-              <ul className="grid gap-x-6 sm:grid-cols-2">
+              <ul className={samples.length > 1 ? "grid gap-x-6 sm:grid-cols-2" : "grid"}>
                 {samples.slice(0, 2).map((row, index) => sampleRow(row, exam.name, index + 1))}
               </ul>
               {samples.length > 2 && (
@@ -247,14 +271,14 @@ export default async function ExamPage({ params }: PageProps) {
               )}
             </section>
           )}
-          <div id="study-kits" className="scroll-mt-36"><KitBuilder kits={courses} /></div>
+          <div id="study-kits" className="flow-root scroll-mt-36"><KitBuilder kits={courses} /></div>
           {courses.length === 0 ? (
             <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
               <h2 className="text-base font-bold text-stone-800">Courses coming soon</h2>
               <p className="text-sm text-stone-500">
                 Notes, MCQ books and mock tests for {exam.name} are being prepared.
                 Check back soon, or browse{" "}
-                <Link href="/exams" className="text-amber-700 font-bold hover:underline">
+                <Link href="/exams" prefetch={false} className="text-amber-700 font-bold hover:underline">
                   all exams
                 </Link>
                 .

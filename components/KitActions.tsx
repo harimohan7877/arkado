@@ -1,19 +1,32 @@
 "use client";
 import { useRef } from "react";
 import type { StudyKit } from "@/lib/store-types";
+import { BookmarkButton } from "./SavedKits";
+import { studentCopy } from "@/lib/student-ui";
+import { useSettings } from "@/lib/store-hooks";
 import { useCart } from "./CartProvider";
 
 export function AddKit({ kit }: { kit: StudyKit }) {
   const { items, openCart, appendKit } = useCart();
   const added = items.some((row) => row.id === kit.id || row.bundle_items?.includes(kit.id));
+  const { settings } = useSettings();
+  const save = settings && settings.homepage?.discovery_hero?.personal !== false && kit.slug;
   return (
-    <button
-      type="button"
-      className="w-full rounded-xl border border-amber-800 py-2 text-xs font-bold text-amber-900 min-h-11 hover:bg-amber-50"
-      onClick={() => (added ? openCart() : appendKit(kit))}
-    >
-      {added ? "View cart" : "Add to cart"}
-    </button>
+    <div className={save ? "@container grid grid-cols-[minmax(0,1fr)_auto] gap-1.5 w-full" : "w-full"}>
+      <button
+        type="button"
+        className="w-full rounded-xl border border-amber-800 px-1 py-2 text-xs @max-[130px]:text-[11px] leading-tight [overflow-wrap:anywhere] font-bold text-amber-900 min-h-11 hover:bg-amber-50"
+        onClick={() => (added ? openCart() : appendKit(kit))}
+      >
+        {added ? "View cart" : "Add to cart"}
+      </button>
+      {save && (
+        <BookmarkButton
+          kit={{ id: kit.id, title: kit.title, slug: save }}
+          copy={studentCopy(settings)}
+        />
+      )}
+    </div>
   );
 }
 

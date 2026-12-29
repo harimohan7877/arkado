@@ -28,3 +28,18 @@ describe("Practice dashboard", () => {
     expect(accuracy(0, 0)).toBeUndefined();
   });
 });
+
+import { pinLimit, pinnedExams } from "@/lib/practice-dashboard";
+it("keeps only distinct, known exam IDs up to the device limit", () => {
+  const ids = Array.from({length:10},(_,i)=>String(i));
+  const index: [string,string][] = ids.map(id=>[id,"exam "+id]);
+  expect(pinnedExams(["unknown",1,null,"0",...ids],index)).toEqual(ids.slice(0,pinLimit));
+  expect(pinnedExams({},index)).toEqual([]);
+});
+it("respects selected exam and unfinished attempts before pins, then untried tests", () => {
+  const pins = ["1002"];
+  expect(recommend(mocks,"",new Set(),"",pins)[0].examId).toBe("1002");
+  expect(recommend(mocks,"",new Set(["rrb-ntpc"]),"",pins)[0].examId).toBe("5101");
+  expect(recommend(mocks,"5001",new Set(["rrb-ntpc"]),"",pins)[0].examId).toBe("5001");
+  expect(recommend(mocks,"",new Set(),"",[],new Set([mocks[0].id]))[0].id).not.toBe(mocks[0].id);
+});

@@ -36,13 +36,22 @@ export function progressFor(m: Practice, attempt: unknown, score: Summary | null
         : null,
   };
 }
-export function recommend(mocks: Practice[], exam: string, active: Set<string>, group: string) {
+export function recommend(mocks: Practice[], exam: string, active: Set<string>, group: string,
+  favourites: readonly string[] = [], completed: ReadonlySet<string> = new Set()) {
   return mocks
     .filter((m) => !group || m.group === group)
     .sort((a, b) => {
       const priority = (m: Practice) =>
-        Number(!!exam && m.examId === exam) * 2 + Number(active.has(m.id));
+        Number(!!exam && m.examId === exam) * 8 + Number(active.has(m.id)) * 4 +
+        Number(favourites.includes(m.examId)) * 2 + Number(!completed.has(m.id));
       return priority(b) - priority(a);
     })
     .slice(0, 3);
+}
+
+export const pinLimit = 6;
+export function pinnedExams(value: unknown, index: [string, string][]) {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set(index.map(([id]) => id));
+  return Array.from(new Set(value.filter((id): id is string => typeof id === "string" && ids.has(id)))).slice(0, pinLimit);
 }

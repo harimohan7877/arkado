@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
+import { SavedKits } from "./SavedKits";
 import PracticeList from "./PracticeList";
 import { Glyph } from "./PracticeBadge";
-import type { Practice } from "@/lib/practice-dashboard";
+import { pinLimit, pinnedExams, type Practice } from "@/lib/practice-dashboard";
 import { useState, useEffect, useRef } from "react";
 import type { StudyKit, Category, Settings } from "@/lib/store-types";
 import { matchesText, searchTerms } from "@/lib/discovery";
@@ -53,11 +54,14 @@ export function StudentShelf({
   };
   const [response, setResponse] = useState<Shelf>();
   const copy = studentCopy(settings);
+  const [pins, setPins] = useState<string[]>([]);
+  const [pinMessage, setPinMessage] = useState("");
   const [exam, setExam] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => {
     if (!personal) return;
     const load = () => {
+      setPins(pinnedExams(readLocal("pins", []), index));
       const ids = readLocal<string[]>("recent", []);
       setRecent(Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, 4) : []);
       setExam(readLocal<string>("exam", ""));
@@ -69,7 +73,7 @@ export function StudentShelf({
       window.removeEventListener("pageshow", load);
       window.removeEventListener("storage", load);
     };
-  }, [personal]);
+  }, [personal, index]);
   const terms = searchTerms(filter);
   const choices = terms.length ? index.filter(([, name]) => matchesText(name, terms)) : index;
   const selected = personal ? index.find(([id]) => id === exam) : undefined;
@@ -95,6 +99,19 @@ export function StudentShelf({
   }, [key]);
   const ready = key && response?.key === key ? response : null;
   const kits = ready?.kits ?? [];
+  const togglePin = (id: string) => {
+    const current = pinnedExams(readLocal("pins", []), index);
+    const remove = current.includes(id);
+    if (!remove && current.length >= pinLimit) {
+      setPinMessage(copy.pin_limit);
+      return;
+    }
+    const next = remove ? current.filter(x => x !== id) : [id, ...current];
+    saveLocal("pins", next);
+    const stored = pinnedExams(readLocal("pins", []), index);
+    setPins(stored);
+    setPinMessage(stored.includes(id) === remove ? copy.saved_error : "");
+  };
   const choose = (id: string) => {
     setExam(id);
     saveLocal("exam", id || null);
@@ -105,8 +122,19 @@ export function StudentShelf({
   if (!personal && config?.practice_enabled === false) return null;
   return (
     <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      {personal && <SavedKits copy={copy}/>}
       {personal && index.length > 0 && (
         <>
+          {pins.length > 0 && (
+            <div role="group" aria-label={copy.pinned_exams} className="mb-2 flex gap-2 overflow-x-auto">
+              {pins.map(id => (
+                <button type="button" key={id} aria-pressed={id === exam} onClick={() => choose(id)}
+                  className="min-h-11 max-w-[85%] shrink-0 truncate rounded-full border border-stone-200 bg-white px-3 text-sm aria-pressed:border-orange-800 aria-pressed:bg-orange-50">
+                  <span aria-hidden="true" className="text-orange-800">★ </span>{index.find(([key]) => key === id)?.[1]}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             aria-haspopup="dialog"
@@ -127,6 +155,7 @@ export function StudentShelf({
             ref={picker}
             onClose={() => {
               setOpen(false);
+              setPinMessage("");
               setFilter("");
             }}
             className="fixed inset-0 m-auto w-[min(92vw,32rem)] rounded-2xl bg-white p-4 shadow-xl backdrop:bg-black/40"
@@ -152,7 +181,8 @@ export function StudentShelf({
               maxLength={80}
               onChange={(e) => setFilter(e.target.value)}
             />
-            <div className="max-h-[48dvh] overflow-y-auto">
+            <p role="status" className="py-2 text-sm text-stone-700">{pinMessage || copy.pinned_exams+" · "+pins.length+"/"+pinLimit}</p>
+            <div className="max-h-[48dvh] overflow-y-auto overscroll-contain">
               {!filter && (
                 <button
                   type="button"
@@ -164,15 +194,21 @@ export function StudentShelf({
               )}
               {open &&
                 choices.map(([id, name]) => (
+                  <div key={id} className="flex items-center gap-1">
                   <button
-                    key={id}
                     type="button"
                     aria-pressed={id === exam}
                     onClick={() => choose(id)}
-                    className="min-h-12 w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-stone-100 aria-pressed:bg-orange-50 aria-pressed:font-bold"
+                    className="min-h-12 min-w-0 flex-1 [overflow-wrap:anywhere] rounded-lg px-3 py-2 text-left text-sm hover:bg-stone-100 aria-pressed:bg-orange-50 aria-pressed:font-bold"
                   >
                     {name}
                   </button>
+                  <button type="button" aria-label={(pins.includes(id) ? copy.unpin_exam : copy.pin_exam)+" · "+name}
+                    aria-pressed={pins.includes(id)} onClick={()=>togglePin(id)}
+                    className="size-11 shrink-0 rounded-lg text-xl text-stone-600 hover:bg-orange-50 aria-pressed:text-orange-800">
+                    {pins.includes(id) ? "★" : "☆"}
+                  </button>
+                  </div>
                 ))}
               {!choices.length && (
                 <p role="status" className="p-3">
@@ -187,6 +223,7 @@ export function StudentShelf({
         <PracticeList
           key={selected?.[0] || "all"}
           exam={selected?.[0]}
+          favourites={personal ? pins : []}
           settings={settings}
           mocks={practice}
           compact

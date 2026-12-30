@@ -111,7 +111,7 @@ export function studentCopy(settings?: Settings | null) {
   }
   return copy;
 }
-export function validSample(url?: string) {
+export function validResourceLink(url?: string) {
   try {
     const u = new URL(url || "");
     if (u.protocol !== "https:" || u.username || u.password || u.pathname === "/") return false;
@@ -123,4 +123,10 @@ export function validSample(url?: string) {
   } catch {
     return false;
   }
+}
+
+export function validSample(url?: string) {
+  if (!url || !validResourceLink(url)) return false;
+  const { hostname, pathname } = new URL(url);
+  return hostname !== "drive.google.com" || /^\/file\/d\/[\w-]+(?:\/|$)/.test(pathname);
 }

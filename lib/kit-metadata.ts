@@ -33,7 +33,17 @@ function kitTitle(full: string) {
   const paper = /^(लिखित परीक्षा|Written (Examination|Exam|Test|CBT)|ऑनलाइन लिखित परीक्षा)$/i.test(stage)
     ? "" : stage.length > 36 ? "…" + stage.slice(-35).replace(/^\S*\s+/, "") : stage;
   const label = shorten(exam, 55).replace(/\s+[-–]…$/, "…");
-  const subject = shorten(topic, 50);
+  // Spend unused space on the actual subject and count before truncating.
+  // Leave enough space for punctuation in the description and JSON-LD name.
+  let subject = shorten(topic, 50);
+  if (subject.endsWith("…") && !paper) {
+    const fullSubject = topic.replace(/\s*\([^()]*\)/g, "")
+      .replace(/\s+Complete$/i, "")
+      .replace(/ Practice Book (?=— Paper)/i, " ")
+      .replace(/ — ([\d,]+) Solved MCQs$/i, " $1 MCQs")
+      .trim();
+    if (fullSubject && label.length + fullSubject.length + 3 <= 150) subject = fullSubject;
+  }
   return [label, subject, paper].filter(Boolean).join(" – ");
 }
 

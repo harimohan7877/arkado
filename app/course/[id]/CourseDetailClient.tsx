@@ -2,6 +2,8 @@
 
 import { practiceLaunch } from "@/lib/free-mocks/library";
 import { use, useState, useEffect } from "react";
+import { examResources } from "@/lib/exam-resources";
+import { publicSample } from "@/lib/practice-links";
 import { kitLabel } from "@/lib/kit-label";
 import Image from "next/image";
 import { preload } from "react-dom";
@@ -280,9 +282,11 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   const saleLive = salePct > 0;
 
   const { paper, subject } = kitCbt({ ...course }, settings?.paper_cbts);
-  const demo = paper?.href ?? subject;
+  const resources = examResources(course);
+  const demo = paper?.href ?? resources.practice ?? subject;
   const copy=studentCopy(settings);
-  const sample=validSample(course.sample_pdf_url);
+  const sampleUrl = resources.sample || course.sample_pdf_url;
+  const sample = validSample(sampleUrl);
   const price=applySale(course.price,salePct);
 
   const examId = String(isMultiKitExam ? matchedExam?.id ?? "" : course.exam_id ?? "");
@@ -291,6 +295,9 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
     examId && String(k.exam_id) === examId && k.is_active && k.price > 0 &&
     !k.id.startsWith("bundle-") && !k.bundle_items?.length
   ).map(k => [k.id, k])).values());
+  const examSamplesHref = !sample && parentExam && parentExam.id === examId &&
+    examKits.some(kit => kit.id !== course.id && publicSample(kit))
+    ? `/exams/${parentExam.slug}#free-pdfs` : null;
   // ---- Full Bundle: saari kits ka jod par % chhoot (admin: bundle_card settings) ----
   const bc = settings?.bundle_card || {};
   const bundleEnabled = bc.enabled !== false && (isMultiKitExam || Boolean(settings && examId &&
@@ -526,7 +533,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                         <>
                           <div className="flex items-start gap-1.5">
                             <span className="text-emerald-600 font-bold">✓</span>
-                            <span>{kit.pages_count || "320+ Pages"} • A4 प्रिंट हेतु तैयार</span>
+                            <span>{kit.pages_count ? kit.pages_count + " • " : ""} A4 प्रिंट हेतु तैयार</span>
                           </div>
                           <div className="flex items-start gap-1.5">
                             <span className="text-emerald-600 font-bold">✓</span>
@@ -722,9 +729,9 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
               </p>
 
               <div className="pt-2 flex flex-wrap items-center gap-2 text-xs text-neutral-600 font-medium">
-                <span className="bg-stone-100 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                {!!course.pages_count && <span className="bg-stone-100 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
                   📄 {course.pages_count}
-                </span>
+                </span>}
                 <span className="bg-stone-100 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
                   🌐 {course.language}
                 </span>
@@ -814,9 +821,13 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
               </div>
 
               <div className="space-y-2.5">
-                {(sample || demo) && <div className="grid gap-2">
-                {sample && <SamplePreview url={course.sample_pdf_url!}/>}
-                {demo && <a href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
+                {(sample || examSamplesHref || demo) && <div className="grid gap-2">
+                {sample && <SamplePreview url={sampleUrl!} shared={!!resources.sample}/>}
+                {examSamplesHref && <Link href={examSamplesHref} prefetch={false}
+                  className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 px-3 text-sm font-bold">
+                  Browse exam sample PDFs →
+                </Link>}
+                {demo && <a href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{resources.practice && !paper ? "Try exam practice · 50 questions" : paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
                 {paper && subject && <a href={practiceLaunch(subject)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
               <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>

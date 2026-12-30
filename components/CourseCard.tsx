@@ -190,8 +190,10 @@ export default function CourseCard({
 
         {style.show_pages_format && (
           <div className="flex flex-wrap items-center gap-1 text-xs text-stone-600 font-medium">
-            <FileTextIcon size={11} className="shrink-0" />
-            <span>{course.pages_count}</span>
+            {!!course.pages_count && <>
+              <FileTextIcon size={11} className="shrink-0" />
+              <span>{course.pages_count}</span>
+            </>}
 
             <span className="font-semibold text-emerald-800">{course.format}</span>
           </div>

@@ -1,3 +1,4 @@
+import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
@@ -85,5 +86,18 @@ export default async function CategoryPage({ params }: PageProps) {
   }));
   const name = englishCategoryName(category.name);
   const label = name !== category.name ? `${name} · ${category.name.replace(/\s*\([^()]+\)\s*$/, "")}` : name;
-  return <CategoryDetailClient key={id} category={{ ...category, name: label }} exams={entries} />;
+  const site = getSiteUrl();
+  const list = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: label,
+    itemListElement: entries.map((exam, index) => ({
+      "@type": "ListItem", position: index + 1, name: exam.name, url: `${site}/exams/${exam.slug}`,
+    })),
+  };
+  return <>
+    {entries.length > 0 && <script type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: structuredJson(list) }} />}
+    <CategoryDetailClient key={id} category={{ ...category, name: label }} exams={entries} />
+  </>;
 }

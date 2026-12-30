@@ -6,7 +6,7 @@ export const issueNames = {
   cover: "कवर बाकी",
   demo: "डेमो मिलान बाकी",
 };
-import { validSample } from "./student-ui";
+import { validResourceLink, validSample } from "./student-ui";
 import { reviewedKitMockPath } from "./free-mocks/library";
 type Candidate = {
   is_active?: boolean;
@@ -20,7 +20,8 @@ export function hasIssue(c: Candidate, issue: CourseIssue) {
   if (c.is_active === false) return false;
   if (issue === "cover") return !String(c.cover_image || "").trim();
   if (issue === "demo") return !!c.demo_html_mock_enabled && !reviewedKitMockPath({ ...c });
-  return !validSample(String(issue === "drive" ? c.drive_url || "" : c.sample_pdf_url || ""));
+  if (issue === "drive") return !validResourceLink(String(c.drive_url || ""));
+  return !validSample(String(c.sample_pdf_url || ""));
 }
 export function oldestFirst(a: { created_at?: unknown }, b: { created_at?: unknown }) {
   const time = (x: unknown) => Date.parse(String(x || ""));

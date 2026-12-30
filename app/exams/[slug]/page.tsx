@@ -1,4 +1,5 @@
 import { structuredJson } from "@/lib/structured-name";
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
@@ -21,7 +22,6 @@ import Navbar from "@/components/CartNavbar";
 import Footer from "@/components/Footer";
 import {
   getSiteUrl,
-  fetchExamsServer,
   fetchCoursesServer,
   fetchSalePctServer,
   applySaleServer,
@@ -42,6 +42,7 @@ async function resolveSlug(params: PageProps["params"]): Promise<string> {
 }
 
 // Regenerate visited exam pages on demand, keeping builds independent of catalogue size.
+const getDirectory = cache(getPublicExamDirectory);
 export const revalidate = 604800;
 export function generateStaticParams() { return []; }
 
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const siteUrl = getSiteUrl();
   try {
     const slug = await resolveSlug(params);
-    const exams = await fetchExamsServer();
+    const { exams } = await getDirectory();
     const exam = findExamBySlug(exams, slug);
     if (!exam) return {};
 
@@ -89,7 +90,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ExamPage({ params }: PageProps) {
   const siteUrl = getSiteUrl();
   const slug = await resolveSlug(params);
-  const { exams, source } = await getPublicExamDirectory();
+  const { exams, source } = await getDirectory();
   const exam = findExamBySlug(exams, slug);
   if (!exam) {
     if (source !== "primary") throw new Error("Exam directory temporarily unavailable");
@@ -106,6 +107,7 @@ export default async function ExamPage({ params }: PageProps) {
   const courses = allCourses
     .filter((c) => c.is_active !== false && String(c.exam_id) === String(exam.id))
     .sort((a, b) => (a.priority || 0) - (b.priority || 0));
+  if (!allCourses.length) throw new Error("Kit catalog temporarily unavailable");
   const salePct = await fetchSalePctServer();
   const minPrice = courses.length
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))
@@ -137,7 +139,9 @@ export default async function ExamPage({ params }: PageProps) {
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
       { "@type": "ListItem", position: 2, name: "All Exams", item: `${siteUrl}/exams` },
-      { "@type": "ListItem", position: 3, name: exam.name, item: examUrl },
+      ...(exam.category_id ? [{ "@type": "ListItem", position: 3,
+        name: exam.category_name || exam.category_id, item: `${siteUrl}/category/${exam.category_id}` }] : []),
+      { "@type": "ListItem", position: exam.category_id ? 4 : 3, name: exam.name, item: examUrl },
     ],
   };
   const itemListLd = {

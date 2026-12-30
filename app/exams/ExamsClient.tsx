@@ -463,12 +463,20 @@ export default function ExamsClient({ initialCategories, featuredExams }: {
           )}
 
           {!searchQuery && displayedCategories.length < filteredCategories.length && (
-            <nav aria-label="More exam categories" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <nav aria-label="More exam categories" className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               {filteredCategories.slice(visibleCount).map((category) => (
-                <Link key={category.id} href={`/category/${category.id}`} prefetch={false}
-                  className="font-medium text-stone-700 underline underline-offset-2">
-                  {category.name}
-                </Link>
+                <div key={category.id} className="grid content-start gap-1 rounded-xl border border-stone-200 p-3">
+                  <Link href={`/category/${category.id}`} prefetch={false}
+                    className="font-semibold text-stone-800 hover:underline">
+                    {category.name}
+                  </Link>
+                  {featuredExams[category.id] && (
+                    <Link href={featuredExams[category.id].href} prefetch={false}
+                      className="py-1 text-xs font-semibold text-amber-800 underline underline-offset-2">
+                      {featuredExams[category.id].name}
+                    </Link>
+                  )}
+                </div>
               ))}
             </nav>
           )}

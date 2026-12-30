@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import Image from "next/image";
 import type { StudyKit } from "@/lib/store-types";
+import { validSample } from "@/lib/student-ui";
 import { getExamLabel } from "@/lib/exam-labels";
 import { applySale, useSiteSale } from "@/lib/sale-pricing";
 import {
@@ -195,7 +196,7 @@ export default function SampleModal({
             )}
           </div>
 
-          {/* Sample PDF CTA */}
+          {validSample(course.sample_pdf_url) && (
           <div className="p-3.5 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-between gap-3">
             <div className="space-y-0.5">
               <h5 className="text-xs font-extrabold text-blue-950">
@@ -206,7 +207,7 @@ export default function SampleModal({
               </p>
             </div>
             <a
-              href={course.sample_pdf_url || "https://drive.google.com"}
+              href={course.sample_pdf_url}
               target="_blank"
               rel="noopener noreferrer"
               className="shrink-0 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-md transition flex items-center gap-1.5"
@@ -215,6 +216,7 @@ export default function SampleModal({
               <ExternalLinkIcon size={12} />
             </a>
           </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-slate-200 bg-white flex items-center justify-between gap-3">

@@ -1,22 +1,17 @@
 import type { Exam } from "@/lib/store-types";
 
-/**
- * Canonical URL slug for an exam.
- *
- * Exams have no slug column populated in the DB (222 of 223 have slug=null),
- * so the slug is derived deterministically — the same input always yields the
- * same slug, which keeps sitemap, /exams listing and exam pages in agreement
- * with no manual step and no DB change:
- *   1. the exam's own `slug` when set (a DB slug always wins — Muse 2 can pin
- *      one later and it takes over automatically),
- *   2. otherwise a slugified `meta_title` (present on all 223 exams, English),
- *   3. otherwise a slugified `name`,
- *   4. otherwise `exam-<id>`.
- *
- * Pure module — no server imports — so client components (ExamsClient) can
- * use it too. Verified 2026-11-17: slugify(meta_title) gives 223 unique
- * slugs across all 223 live exams, zero collisions.
- */
+// Preserve the original owner of each shared URL. Pin only the other
+// record when its derived title matches the audited collision. Admin
+// slugs take precedence. Never depend on board or category sort order.
+const sharedPaths = new Map([
+  ["8438", "lic-aao-notes-mcq-books"],
+  ["8439", "lic-ado-notes-mcq-books"],
+  ["8441", "niacl-ao-notes-mcq-books"],
+  ["8229", "dsssb-accounts-statistical-legal-revenue-notes-mcq-books"],
+  ["8427", "nabard-grade-a-notes-mcq-books"],
+  ["8428", "rbi-grade-b-notes-mcq-books"],
+]);
+
 export function slugifyExamText(text: string | undefined | null): string {
   const clean = (text || "")
     .toLowerCase()
@@ -29,6 +24,7 @@ export function slugifyExamText(text: string | undefined | null): string {
 export function examSlug(exam: Pick<Exam, "id" | "slug"> & { meta_title?: string; name?: string }): string {
   if (exam.slug && exam.slug.trim()) return exam.slug.trim();
   const fromTitle = slugifyExamText(exam.meta_title);
+  if (fromTitle && sharedPaths.get(String(exam.id)) === fromTitle) return fromTitle + "-" + exam.id;
   if (fromTitle) return fromTitle;
   const fromName = slugifyExamText(exam.name);
   if (fromName) return fromName;

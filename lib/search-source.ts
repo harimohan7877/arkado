@@ -1,22 +1,14 @@
 import { after } from "next/server";
 import {savedKits} from "./catalog-snapshot";
 import { unstable_cache } from "next/cache";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { isFallbackCatalog, getPublicCatalog, getStoreData, coverToR2 } from "./store-data";
+import { savedDirectory } from "./directory-snapshot";
+import { isFallbackCatalog, getPublicCatalog, getStoreData } from "./store-data";
 import { getPublicSettings } from "./home-data";
 import type { Tree } from "./search-directory";
 import type { StudyKit } from "./store-types";
 
 // Reuse one refresh per warm worker, even for different queries.
 // Never put a partial read into the shared commerce catalog.
-
-let tree: Promise<Tree[]> | undefined;
-function localTree() {
-  return (tree ??= readFile(join(process.cwd(), "data/categories.json"), "utf8").then((raw) =>
-    (JSON.parse(raw) as Tree[]).map((c) => ({ ...c, logo_url: coverToR2(c.logo_url) }))
-  ));
-}
 
 async function bounded<T>(read: Promise<T>, fallback: () => Promise<T>, ms = 750) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,7 +68,7 @@ function searchTree(mark: () => void) {
   return bounded(treePending, localTreeWithFlag).catch(localTreeWithFlag);
   function localTreeWithFlag() {
     mark();
-    return localTree();
+    return savedDirectory();
   }
 }
 

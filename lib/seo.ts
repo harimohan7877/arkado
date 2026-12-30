@@ -70,7 +70,9 @@ export async function fetchExamsServer(): Promise<Exam[]> {
 }
 
 /** Match an exam by slug or id (mirrors client-side lookup). */
-export function findExamById(exams: Exam[], id: string): Exam | undefined {
+export function findExamById<T extends Pick<Exam, "slug" | "id">>(exams: T[], id: string): T | undefined {
+  // Legacy numeric links identify an exam, never another exam's numeric slug.
+  if (/^\d+$/.test(id)) return exams.find(e => String(e.id) === id);
   const clean = id.toLowerCase().trim();
   return (
     exams.find((e) => e.slug === id || e.id === id) ||
@@ -90,7 +92,7 @@ export function findCourseById(
 ): StudyKit | undefined {
   const clean = id.toLowerCase().trim();
   return (
-    courses.find((c) => c.slug === id || c.id === id || c.id === `exam-${id}`) ||
+    courses.find((c) => c.slug === id || c.id === id) ||
     courses.find((c) => c.slug?.toLowerCase() === clean || String(c.id).toLowerCase() === clean)
   );
 }

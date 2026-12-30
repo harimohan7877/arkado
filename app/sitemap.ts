@@ -1,3 +1,4 @@
+import { checkDirectory } from "@/lib/sitemap-coverage";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { FREE_MOCKS } from "@/lib/free-mocks";
 import type { MetadataRoute } from "next";
@@ -39,24 +40,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: path === "" ? 1 : 0.6,
   }));
 
-  const [courses, { categories, exams }, blogPosts] = await Promise.all([
+  const [courses, { categories, exams, source }, blogPosts] = await Promise.all([
     fetchCoursesServer(),
     getPublicExamDirectory(),
     fetchActiveBlogPostsServer(),
   ]);
 
-  // Preserve the last successful sitemap on temporary data loss.
-  if (process.env.VERCEL_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build" &&
-      (!courses.length || !categories.length || !exams.length)) {
-    throw new Error("Incomplete sitemap sources");
+  // Fail an incomplete production build before deployment. On ISR errors
+  // Next keeps the previous sitemap instead of publishing a tiny fallback.
+  const coverage = checkDirectory(courses, exams, categories);
+  const inconsistent = Object.values(coverage).some(count => count > 0);
+  // A primary directory can intentionally hide a board. Guard against
+  // wholesale data loss without blocking individual admin changes.
+  const broken = !courses.length || !categories.length || !exams.length ||
+    coverage.duplicateExamPaths > 0 || coverage.duplicateExamIds > 0 ||
+    coverage.missingExams > exams.length || (source !== "primary" && inconsistent);
+  if (broken || inconsistent) {
+    const details = JSON.stringify({ source, kits: courses.length, exams: exams.length,
+      categories: categories.length, ...coverage });
+    if (broken && process.env.VERCEL_ENV === "production") throw new Error("Incomplete sitemap " + details);
+    console.warn("Incomplete sitemap", details);
   }
 
-  // Canonical slug URLs only — courses without a slug are left out rather
-  // than listed under a numeric id URL.
   const courseRoutes: MetadataRoute.Sitemap = courses
-    .filter((c) => c.is_active !== false && c.slug)
+    .filter((c) => c.is_active !== false && (c.slug || (c.id && !/^\d+$/.test(c.id))))
     .map((c) => ({
-      url: `${siteUrl}/course/${c.slug}`,
+      url: `${siteUrl}/course/${c.slug || c.id}`,
       lastModified: toLastMod((c as { updated_at?: unknown }).updated_at),
       changeFrequency: "weekly" as const,
       priority: 0.8,

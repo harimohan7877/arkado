@@ -1,3 +1,4 @@
+import { examResources } from "./exam-resources";
 import { validSample } from "./student-ui";
 import type { StudyKit } from "./store-types";
 
@@ -13,8 +14,8 @@ export function practiceForExam(examId: string) {
   return id ? `/free-mock-tests/${id}` : undefined;
 }
 
-export function publicSample(kit: Pick<StudyKit, "sample_pdf_url">) {
-  const url = kit.sample_pdf_url;
+export function publicSample(kit: Pick<StudyKit, "sample_pdf_url"> & Partial<Pick<StudyKit, "exam_id" | "is_active">>) {
+  const url = examResources(kit).sample || kit.sample_pdf_url;
   if (!url || !validSample(url)) return;
   const {hostname, pathname} = new URL(url);
   if (hostname === "pub-8b0c45cfa26a4254bfa6ef948d6e03a3.r2.dev" &&

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hasIssue } from "@/lib/admin-queue";
 import { examSamples } from "@/lib/exam-samples";
 
 const kit = {
@@ -25,4 +26,11 @@ describe("exam sample discovery", () => {
     expect(examSamples("A", [{ ...kit, sample_pdf_url, slug: "../other" }]))
       .toEqual([{ title: "English", url: sample_pdf_url, kitHref: undefined }]);
   });
+});
+
+it("flags Drive folders for preview review without changing delivery folder checks", () => {
+  const folder = "https://drive.google.com/drive/u/0/folders/demo";
+  expect(hasIssue({ sample_pdf_url: folder }, "sample")).toBe(true);
+  expect(hasIssue({ drive_url: folder }, "drive")).toBe(false);
+  expect(hasIssue(kit, "sample")).toBe(false);
 });

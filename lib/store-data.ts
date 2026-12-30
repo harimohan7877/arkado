@@ -752,6 +752,13 @@ export async function getStoreData<T>(
         return categories as unknown as T;
       }
     } catch (err) {
+      if (options?.publicGroups) {
+        // Avoid reading a second, potentially obsolete settings blob on outage.
+        const { savedDirectory } = await import("./directory-snapshot");
+        const fallback = await savedDirectory();
+        remember(fallback, "snapshot");
+        return fallback as unknown as T;
+      }
       console.warn("[store-data] Primary read from marketplace_groups failed, falling back to legacy:", err);
     }
   }

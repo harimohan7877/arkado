@@ -1,3 +1,4 @@
+import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { kitMetadata } from "@/lib/kit-metadata";
 import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
@@ -35,12 +36,16 @@ const getKitRoute = cache(async (id: string) => {
     const course = await fetchSingleCourseServer(id);
     if (course) return { course };
   } catch {
-    const exam = findExamById(await fetchExamsServer(), id);
-    if (exam) return { exam };
+    const { exams, source } = await getPublicExamDirectory();
+    const exam = findExamById(exams, id);
+    if (exam && source === "primary") return { exam };
     // Allow a later retry when Supabase is unavailable. Do not cache an outage as a 404.
     throw new Error("Kit page temporarily unavailable");
   }
-  return { exam: findExamById(await fetchExamsServer(), id) };
+  const { exams, source } = await getPublicExamDirectory();
+  const exam = findExamById(exams, id);
+  if (source !== "primary") throw new Error("Exam directory temporarily unavailable");
+  return { exam };
 });
 
 export async function generateMetadata({

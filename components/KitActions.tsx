@@ -30,7 +30,7 @@ export function AddKit({ kit }: { kit: StudyKit }) {
   );
 }
 
-export function SamplePreview({ url }: { url: string }) {
+export function SamplePreview({ url, shared = false }: { url: string; shared?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const direct = (
     <a
@@ -39,7 +39,7 @@ export function SamplePreview({ url }: { url: string }) {
       rel="noopener noreferrer"
       className="flex min-h-11 items-center justify-center rounded-xl border border-stone-300 px-3 text-sm font-bold"
     >
-      Open Sample PDF ↗
+      {shared ? "Open Exam Sample PDF" : "Open Sample PDF"} ↗
     </a>
   );
   const source = new URL(url);
@@ -60,7 +60,7 @@ export function SamplePreview({ url }: { url: string }) {
           modal.querySelector("iframe")!.src = url;
         }}
       >
-        Preview sample PDF
+        {shared ? "Preview exam sample PDF" : "Preview sample PDF"}
       </button>
       <dialog
         aria-label="Sample PDF"

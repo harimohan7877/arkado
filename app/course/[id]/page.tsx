@@ -1,3 +1,4 @@
+import { catalogExamForRoute } from "@/lib/catalog-exam-route";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { kitMetadata } from "@/lib/kit-metadata";
 import { structuredJson } from "@/lib/structured-name";
@@ -100,7 +101,9 @@ export default async function CoursePage({ params }: PageProps) {
     fetchSalePctServer(), course.exam_id ? fetchExamsServer() : Promise.resolve([]),
   ]);
   const parent = directory.find(e => e.id === String(course.exam_id));
-  const parentExam = parent ? { id: parent.id, slug: examSlug(parent), name: parent.name } : undefined;
+  const catalogParent = !parent && course.exam_id ? catalogExamForRoute(String(course.exam_id), [course]) : undefined;
+  const resolvedParent = parent || catalogParent;
+  const parentExam = resolvedParent ? { id: resolvedParent.id, slug: examSlug(resolvedParent), name: resolvedParent.name } : undefined;
   const displayPrice = applySaleServer(course.price, initialSalePct);
   const image = absoluteImageUrl(course.cover_image);
   const jsonLd = {

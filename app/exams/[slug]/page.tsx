@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
+import { catalogExamForRoute } from "@/lib/catalog-exam-route";
 import { practiceForExam } from "@/lib/practice-links";
 import { practiceLaunch } from "@/lib/free-mocks/library";
 import { studentDefaults } from "@/lib/student-ui";
@@ -51,7 +52,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const slug = await resolveSlug(params);
     const { exams } = await getDirectory();
-    const exam = findExamBySlug(exams, slug);
+    const exam = findExamBySlug(exams, slug) ??
+      (/^(?:exam-)?\d+$/.test(slug) ? catalogExamForRoute(slug, await fetchCoursesServer()) : undefined);
     if (!exam) return {};
 
     const rawTitle = exam.meta_title?.trim() || `${exam.name} — Study Material, Notes & MCQs`;
@@ -91,7 +93,8 @@ export default async function ExamPage({ params }: PageProps) {
   const siteUrl = getSiteUrl();
   const slug = await resolveSlug(params);
   const { exams, source } = await getDirectory();
-  const exam = findExamBySlug(exams, slug);
+  const exam = findExamBySlug(exams, slug) ??
+    (/^(?:exam-)?\d+$/.test(slug) ? catalogExamForRoute(slug, await fetchCoursesServer()) : undefined);
   if (!exam) {
     if (source !== "primary") throw new Error("Exam directory temporarily unavailable");
     notFound();

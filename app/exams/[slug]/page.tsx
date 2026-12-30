@@ -3,7 +3,8 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
-import { catalogExamForRoute, missingGroupId } from "@/lib/catalog-exam-route";
+import { catalogExamForRoute, missingGroupId, kitExamId } from "@/lib/catalog-exam-route";
+import { readRouteGroupKits } from "@/lib/store-data";
 import { practiceForExam } from "@/lib/practice-links";
 import { practiceLaunch } from "@/lib/free-mocks/library";
 import { studentDefaults } from "@/lib/student-ui";
@@ -109,10 +110,13 @@ export default async function ExamPage({ params }: PageProps) {
   }
 
   const allCourses = await fetchCoursesServer();
-  const courses = allCourses
-    .filter((c) => c.is_active !== false && String(c.exam_id) === String(exam.id))
+  const groupCourses = missingGroupId(String(exam.id))
+    ? await readRouteGroupKits(String(exam.id)) : [];
+  const courses = (groupCourses.length ? groupCourses : allCourses)
+    .filter((c) => c.is_active !== false && kitExamId(c) === String(exam.id))
+    .map(c => ({ ...c, exam_id: String(exam.id) }))
     .sort((a, b) => (a.priority || 0) - (b.priority || 0));
-  if (!allCourses.length) throw new Error("Kit catalog temporarily unavailable");
+  if (!allCourses.length && !missingGroupId(String(exam.id))) throw new Error("Kit catalog temporarily unavailable");
   const salePct = await fetchSalePctServer();
   const minPrice = courses.length
     ? Math.min(...courses.map((c) => applySaleServer(c.price, salePct)))

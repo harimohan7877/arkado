@@ -36,6 +36,7 @@ export function findExamBySlug<
   T extends Pick<Exam, "id" | "slug"> & { meta_title?: string; name?: string },
 >(exams: T[], param: string): T | undefined {
   const clean = param.toLowerCase().trim();
+  if (/^\d+$/.test(clean)) return exams.find(e => String(e.id) === clean);
   return (
     exams.find((e) => examSlug(e) === param || e.slug === param || e.id === param) ||
     exams.find((e) => examSlug(e).toLowerCase() === clean || String(e.id).toLowerCase() === clean)

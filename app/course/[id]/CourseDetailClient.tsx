@@ -1,6 +1,8 @@
 "use client";
 
 import { practiceLaunch } from "@/lib/free-mocks/library";
+import { routeGroupPreview, routeGroupSample } from "@/lib/route-group-previews";
+import { kitExamId } from "@/lib/catalog-exam-route";
 import { use, useState, useEffect } from "react";
 import { examResources } from "@/lib/exam-resources";
 import { publicSample } from "@/lib/practice-links";
@@ -283,9 +285,11 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
 
   const { paper, subject } = kitCbt({ ...course }, settings?.paper_cbts);
   const resources = examResources(course);
-  const demo = paper?.href ?? resources.practice ?? subject;
+  // Show the configured exam preview for these recovered catalog groups.
+  const configuredDemo = routeGroupPreview(kitExamId(course), course.cbt_paper_code);
+  const demo = paper?.href ?? resources.practice ?? subject ?? configuredDemo;
   const copy=studentCopy(settings);
-  const sampleUrl = resources.sample || course.sample_pdf_url;
+  const sampleUrl = resources.sample || course.sample_pdf_url || routeGroupSample(course.id);
   const sample = validSample(sampleUrl);
   const price=applySale(course.price,salePct);
 

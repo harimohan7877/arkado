@@ -13,7 +13,8 @@ import { r2Upload } from "@/lib/r2";
 import { SETTINGS_COLUMNS, SUPABASE_COLUMN_MAP } from "@/lib/constants";
 import { applySettingsPatch, isSettingsObject } from "@/lib/settings-patch";
 import { examSlug } from "@/lib/exam-slug";
-import type { Exam } from "@/lib/store-types";
+import type { Exam, StudyKit } from "@/lib/store-types";
+import routeKits from "../data/exam-route-kit-ids.json";
 
 export const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
@@ -351,6 +352,17 @@ const PUBLIC_PRODUCT_COLUMNS = LIST_COLUMNS + ",description";
 function mapMarketplaceKit(p: Record<string, any>) {
   return mapWithMetadata(p, {});
 }
+
+// Narrow cached lookup for public groups absent from the directory snapshot.
+export const readRouteGroupKits = unstable_cache(async (examId: string) => {
+  const groups: Record<string, string[]> = routeKits;
+  if (!Object.hasOwn(groups, examId)) return [];
+  const { data, error } = await supabaseAdmin.from("marketplace_products")
+    .select(PUBLIC_PRODUCT_COLUMNS).in("id", groups[examId]).eq("is_active", true)
+    .abortSignal(AbortSignal.timeout(8000)).retry(false);
+  if (error) throw error;
+  return (data ?? []).map(row => sanitizePublicCourse({ ...mapMarketplaceKit(row), exam_id: examId }) as StudyKit);
+}, ["arkado-route-group-kits-v1"], { revalidate: 604800, tags: [PUBLIC_CATALOG_TAG] });
 
 function mapWithMetadata(p: Record<string, any>, initial: object) {
   let meta: Record<string, any> = {...initial};

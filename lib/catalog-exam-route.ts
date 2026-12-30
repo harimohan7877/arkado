@@ -1,4 +1,11 @@
 import type { Exam, StudyKit } from "./store-types";
+import routeKits from "../data/exam-route-kit-ids.json";
+
+const kitGroups: Record<string, string[]> = routeKits;
+export function kitExamId(kit: { id: string; exam_id?: unknown }): string {
+  if (kit.exam_id != null && String(kit.exam_id).trim()) return String(kit.exam_id);
+  return Object.keys(kitGroups).find(id => kitGroups[id].includes(kit.id)) || "";
+}
 
 // Public catalog groups missing from the exam directory. These aliases keep
 // bookmarked numeric URLs and the kit links on one stable canonical page.
@@ -8,6 +15,24 @@ const missingGroups: Record<string, { slug: string; name: string; board: string;
     name: "OICL AO (Administrative Officer Scale-I) Generalist 2026-27",
     board: "OICL",
     category: "banking",
+  },
+  "8518": {
+    slug: "rrb-junior-translator-hindi-8518",
+    name: "RRB Junior Translator (Hindi)",
+    board: "RRB",
+    category: "railways",
+  },
+  "8519": {
+    slug: "rrb-staff-welfare-inspector-8519",
+    name: "RRB Staff & Welfare Inspector",
+    board: "RRB",
+    category: "railways",
+  },
+  "8520": {
+    slug: "rrb-lab-assistant-grade-iii-8520",
+    name: "RRB Lab Assistant Grade III",
+    board: "RRB",
+    category: "railways",
   },
 };
 
@@ -22,7 +47,7 @@ export function catalogExamForRoute(param: string, courses: StudyKit[]): Exam | 
   const id = missingGroupId(param) || /^(?:exam-)?(\d+)$/.exec(param)?.[1];
   if (!id) return undefined;
   const group = missingGroups[id];
-  const kits = courses.filter(c => c.is_active !== false && String(c.exam_id) === id);
+  const kits = courses.filter(c => c.is_active !== false && kitExamId(c) === id);
   if (group) return {
     id, slug: group.slug, name: group.name, short_name: group.name,
     category_id: group.category, board: group.board, description: "",

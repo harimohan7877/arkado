@@ -1,4 +1,4 @@
-import { catalogExamForRoute } from "@/lib/catalog-exam-route";
+import { catalogExamForRoute, kitExamId } from "@/lib/catalog-exam-route";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { kitMetadata } from "@/lib/kit-metadata";
 import { structuredJson } from "@/lib/structured-name";
@@ -100,8 +100,9 @@ export default async function CoursePage({ params }: PageProps) {
   const [initialSalePct, directory] = await Promise.all([
     fetchSalePctServer(), course.exam_id ? fetchExamsServer() : Promise.resolve([]),
   ]);
-  const parent = directory.find(e => e.id === String(course.exam_id));
-  const catalogParent = !parent && course.exam_id ? catalogExamForRoute(String(course.exam_id), [course]) : undefined;
+  const routeExamId = kitExamId(course);
+  const parent = directory.find(e => e.id === routeExamId);
+  const catalogParent = !parent && routeExamId ? catalogExamForRoute(routeExamId, [course]) : undefined;
   const resolvedParent = parent || catalogParent;
   const parentExam = resolvedParent ? { id: resolvedParent.id, slug: examSlug(resolvedParent), name: resolvedParent.name } : undefined;
   const displayPrice = applySaleServer(course.price, initialSalePct);
@@ -160,7 +161,7 @@ export default async function CoursePage({ params }: PageProps) {
       item: c.url,
     })),
   };
-  const initialCourse = sanitizePublicCourse(course);
+  const initialCourse = sanitizePublicCourse({ ...course, exam_id: routeExamId || course.exam_id });
   return (
     <>
       {jsonLd && (

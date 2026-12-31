@@ -248,6 +248,13 @@ export interface Settings {
       strip_text?: string;
       /** Site-wide automatic discount % applied to every product price */
       discount_percent?: number;
+      /** Bundle-only campaign discount % (kits stay full price) */
+      bundle_discount_percent?: number;
+      badge_text?: string;
+      headline_big?: string;
+      headline_small?: string;
+      subheadline?: string;
+      cta_text?: string;
       cart_sale_label?: string;
       sale_ends_at?: string;
       cta_link?: string;

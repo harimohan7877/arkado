@@ -19,7 +19,7 @@ import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import { Category } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
-import { getCleanWhatsAppNumber } from "@/lib/default-settings";
+import { getCleanWhatsAppNumber, getBundleDiscountPercent } from "@/lib/default-settings";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
 import { useCart } from "@/components/CartProvider";
 
@@ -306,7 +306,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   const bc = settings?.bundle_card || {};
   const bundleEnabled = bc.enabled !== false && (isMultiKitExam || Boolean(settings && examId &&
     examKits.length > 1 && examKits.some(k => k.id === course.id)));
-  const discountPct = typeof bc.discount_percent === "number" ? bc.discount_percent : 5;
+  const discountPct = getBundleDiscountPercent(settings);
   const bundleBadge = bc.badge_text || "🎁 Best Value";
   const bundleTitle = bc.title || "Complete Selection Bundle";
   const bundleSubtitle = (bc.subtitle || "Get all {count} study kits for {exam} together — cheaper than buying separately.")

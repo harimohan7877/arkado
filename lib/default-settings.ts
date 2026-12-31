@@ -117,6 +117,12 @@ export const DEFAULT_SETTINGS = {
       strip_enabled: true,
       strip_text: "Save {pct}% on study kits",
       discount_percent: 0,
+      bundle_discount_percent: 0,
+      badge_text: "NEW YEAR 2027",
+      headline_big: "{pct}% OFF",
+      headline_small: "ON EVERY BUNDLE",
+      subheadline: "Complete Selection Kits",
+      cta_text: "Shop Now →",
       cart_sale_label: "🎉 Sale discount ({pct}% OFF):",
       sale_ends_at: "",
       cta_link: "/exams",
@@ -130,6 +136,12 @@ export const FESTIVAL_OFFER_FIELDS = [
   "strip_enabled",
   "strip_text",
   "discount_percent",
+  "bundle_discount_percent",
+  "badge_text",
+  "headline_big",
+  "headline_small",
+  "subheadline",
+  "cta_text",
   "cart_sale_label",
   "sale_ends_at",
   "cta_link",
@@ -138,7 +150,7 @@ export const FESTIVAL_OFFER_FIELDS = [
 export type FestivalOffer = {
   [K in (typeof FESTIVAL_OFFER_FIELDS)[number]]: K extends "enabled" | "strip_enabled"
     ? boolean
-    : K extends "discount_percent"
+    : K extends "discount_percent" | "bundle_discount_percent"
       ? number
       : string;
 };
@@ -154,6 +166,12 @@ export function getFestivalOffer(settings?: any): FestivalOffer {
     strip_enabled: s.strip_enabled ?? d.strip_enabled ?? true,
     strip_text: s.strip_text ?? d.strip_text ?? "",
     discount_percent: Number(s.discount_percent ?? d.discount_percent ?? 0) || 0,
+    bundle_discount_percent: Number(s.bundle_discount_percent ?? d.bundle_discount_percent ?? 0) || 0,
+    badge_text: s.badge_text ?? d.badge_text ?? "",
+    headline_big: s.headline_big ?? d.headline_big ?? "",
+    headline_small: s.headline_small ?? d.headline_small ?? "",
+    subheadline: s.subheadline ?? d.subheadline ?? "",
+    cta_text: s.cta_text ?? d.cta_text ?? "",
     cart_sale_label: s.cart_sale_label ?? d.cart_sale_label ?? "",
     sale_ends_at: s.sale_ends_at ?? d.sale_ends_at ?? "",
     cta_link: s.cta_link ?? d.cta_link ?? "/exams",
@@ -163,6 +181,29 @@ export function getFestivalOffer(settings?: any): FestivalOffer {
 export function activeSalePercent(offer: FestivalOffer): number {
   const pct = offer.discount_percent;
   return offer.enabled && isFestivalSaleLive(offer) && pct > 0 && pct <= 90 ? Math.round(pct) : 0;
+}
+
+/**
+ * Bundle-only campaign discount % (e.g. New Year: 50% off every bundle,
+ * kits stay full price). 0 when no bundle campaign is running.
+ */
+export function activeBundleDiscountPercent(offer: FestivalOffer): number {
+  const pct = offer.bundle_discount_percent;
+  return offer.enabled && isFestivalSaleLive(offer) && pct > 0 && pct <= 90 ? Math.round(pct) : 0;
+}
+
+/**
+ * The bundle discount % in force right now — the single source used by the
+ * product-page bundle card AND server checkout validation, so the price a
+ * customer sees is always the price checkout recomputes. A live bundle
+ * campaign overrides the everyday bundle_card %; when the campaign ends,
+ * the everyday % returns on its own.
+ */
+export function getBundleDiscountPercent(settings?: any): number {
+  const campaign = activeBundleDiscountPercent(getFestivalOffer(settings));
+  if (campaign > 0) return campaign;
+  const bc = settings?.bundle_card;
+  return typeof bc?.discount_percent === "number" ? bc.discount_percent : 5;
 }
 
 export function applySale(price: number, pct: number): number {

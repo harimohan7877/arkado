@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { getStoreData, readCheckoutKits } from "@/lib/store-data";
 import { getSalePct, applySale } from "./sale-pricing";
-import { DEFAULT_SETTINGS } from "./default-settings";
+import { DEFAULT_SETTINGS, getBundleDiscountPercent } from "./default-settings";
 
 /**
  * PhonePe checkout validation, pricing, order IDs and order state transitions.
@@ -63,12 +63,8 @@ export async function validateCheckoutOrder(
       DEFAULT_SETTINGS
     )) as typeof DEFAULT_SETTINGS;
     const salePct = getSalePct(settings);
-    const bundleDiscPct = (() => {
-      const bc = (
-        settings as unknown as { bundle_card?: { discount_percent?: unknown } }
-      )?.bundle_card;
-      return typeof bc?.discount_percent === "number" ? bc.discount_percent : 5;
-    })();
+    // Same bundle % the product page displayed (campaign-aware).
+    const bundleDiscPct = getBundleDiscountPercent(settings);
 
     const ids = items.flatMap(item => item.productId.startsWith("bundle-")
       ? (item.bundle_items ?? []).map(String) : [item.productId]);

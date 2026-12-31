@@ -19,7 +19,7 @@ import Footer from "@/components/Footer";
 import CourseCard from "@/components/CourseCard";
 import { Category } from "@/lib/store-types";
 import { fetchWithCache } from "@/lib/store-hooks";
-import { getCleanWhatsAppNumber, getBundleDiscountPercent } from "@/lib/default-settings";
+import { getCleanWhatsAppNumber, getBundleDiscountPercent, getFestivalOffer, activeBundleDiscountPercent } from "@/lib/default-settings";
 import { applySale, getSalePct } from "@/lib/sale-pricing";
 import { useCart } from "@/components/CartProvider";
 
@@ -307,6 +307,26 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   const bundleEnabled = bc.enabled !== false && (isMultiKitExam || Boolean(settings && examId &&
     examKits.length > 1 && examKits.some(k => k.id === course.id)));
   const discountPct = getBundleDiscountPercent(settings);
+  // Bundle campaign (e.g. New Year 50% OFF) — display only; price logic above unchanged.
+  const festivalOffer = getFestivalOffer(settings);
+  const campaignPct = activeBundleDiscountPercent(festivalOffer);
+  const campaignLive = campaignPct > 0;
+  const campaignTag = `🎉 ${festivalOffer.badge_text || "NEW YEAR 2027"} SALE`;
+  // Badge name comes from the admin badge text too ("NEW YEAR 2027" → "NEW YEAR"),
+  // so the next campaign (e.g. Diwali) needs no code change.
+  const campaignName = (festivalOffer.badge_text || "").replace(/\s*\d{4}\s*$/, "").trim() || "SALE";
+  const campaignBadge = `🎉 ${campaignName} ${campaignPct}% OFF`;
+  const campaignEndsLabel = (() => {
+    if (!campaignLive || !festivalOffer.sale_ends_at) return "";
+    const end = new Date(festivalOffer.sale_ends_at);
+    if (!Number.isFinite(end.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata", day: "numeric", month: "long",
+      hour: "numeric", minute: "2-digit", hour12: true,
+    }).formatToParts(end);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+    return `⏰ Offer sirf ${get("day")} ${get("month")}, ${get("hour")}:${get("minute")} ${get("dayPeriod").toUpperCase()} tak`;
+  })();
   const bundleBadge = bc.badge_text || "🎁 Best Value";
   const bundleTitle = bc.title || "Complete Selection Bundle";
   const bundleSubtitle = (bc.subtitle || "Get all {count} study kits for {exam} together — cheaper than buying separately.")
@@ -455,13 +475,15 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
 
           {/* Full Bundle Offer — saari kits ek saath, % chhoot (admin customizable) */}
           {bundleEnabled && (
-          <section className="bg-gradient-to-r from-amber-700 to-orange-800 rounded-3xl p-6 sm:p-8 shadow-lg relative overflow-hidden">
+          <section className={`bg-gradient-to-r from-amber-700 to-orange-800 rounded-3xl p-6 sm:p-8 shadow-lg relative overflow-hidden ${campaignLive ? "border-2 border-[#C99A45] shadow-[0_0_24px_rgba(255,209,92,0.35)]" : ""}`}>
             <div className="absolute -right-6 -top-6 w-32 h-32 rounded-full bg-white/10"></div>
             <div className="absolute -right-2 top-10 w-16 h-16 rounded-full bg-white/10"></div>
             <div className="relative flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
               <div className="text-white space-y-2">
-                <span className="inline-block text-[10px] font-black bg-white/20 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                  {bundleBadge}
+                <span className={campaignLive
+                  ? "inline-block text-[10px] font-black bg-gradient-to-b from-[#FFF0A8] via-[#F5C55B] to-[#C98A2B] text-[#2B1205] px-2.5 py-1 rounded-full uppercase tracking-wider shadow-[0_0_14px_rgba(255,209,92,0.45)]"
+                  : "inline-block text-[10px] font-black bg-white/20 px-2.5 py-1 rounded-full uppercase tracking-wider"}>
+                  {campaignLive ? campaignTag : bundleBadge}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black tracking-tight">
                   {bundleTitle}
@@ -480,10 +502,18 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                   </span>
                   {savingsLabel && (
                     <span className="text-[11px] font-black bg-emerald-500 px-2.5 py-1 rounded-full">
-                      {savingsLabel}
+                      {campaignLive ? campaignBadge : savingsLabel}
                     </span>
                   )}
                 </div>
+                {campaignLive && bundleSavings > 0 && (
+                  <p className="text-xs sm:text-sm font-bold text-[#F7E8C8]">
+                    ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath aadhi keemat par
+                  </p>
+                )}
+                {campaignEndsLabel && (
+                  <p className="text-xs sm:text-sm font-bold text-amber-100">{campaignEndsLabel}</p>
+                )}
               </div>
               <button
                 onClick={() => handleBuyNow(bundleCourse)}
@@ -704,12 +734,19 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
 
               <p className="text-2xl font-black text-stone-900 lg:hidden">₹{price}</p>
               {bundleEnabled && (
-                <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-4">
+                <section className={campaignLive
+                  ? "rounded-2xl border-2 border-[#C99A45] bg-gradient-to-br from-amber-50 to-orange-50 p-4 shadow-[0_0_18px_rgba(255,209,92,0.35)]"
+                  : "rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-4"}>
+                  {campaignLive && (
+                    <span className="mb-2 inline-block rounded-full bg-gradient-to-b from-[#FFF0A8] via-[#F5C55B] to-[#C98A2B] px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[#2B1205] shadow-[0_0_14px_rgba(255,209,92,0.45)]">
+                      {campaignTag}
+                    </span>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-stone-900">{bundleTitle} · {examKits.length} kits</h2>
                     {bundleSavings > 0 && savingsLabel && (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
-                        {savingsLabel}
+                        {campaignLive ? campaignBadge : savingsLabel}
                       </span>
                     )}
                   </div>
@@ -725,6 +762,14 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                       {bundleButtonText}
                     </button>
                   </div>
+                  {campaignLive && bundleSavings > 0 && (
+                    <p className="mt-2 text-xs font-bold text-amber-900">
+                      ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath aadhi keemat par
+                    </p>
+                  )}
+                  {campaignEndsLabel && (
+                    <p className="mt-1 text-xs font-bold text-amber-800">{campaignEndsLabel}</p>
+                  )}
                 </section>
               )}
               <KitBuilder key={examId} kits={examKits} fullBundle={bundleEnabled ? bundleCourse : undefined} />

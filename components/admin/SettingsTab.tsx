@@ -1346,6 +1346,21 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                     </div>
                     <p className={descCls}>0 = कोई छूट नहीं। जितना % डालेंगे, हर प्रोडक्ट की कीमत अपने आप उतनी कम दिखेगी — कार्ड, कोर्स पेज, कार्ट, चेकआउट पेमेंट, सब जगह।</p>
                   </div>
+                  <div>
+                    <label className={labelCls}>बंडल छूट % (सिर्फ़ पूरे बंडल पर)</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={90}
+                        value={offer.bundle_discount_percent ?? 0}
+                        onChange={(e) => handleOfferChange("bundle_discount_percent", Math.max(0, Math.min(90, Number(e.target.value) || 0)))}
+                        className={`${inputCls} w-28`}
+                      />
+                      <span className="text-sm font-black text-stone-700">%</span>
+                    </div>
+                    <p className={descCls}>ऑफर चालू रहने तक बंडल पर यही % लगेगा (रोज़ वाले 5% की जगह)। किट की कीमत नहीं घटेगी। तारीख खत्म होते ही बंडल अपने आप पुराने % पर लौट आएगा।</p>
+                  </div>
                 </div>
                   <div>
                     <label className={labelCls}>कार्ट में छूट लेबल</label>
@@ -1383,14 +1398,90 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                   </div>
                 </div>
 
-                {/* Live preview of strip */}
+                {/* Banner texts */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelCls}>बैनर बैज (ऊपर की गोली)</label>
+                    <input
+                      type="text"
+                      value={offer.badge_text || ""}
+                      onChange={(e) => handleOfferChange("badge_text", e.target.value)}
+                      className={inputCls}
+                      placeholder="NEW YEAR 2027"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>बैनर बटन टेक्स्ट</label>
+                    <input
+                      type="text"
+                      value={offer.cta_text || ""}
+                      onChange={(e) => handleOfferChange("cta_text", e.target.value)}
+                      className={inputCls}
+                      placeholder="Shop Now →"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>बैनर बड़ी लाइन (सुनहरी)</label>
+                    <input
+                      type="text"
+                      value={offer.headline_big || ""}
+                      onChange={(e) => handleOfferChange("headline_big", e.target.value)}
+                      className={inputCls}
+                      placeholder="{pct}% OFF"
+                    />
+                    <p className={descCls}>{"{pct} = छूट % (बंडल छूट हो तो वही, नहीं तो सभी-प्रोडक्ट छूट)।"}</p>
+                  </div>
+                  <div>
+                    <label className={labelCls}>बैनर साथ वाली लाइन (सफ़ेद)</label>
+                    <input
+                      type="text"
+                      value={offer.headline_small || ""}
+                      onChange={(e) => handleOfferChange("headline_small", e.target.value)}
+                      className={inputCls}
+                      placeholder="ON EVERY BUNDLE"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>बैनर नीचे की लाइन</label>
+                    <input
+                      type="text"
+                      value={offer.subheadline || ""}
+                      onChange={(e) => handleOfferChange("subheadline", e.target.value)}
+                      className={inputCls}
+                      placeholder="Complete Selection Kits"
+                    />
+                  </div>
+                </div>
+
+                {/* Live preview of banner */}
                 <div>
-                  <label className={labelCls}>पट्टी का प्रीव्यू</label>
+                  <label className={labelCls}>बैनर का प्रीव्यू</label>
                   <div className="rounded-xl overflow-hidden border border-stone-200">
-                    <div className="bg-gradient-to-r from-[#7c2d12] via-[#b45309] to-[#7c2d12] px-4 py-2 text-center">
-                      <p className="text-[13px] font-bold text-amber-50">{offer.strip_text?.replaceAll("{pct}", String(Math.round(offer.discount_percent || 0))) || "—"}</p>
+                    <div
+                      className="px-4 py-3"
+                      style={{ background: "linear-gradient(100deg, #240E04 0%, #5E2809 52%, #7A350C 75%, #2B1205 100%)" }}
+                    >
+                      <span
+                        className="inline-block rounded-full px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-[#2B1205]"
+                        style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
+                      >
+                        {offer.badge_text || "NEW YEAR 2027"}
+                      </span>
+                      <div className="mt-1.5 flex items-center gap-2.5">
+                        <span
+                          className="bg-clip-text text-3xl font-extrabold leading-none tracking-tight text-transparent"
+                          style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
+                        >
+                          {(offer.headline_big || "{pct}% OFF").replaceAll("{pct}", String(Math.round(offer.bundle_discount_percent || offer.discount_percent || 0)))}
+                        </span>
+                        <span className="text-sm font-extrabold uppercase leading-tight text-white">
+                          {offer.headline_small || "ON EVERY BUNDLE"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-[#F7E8C8]">{offer.subheadline || "Complete Selection Kits"}</p>
                     </div>
                   </div>
+                  <p className={descCls}>काउंटडाउन और बटन साइट पर साथ दिखेंगे। सेल खत्म की तारीख डालने पर काउंटडाउन अपने आप चलेगा।</p>
                 </div>
               </div>
             );

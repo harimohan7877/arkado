@@ -71,12 +71,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }));
 
-  const categoryRoutes: MetadataRoute.Sitemap = categories.map((c) => ({
-    url: `${siteUrl}/category/${c.id}`,
-    lastModified: toLastMod((c as { updated_at?: unknown }).updated_at),
-    changeFrequency: "weekly" as const,
-    priority: 0.7,
-  }));
+  const activeExams = exams.filter((e) => e.is_active !== false);
+  const activeCategoryIds = new Set(activeExams.map((e) => e.category_id).filter(Boolean));
+
+  const categoryRoutes: MetadataRoute.Sitemap = categories
+    .filter((c) => activeCategoryIds.has(c.id))
+    .map((c) => ({
+      url: `${siteUrl}/category/${c.id}`,
+      lastModified: toLastMod((c as { updated_at?: unknown }).updated_at),
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
+    }));
 
   const blogRoutes: MetadataRoute.Sitemap = blogPosts.map((p) => ({
     url: `${siteUrl}/blog/${p.slug}`,
@@ -89,8 +94,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // The old numeric /course/<exam-id> hub URLs are NOT listed — those URLs
   // 308-redirect to the exam page, so listing them would be listing
   // non-canonical duplicates.
-  const examRoutes: MetadataRoute.Sitemap = exams
-    .filter((e) => e.is_active !== false)
+  const examRoutes: MetadataRoute.Sitemap = activeExams
     .map((e) => ({
       url: `${siteUrl}/exams/${examSlug(e)}`,
       lastModified: toLastMod((e as { updated_at?: unknown }).updated_at),

@@ -1,6 +1,7 @@
 import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import { cache } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import CategoryDetailClient from "./CategoryDetailClient";
@@ -95,9 +96,50 @@ export default async function CategoryPage({ params }: PageProps) {
       "@type": "ListItem", position: index + 1, name: exam.name, url: `${site}/exams/${exam.slug}`,
     })),
   };
+  const topExams = entries.slice(0, 12);
+  const seoContent = entries.length > 0 ? (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 pt-4">
+      <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7 space-y-4">
+        <h2 className="text-base sm:text-lg font-extrabold text-stone-900">
+          About {name} Exam Preparation on Arkado
+        </h2>
+        <p className="text-sm text-stone-600 leading-relaxed">
+          Explore structured study material across <strong>{entries.length} {name} {entries.length === 1 ? "exam" : "exams"}</strong> on Arkado.
+          Each exam page groups subject-wise MCQ practice books, printable PDF notes, and full-length
+          pattern-based mock tests so you can revise the complete syllabus in one place. Where available,
+          you can check a free sample PDF or try an online CBT mock preview before purchasing.
+        </p>
+        <div className="space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Popular {name} Exams
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {topExams.map((exam) => (
+              <Link
+                key={exam.id}
+                href={`/exams/${exam.slug}`}
+                prefetch={false}
+                className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 transition"
+              >
+                {exam.short_name || exam.name}
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-3 pt-1 text-xs font-bold">
+          <Link href="/free-mock-tests" prefetch={false} className="text-amber-800 hover:underline">
+            Try Free Mock Tests →
+          </Link>
+          <Link href="/exams" prefetch={false} className="text-stone-600 hover:underline">
+            Browse All Exam Categories →
+          </Link>
+        </div>
+      </div>
+    </section>
+  ) : undefined;
   return <>
     {entries.length > 0 && <script type="application/ld+json"
       dangerouslySetInnerHTML={{ __html: structuredJson(list) }} />}
-    <CategoryDetailClient key={id} category={{ ...category, name: label }} exams={entries} />
+    <CategoryDetailClient key={id} category={{ ...category, name: label }} exams={entries} seoContent={seoContent} />
   </>;
 }

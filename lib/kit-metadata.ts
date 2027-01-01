@@ -1,5 +1,17 @@
+import { publicSample } from "./practice-links";
+
 // Only use the resolved kit. Legacy slugs and imported meta titles can have stale counts.
-type Kit = { title: string; format?: string | null; language?: string | null; pages_count?: string | number | null };
+type Kit = {
+  title: string;
+  format?: string | null;
+  language?: string | null;
+  pages_count?: string | number | null;
+  exam_id?: string | null;
+  is_active?: boolean;
+  sample_pdf_url?: string | null;
+  demo_html_mock_url?: string | null;
+  demo_html_mock_enabled?: boolean | null;
+};
 
 function shorten(value: string, budget: number) {
   if (value.length <= budget) return value;
@@ -56,7 +68,24 @@ export function kitMetadata(kit: Kit) {
   const details = [kit.language, kit.format, /^\d+\+?$/.test(pages) ? pages + " pages" : pages].filter(Boolean);
   const action = /mock test|मॉक टेस्ट/i.test(title) ? "Practice with " : "Study ";
   let description = (title.length + action.length < 155 ? action : "") + title + ".";
-  for (const detail of [...details, "View the study kit on Arkado"]) {
+  const hasSample = Boolean(publicSample({
+    sample_pdf_url: kit.sample_pdf_url || "",
+    exam_id: kit.exam_id || undefined,
+    is_active: kit.is_active,
+  }));
+  const hasMock = Boolean(
+    kit.demo_html_mock_enabled !== false &&
+    typeof kit.demo_html_mock_url === "string" &&
+    /^(\/|https?:\/\/)/i.test(kit.demo_html_mock_url.trim())
+  );
+  const cta = hasSample && hasMock
+    ? "Free sample PDF & mock preview"
+    : hasSample
+      ? "Free sample PDF included"
+      : hasMock
+        ? "Free mock test preview"
+        : "View the study kit on Arkado";
+  for (const detail of [...details, cta]) {
     if (detail && description.length + detail.length + 2 <= 155) description += " " + detail + ".";
   }
   return { title, description };

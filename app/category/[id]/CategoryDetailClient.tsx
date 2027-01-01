@@ -2,6 +2,7 @@
 
 import {KitFilters} from "@/components/KitFilters";
 import {filterKits,type Filters} from "@/lib/kit-filters";
+import type { ReactNode } from "react";
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,11 +23,12 @@ const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false
 interface CategoryPageProps {
   category: Category;
   exams: CategoryExam[];
+  seoContent?: ReactNode;
 }
 
 type CategoryExam = Pick<Exam, "id" | "name" | "short_name" | "slug" | "board" | "logo_url" | "status">;
 
-export default function CategoryDetailClient({ category, exams }: CategoryPageProps) {
+export default function CategoryDetailClient({ category, exams, seoContent }: CategoryPageProps) {
   const categoryId = category.id;
   const [catalog, setCourses] = useState<Course[]>([]);
   const [filters,setFilters] = useState<Filters>({});
@@ -374,6 +376,7 @@ export default function CategoryDetailClient({ category, exams }: CategoryPagePr
             )}
           </section>
         )}
+        {seoContent}
       </main>
 
       <CartDrawer

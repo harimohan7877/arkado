@@ -58,12 +58,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         /^(?:exam-)?\d+$/.test(slug) ? catalogExamForRoute(slug, await fetchCoursesServer()) : undefined);
     if (!exam) return {};
 
-    const rawTitle = exam.meta_title?.trim() || `${exam.name} — Study Material, Notes & MCQs`;
-    const title = unbrandedTitle(rawTitle);
-    const description = toMetaDescription(
-      exam.meta_description?.trim() ||
-        `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests.`
+    const examId = String(exam.id);
+    const hasFreeMock = Boolean(
+      practiceForExam(examId) || checkedPractice.some((row) => row.exams.includes(examId))
     );
+    const rawTitle = exam.meta_title?.trim() || `${exam.name} — Study Material, Notes & MCQs`;
+    const baseTitle = unbrandedTitle(rawTitle);
+    const title =
+      hasFreeMock && !/free|mock\s+test/i.test(baseTitle) && baseTitle.length + 18 <= 68
+        ? `${baseTitle} – Free Mock & PDF`
+        : baseTitle;
+    const baseDescription =
+      exam.meta_description?.trim() ||
+      `${exam.name}${exam.board ? ` (${exam.board})` : ""} exam preparation: subject-wise MCQ books, selection kits and mock tests.`;
+    const enrichedDescription =
+      hasFreeMock && !/\bfree\b/i.test(baseDescription) && baseDescription.length + 34 <= 155
+        ? `${baseDescription.replace(/\.\s*$/, "")}. Try free CBT mock preview online.`
+        : baseDescription;
+    const description = toMetaDescription(enrichedDescription);
     const url = `${siteUrl}/exams/${examSlug(exam)}`;
     const image = absoluteImageUrl(exam.logo_url);
 

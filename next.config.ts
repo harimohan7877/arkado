@@ -90,6 +90,17 @@ const nextConfig: NextConfig = {
         destination: "/mock-tests/ssc-chsl-20q-demo-cbt-simulator.html",
         permanent: true,
       },
+      // Legacy product slugs renamed/consolidated in catalog.
+      {
+        source: "/course/rrb-alp-gk-1000-mcq-book",
+        destination: "/course/rrb-alp-gk_gs_ca-1000-mcq-book",
+        permanent: true,
+      },
+      {
+        source: "/course/group-d-reasoning-1000-mcq-book",
+        destination: "/course/rrb-group-d-reasoning-1000-mcq-book",
+        permanent: true,
+      },
       {
         source: "/admin",
         destination: "/ranjeet/admin",

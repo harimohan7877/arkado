@@ -81,14 +81,23 @@ it.each([
   ["pending", "pending_link"],
   ["paid", "delivered"],
   ["paid", "processing"],
-])("ignores %s/%s", async (p, d) => {
+])("alert ignores %s/%s but order lookup still returns the customer", async (p, d) => {
   row.payment_status = p;
   row.delivery_status = d;
   await alertMuse(id);
   expect(mocks.send).not.toHaveBeenCalled();
+  const res = await call("GET");
+  expect(res.status).toBe(200);
+  const data = await res.json();
+  expect(data.paymentStatus).toBe(p);
+  expect(data.delivery).toBe(d);
+  expect(data.customer).toMatchObject({ name: "Test", whatsapp: "+919876543210" });
+});
+it("returns 404 only when the order does not exist", async () => {
+  row = null as never;
   expect((await call("GET")).status).toBe(404);
 });
-it("only reports missing kits and keeps links and contacts out of API", async () => {
+it("only reports missing kits, keeps Drive links out, gives Muse the customer contact", async () => {
   await alertMuse(id);
   const mail = mocks.send.mock.calls[0][0];
   expect(mail.subject).toBe("ARKADO PENDING KIT - " + id);
@@ -99,7 +108,9 @@ it("only reports missing kits and keeps links and contacts out of API", async ()
   expect(mail.text).toContain("student@example.org");
   expect(mail.text).toContain("59");
   const data = await (await call("GET")).text();
-  expect(data).not.toMatch(/9876543210|student@|drive.google/);
+  expect(data).toContain("+919876543210");
+  expect(data).toContain("student@example.org");
+  expect(data).not.toMatch(/drive.google/);
 });
 it("rejects incomplete bundles, unrelated kits, invalid URLs, overwrites and duplicate approval", async () => {
   const confirm = { confirmDelivery: true };
@@ -151,7 +162,7 @@ it("never retries after delivery or a permanent rejection", async () => {
   expect(mocks.send).toHaveBeenCalledTimes(2);
 });
 
-it("accepts review in place of GET without approval, delivery or buyer disclosure", async () => {
+it("accepts review in place of GET without approval or delivery, with customer contact", async () => {
   const at = "2026-12-26T04:47:00Z";
   mocks.rpc.mockResolvedValue({data:{...row,muse_ack_at:at}});
   const ack = {acknowledge:true};
@@ -160,7 +171,7 @@ it("accepts review in place of GET without approval, delivery or buyer disclosur
   expect(mocks.rpc).not.toHaveBeenCalled();
   const response = await call("POST", ack);
   expect(mocks.rpc).toHaveBeenCalledWith("arkado_muse_accept",{mid:id});
-  expect(await response.json()).toMatchObject({acknowledgedAt:at,paid:true});
+  expect(await response.json()).toMatchObject({acknowledgedAt:at,paid:true,customer:{whatsapp:"+919876543210"}});
   expect(mocks.from).toHaveBeenCalledTimes(1);
   mocks.rpc.mockResolvedValueOnce({data:null});
   expect((await call("POST",ack)).status).toBe(404);

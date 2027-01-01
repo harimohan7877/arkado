@@ -13,6 +13,48 @@ export function museToken() {
     : null;
 }
 type Kit = { id: string; title: string; drive_url?: string; bundle_items?: Kit[] };
+// Checkout stores the WhatsApp number in parentheses at the end of
+// customer_name ("Name (9876543210)"). Parse it back out for the Muse API,
+// which is token-authenticated; never expose this on a public route.
+export function customerOf(row: { customer_name?: unknown; customer_email?: unknown }) {
+  const rawName = String(row.customer_name || "");
+  const phone = rawName.match(/\((\+?[\d -]{8,18})\)\s*$/);
+  const digits = phone ? phone[1].replace(/\D/g, "") : "";
+  const whatsapp =
+    digits.length === 10 ? "+91" + digits : digits.length >= 11 ? "+" + digits : "";
+  return {
+    name: phone ? rawName.slice(0, phone.index).trim() : rawName,
+    email: String(row.customer_email || ""),
+    ...(whatsapp ? { whatsapp } : {}),
+  };
+}
+// Any order by ID, whatever its payment/delivery state, so Muse can reach
+// the customer on WhatsApp before and after delivery. Read-only.
+export async function orderById(id: string) {
+  if (!merchantPattern.test(id)) return null;
+  const { data: row, error } = await supabaseAdmin
+    .from("marketplace_orders")
+    .select(
+      "razorpay_order_id,items,customer_name,customer_email,amount,payment_status,delivery_status,created_at"
+    )
+    .eq("razorpay_order_id", id)
+    .maybeSingle();
+  if (error) throw Error();
+  if (!row) return null;
+  const items = Array.isArray(row.items) ? (row.items as Kit[]) : [];
+  return {
+    orderId: id,
+    paid: row.payment_status === "paid",
+    paymentStatus: row.payment_status,
+    delivery: row.delivery_status,
+    amountINR: row.amount,
+    createdAt: row.created_at,
+    customer: customerOf(row),
+    kits: items
+      .flatMap((k) => (k.bundle_items?.length ? k.bundle_items : [k]))
+      .map((k) => ({ productId: k.id, title: k.title })),
+  };
+}
 export function missingLines(items: Kit[]) {
   return items
     .flatMap((k) => (k.bundle_items?.length ? k.bundle_items : [k]))

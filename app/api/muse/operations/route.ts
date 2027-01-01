@@ -1,7 +1,7 @@
 import { museAllowed } from "@/lib/muse-access";
 import { timingSafeEqual } from "node:crypto";
 import { savedKits } from "@/lib/catalog-snapshot";
-import { museToken } from "@/lib/muse-kits";
+import { museToken, customerOf } from "@/lib/muse-kits";
 import { supabaseAdmin } from "@/lib/supabase";
 import { publicSample } from "@/lib/practice-links";
 import { checkedPractice } from "@/lib/free-mocks/r2-index";
@@ -40,12 +40,13 @@ export async function GET(req:Request) {
     }
     if(view==="queue"){
       const {data,error}=await supabaseAdmin.from("marketplace_orders")
-        .select("razorpay_order_id,created_at,muse_ack_at")
+        .select("razorpay_order_id,created_at,muse_ack_at,customer_name,customer_email,amount")
         .eq("payment_status","paid").eq("delivery_status","pending_link")
         .order("created_at").order("id").range(start,start+25);
       if(error||!data) throw Error();
       return reply(200,{page,more:data.length>25,items:data.slice(0,25).map(o=>({
-        orderId:o.razorpay_order_id,created:o.created_at,acknowledged:!!o.muse_ack_at
+        orderId:o.razorpay_order_id,created:o.created_at,acknowledged:!!o.muse_ack_at,
+        amountINR:o.amount,customer:customerOf(o)
       }))});
     }
     const day=new Date(Date.now()+19800000).toISOString().slice(0,10);

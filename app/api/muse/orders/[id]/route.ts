@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import {
   museToken,
   pending,
+  orderById,
+  customerOf,
   merchantPattern,
   drivePattern,
   addLink,
@@ -72,13 +74,25 @@ async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const accept = req.method === "POST" && input.acknowledge === true;
     const state = await pending(id, accept);
-    if (!state) return reply(404, { error: "No eligible paid pending-kit order" });
+    if (!state) {
+      // Read-only lookup for any order (delivered, unpaid, ...): Muse still
+      // needs the customer's WhatsApp number after delivery. Delivery
+      // actions above stay limited to paid pending-kit orders.
+      if (req.method === "GET") {
+        const order = await orderById(id);
+        if (order) return reply(200, order);
+      }
+      return reply(404, { error: "No eligible paid pending-kit order" });
+    }
     if (req.method === "GET" || accept)
       return reply(200, {
         orderId: id,
         ...(accept ? { acknowledgedAt: state.row.muse_ack_at } : {}),
         paid: true,
+        paymentStatus: state.row.payment_status,
         delivery: "pending_link",
+        amountINR: state.row.amount,
+        customer: customerOf(state.row),
         kits: state.kits.map((k) => k.info),
       });
     if (req.method === "PATCH")

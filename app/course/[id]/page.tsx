@@ -1,6 +1,7 @@
 import { catalogExamForRoute, kitExamId } from "@/lib/catalog-exam-route";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
 import { kitMetadata } from "@/lib/kit-metadata";
+import { normalizeOfferPrice, syncDescriptionPrice } from "@/lib/product-schema";
 import { structuredJson } from "@/lib/structured-name";
 import type { Metadata } from "next";
 import { cache } from "react";
@@ -61,11 +62,22 @@ export async function generateMetadata({
     const { title, description } = kitMetadata(course);
     const url = `${siteUrl}/course/${course.slug || course.id}`;
     const image = absoluteImageUrl(course.cover_image);
+    const salePct = await fetchSalePctServer();
+    const offerPrice = normalizeOfferPrice(applySaleServer(course.price, salePct));
 
     return {
       title,
       description,
       alternates: { canonical: url },
+      ...(offerPrice
+        ? {
+            other: {
+              "product:price:amount": offerPrice.formatted,
+              "product:price:currency": "INR",
+              "product:availability": "in stock",
+            },
+          }
+        : {}),
       openGraph: {
         type: "website",
         siteName: "Arkado",
@@ -106,41 +118,46 @@ export default async function CoursePage({ params }: PageProps) {
   const resolvedParent = parent || catalogParent;
   const parentExam = resolvedParent ? { id: resolvedParent.id, slug: examSlug(resolvedParent), name: resolvedParent.name } : undefined;
   const displayPrice = applySaleServer(course.price, initialSalePct);
+  const offerPrice = normalizeOfferPrice(displayPrice);
   const image = absoluteImageUrl(course.cover_image);
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: course.title.length > 150 ? kitMetadata(course).title : course.title,
-    description: toMetaDescription(
-      course.meta_description?.trim() || course.short_description || course.title,
-      300
-    ),
-    ...(image ? { image } : {}),
-    brand: { "@type": "Brand", name: "Arkado" },
-    offers: {
-      "@type": "Offer",
-      url: `${siteUrl}/course/${course.slug || course.id}`,
-      priceCurrency: "INR",
-      price: displayPrice,
-      availability: "https://schema.org/InStock",
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        shippingRate: { "@type": "MonetaryAmount", value: "0", currency: "INR" },
-        shippingDestination: { "@type": "DefinedRegion", addressCountry: "IN" },
-        deliveryTime: {
-          "@type": "ShippingDeliveryTime",
-          handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 0, unitCode: "DAY" },
-          transitTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 0, unitCode: "DAY" },
+  const rawDescription = course.meta_description?.trim() || course.short_description || course.title;
+  const jsonLd = offerPrice
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        sku: course.id,
+        name: course.title.length > 150 ? kitMetadata(course).title : course.title,
+        description: toMetaDescription(
+          syncDescriptionPrice(rawDescription, offerPrice.numeric),
+          300
+        ),
+        ...(image ? { image } : {}),
+        brand: { "@type": "Brand", name: "Arkado" },
+        offers: {
+          "@type": "Offer",
+          url: `${siteUrl}/course/${course.slug || course.id}`,
+          priceCurrency: "INR",
+          price: offerPrice.formatted,
+          availability: "https://schema.org/InStock",
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingRate: { "@type": "MonetaryAmount", value: "0", currency: "INR" },
+            shippingDestination: { "@type": "DefinedRegion", addressCountry: "IN" },
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 0, unitCode: "DAY" },
+              transitTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 0, unitCode: "DAY" },
+            },
+          },
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy",
+            applicableCountry: "IN",
+            returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+            merchantReturnLink: `${siteUrl}/refund`,
+          },
         },
-      },
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: "IN",
-        returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
-        merchantReturnLink: `${siteUrl}/refund`,
-      },
-    },
-  };
+      }
+    : null;
   const crumbs: { name: string; url: string }[] = [{ name: "Home", url: siteUrl }];
   if (parentExam) {
     crumbs.push({ name: parentExam.name, url: `${siteUrl}/exams/${parentExam.slug}` });

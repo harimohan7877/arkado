@@ -1,7 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { daysTo, istDate, scheduleDates, publicDates, dailyOrder, type Entry } from "@/lib/exam-calendar";
+import {
+  daysTo,
+  istDate,
+  scheduleDates,
+  upcomingHomepageDates,
+  type CalendarCardEntry,
+} from "@/lib/exam-calendar";
 import { readLocal } from "@/lib/study-progress";
 import { studentDefaults } from "@/lib/student-ui";
 
@@ -33,7 +39,7 @@ export default function CalendarDates({
   personal = false,
   copy = studentDefaults,
 }: {
-  entries: Entry[];
+  entries: CalendarCardEntry[];
   initial: string;
   compact?: boolean;
   personal?: boolean;
@@ -54,29 +60,34 @@ export default function CalendarDates({
       window.removeEventListener("storage", sync);
     };
   }, [personal]);
-  const dates = (compact ? publicDates : scheduleDates)(entries, today)
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .filter(
-      (e) =>
-        (!compact || daysTo(e.start, today) <= 30) &&
-        (!range || daysTo(e.start, today) <= range) &&
-        (e.name + " " + e.paper + " " + e.cycle).toLowerCase().includes(query.trim().toLowerCase())
-    );
-  if (compact && !dates.length) return null;
-  const seen = new Set<string>();
   const cards = compact
-    ? dailyOrder(dates, today, exam)
-        .filter((e) => !seen.has(e.examId) && seen.add(e.examId))
-        .slice(0, 6)
-    : dates;
+    ? upcomingHomepageDates(entries, today, exam, 6, 30)
+    : scheduleDates(entries, today)
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .filter(
+          (e) =>
+            (!range || daysTo(e.start, today) <= range) &&
+            (e.name + " " + e.paper + " " + e.cycle)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase())
+        );
+  if (compact && !cards.length) return null;
+  const hasPlannedCards = cards.some((e) => e.status === "planned");
   return (
     <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
       {compact ? (
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold tracking-tight">{copy.upcoming}</h2>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">{copy.upcoming}</h2>
+            {hasPlannedCards && (
+              <p className="mt-0.5 text-xs text-stone-600">
+                Expected dates from Arkado schedule — verify with official board notice.
+              </p>
+            )}
+          </div>
           <Link
             prefetch={false}
-            className="py-3 text-sm font-bold text-orange-800"
+            className="py-2 text-sm font-bold text-orange-800 hover:underline"
             href="/exam-calendar"
           >
             {copy.exam_calendar} →
@@ -107,12 +118,25 @@ export default function CalendarDates({
       <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {cards.map((e) => {
           const month = e.precision === "month";
+          const isPlanned = e.status === "planned";
+          const monthShort = (d: string) =>
+            new Date(d).toLocaleDateString("en-GB", {
+              month: "short",
+              timeZone: "UTC",
+            });
           const monthLabel = (d: string) =>
             new Date(d).toLocaleDateString("en-GB", {
               month: "short",
               year: "numeric",
               timeZone: "UTC",
             });
+          const sameMonth = e.start.slice(0, 7) === e.end.slice(0, 7);
+          const sameYear = e.start.slice(0, 4) === e.end.slice(0, 4);
+          const monthWindowText = sameMonth
+            ? monthLabel(e.start)
+            : sameYear
+              ? `${monthShort(e.start)}–${monthLabel(e.end)}`
+              : `${monthLabel(e.start)} – ${monthLabel(e.end)}`;
           const n = daysTo(e.start, today);
           const stamp = (d: string) =>
             new Date(d).toLocaleDateString("en-GB", {
@@ -121,6 +145,25 @@ export default function CalendarDates({
               year: "numeric",
               timeZone: "UTC",
             });
+          const countdownLabel = month
+            ? isPlanned
+              ? `Expected ${monthWindowText}`
+              : "Exact date pending"
+            : n < 0
+              ? isPlanned
+                ? `Expected · ${copy.ongoing}`
+                : copy.ongoing
+              : n === 0
+                ? isPlanned
+                  ? `Expected · ${copy.today}`
+                  : copy.today
+                : n === 1
+                  ? isPlanned
+                    ? `Expected · ${copy.tomorrow}`
+                    : copy.tomorrow
+                  : isPlanned
+                    ? `Expected · ${n} ${copy.days_left}`
+                    : `${n} ${copy.days_left}`;
           return (
             <li
               key={JSON.stringify([e.examId, e.paper, e.cycle])}
@@ -142,23 +185,25 @@ export default function CalendarDates({
                   <h3 className="mb-1 text-lg font-bold leading-tight">{e.name}</h3>
                   <p className="mb-2 text-xs text-stone-600">
                     {month
-                      ? monthLabel(e.start) +
-                        (e.start.slice(0, 7) !== e.end.slice(0, 7) ? " – " + monthLabel(e.end) : "")
+                      ? monthWindowText
                       : stamp(e.start) + (e.start !== e.end ? " – " + stamp(e.end) : "")}
                   </p>
-                  <span className="inline-block rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-900">
-                    {month
-                      ? "Exact date pending"
-                      : e.status === "planned"
-                        ? "Planned dates"
-                        : n < 0
-                          ? copy.ongoing
-                          : n === 0
-                            ? copy.today
-                            : n === 1
-                              ? copy.tomorrow
-                              : n + " " + copy.days_left}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={
+                        isPlanned
+                          ? "inline-block rounded-full border border-amber-200 bg-amber-50/70 px-2 py-0.5 text-xs font-semibold text-amber-950"
+                          : "inline-block rounded-full bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-900"
+                      }
+                    >
+                      {countdownLabel}
+                    </span>
+                    {e.ready && e.kitId && e.deliveryReady === true && (
+                      <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                        ⚡ Instant kit
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               {(!compact || (e.scheduleId && e.paper !== "Exam")) && (

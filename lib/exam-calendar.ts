@@ -16,6 +16,7 @@ export type Entry = {
   pinUntil?: string;
   exclude?: boolean;
 };
+export type CalendarCardEntry = Entry & { deliveryReady?: boolean };
 export type CatalogItem = {
   id: string;
   exam_id: string;
@@ -147,7 +148,7 @@ export function monthEnd(month: string) {
 }
 
 // A supplied schedule can inform preparation without claiming a verified notice.
-export function scheduleDates(entries: Entry[], today: string) {
+export function scheduleDates<T extends Entry>(entries: T[], today: string): T[] {
   if (!validDate(today)) return [];
   return entries
     .filter(
@@ -196,6 +197,84 @@ export function publicDates(entries: Entry[], today: string) {
         a.start.localeCompare(b.start) ||
         a.name.localeCompare(b.name)
     );
+}
+
+/** Priority score for focus and major national/state exams on homepage calendar cards. */
+export function calendarFocusScore(entry: Pick<Entry, "name" | "kitId" | "examId">): number {
+  const hay = `${entry.name} ${entry.kitId}`.toLowerCase();
+  if (/\b(ibps|sbi|rbi|nabard|bank)\b|lic aao/.test(hay)) return 30;
+  if (/rrb|railway|ntpc/.test(hay)) return 40;
+  if (/rajasthan|rpsc|rssb|rsmssb|reet|riico/.test(hay)) return 35;
+  if (/\bssc\b|^ssc-|\bssc-/.test(hay)) return 35;
+  if (/\b(bpsc|uppsc|upsssc|mppsc|hssc|afcat|upsc)\b/.test(hay)) return 10;
+  return 0;
+}
+
+/**
+ * Picks up to `limit` distinct upcoming exams for the homepage calendar strip.
+ * Keeps `confirmed` rows ahead of `planned` rows without ever mislabelling a
+ * `planned` entry as confirmed. Falls back to `planned` schedule entries when
+ * fewer than `limit` confirmed notices are active.
+ */
+export function upcomingHomepageDates<T extends CalendarCardEntry>(
+  entries: T[],
+  today: string,
+  preferred = "",
+  limit = 6,
+  windowDays = 30
+): T[] {
+  if (!validDate(today) || limit <= 0) return [];
+  const active = entries.filter(
+    (e) =>
+      (e.status === "confirmed" || e.status === "planned") &&
+      !e.exclude &&
+      e.checked <= today &&
+      e.end >= today &&
+      daysTo(e.start, today) <= windowDays
+  );
+  if (!active.length) return [];
+
+  const sorted = [...active].sort((a, b) => {
+    const pinDiff =
+      Number(Boolean(b.pinUntil && b.pinUntil >= today)) -
+      Number(Boolean(a.pinUntil && a.pinUntil >= today));
+    if (pinDiff) return pinDiff;
+
+    const prefDiff = Number(b.examId === preferred) - Number(a.examId === preferred);
+    if (prefDiff) return prefDiff;
+
+    const confirmedDiff =
+      Number(b.status === "confirmed") - Number(a.status === "confirmed");
+    if (confirmedDiff) return confirmedDiff;
+
+    const focusDiff = calendarFocusScore(b) - calendarFocusScore(a);
+    if (focusDiff) return focusDiff;
+
+    const readyDiff =
+      Number(Boolean(b.ready && b.kitId && b.deliveryReady === true)) -
+      Number(Boolean(a.ready && a.kitId && a.deliveryReady === true));
+    if (readyDiff) return readyDiff;
+
+    const aDays = Math.max(0, daysTo(a.start, today));
+    const bDays = Math.max(0, daysTo(b.start, today));
+    if (aDays !== bDays) return aDays - bDays;
+
+    const exactDiff =
+      Number(b.precision !== "month") - Number(a.precision !== "month");
+    if (exactDiff) return exactDiff;
+
+    return a.name.localeCompare(b.name);
+  });
+
+  const seen = new Set<string>();
+  const picked: T[] = [];
+  for (const row of sorted) {
+    if (seen.has(row.examId)) continue;
+    seen.add(row.examId);
+    picked.push(row);
+    if (picked.length >= limit) break;
+  }
+  return picked;
 }
 export function rankCalendar<T extends CatalogItem>(
   entries: Entry[],

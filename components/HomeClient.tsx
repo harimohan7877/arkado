@@ -8,9 +8,10 @@ import {StudentShelf,HomeExtras} from "./StudentShelf";
 import { distinctExams } from "@/lib/exam-calendar";
 import CalendarDates,{useCalendarDay} from "./CalendarDates";
 import {studentCopy} from "@/lib/student-ui";
-import {rankCalendar,type Entry} from "@/lib/exam-calendar";
+import {rankCalendar,type CalendarCardEntry} from "@/lib/exam-calendar";
 import type {Practice} from "@/lib/practice-dashboard";
 
+import type {HeroKit} from "@/lib/hero-rotation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import SearchHero from "@/components/SearchHero";
@@ -26,7 +27,8 @@ import { SearchIcon, SparklesIcon, CheckIcon } from "@/components/icons";
 const CartDrawer = dynamic(() => import("@/components/CartDrawer"), { ssr: false });
 
 interface HomeClientProps {
-  calendar:{today:string;dates:Entry[];candidates:Course[]};
+  calendar:{today:string;dates:CalendarCardEntry[];candidates:Course[]};
+  heroKits?:HeroKit[];
   practice:Practice[];
   total:number;
   pinned:Course[];
@@ -43,7 +45,7 @@ interface HomeClientProps {
 }
 
 export default function HomeClient({
-  calendar, practice, total, pinned, index, courses: allCourses,
+  calendar, heroKits, practice, total, pinned, index, courses: allCourses,
   featured: apiFeatured,
   newArrivals: apiNewArrivals,
   categories,
@@ -54,7 +56,7 @@ export default function HomeClient({
   const day=useCalendarDay(calendar.dates.length?calendar.today:"");
   const promoted=rankCalendar(calendar.dates,calendar.candidates,day).map(row=>row.kit);
   const autoIds=new Set(calendar.candidates.map(c=>c.id));
-  const featuredDeals=distinctExams([...promoted,...apiFeatured.filter(c=>!autoIds.has(c.id))], 10);
+  const featuredDeals=distinctExams([...apiFeatured.filter(c=>!autoIds.has(c.id)),...promoted], 10);
   const newArrivals=apiNewArrivals.filter(c=>!autoIds.has(c.id));
   const preferences=settings?.homepage?.discovery_hero;
   const latestProducts=allCourses.filter(c=>!autoIds.has(c.id));
@@ -87,7 +89,7 @@ export default function HomeClient({
 
     switch (sectionKey) {
       case "hero":
-        content = <SearchHero settings={settings} categories={categories} sampleCourse={heroSample} />;
+        content = <SearchHero settings={settings} categories={categories} sampleCourse={heroSample} heroKits={heroKits} />;
         break;
 
       case "trust_strip":

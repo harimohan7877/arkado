@@ -1,3 +1,5 @@
+import { getHeroReadyIds } from "@/lib/hero-delivery";
+import { pickDailyHeroSix } from "@/lib/hero-rotation";
 import { reviewedCalendar } from "@/lib/calendar-data";
 import {
   dailyOrder,
@@ -68,6 +70,25 @@ export default async function HomePage() {
   }
 
   const config = data.settings?.homepage?.discovery_hero;
+  const readyIds = await getHeroReadyIds();
+  const focusScore = (c: { id?: string; slug?: string; category?: string; category_id?: string }) => {
+    const ready = c.id && readyIds.has(c.id) ? 100 : 0;
+    const cat = String(c.category || c.category_id || "").toLowerCase();
+    const key = String(c.slug || c.id || "").toLowerCase();
+    const focus =
+      cat === "railways" || /^(rrb|railway)/.test(key)
+        ? 50
+        : cat === "rajasthan" || /^(rajasthan|rpsc|rssb|rsmssb|reet|riico)/.test(key)
+          ? 45
+          : cat === "ssc" || /^ssc-/.test(key)
+            ? 45
+            : cat === "banking" || /^(sbi|ibps|rbi|nabard|lic-aao)/.test(key)
+              ? 40
+              : 0;
+    return ready + focus;
+  };
+  const withReady = <T extends { id: string }>(list: T[]) =>
+    list.map((c) => ({ ...c, delivery_ready: readyIds.has(c.id) }));
   const today = istDate();
   const eligible = scheduleDates(reviewedCalendar, today).filter(
     (e) => daysTo(e.start, today) <= 30
@@ -75,7 +96,9 @@ export default async function HomePage() {
   const candidates = rankCalendar(eligible, data.courses, today);
   const activeKits = new Map(data.courses.map((c) => [c.id, String(c.exam_id)]));
   const dates = eligible.map((e) =>
-    activeKits.get(e.kitId) === e.examId ? e : { ...e, ready: false, kitId: "" }
+    activeKits.get(e.kitId) === e.examId
+      ? { ...e, deliveryReady: readyIds.has(e.kitId) }
+      : { ...e, ready: false, kitId: "", deliveryReady: false }
   );
   const order = new Map<string, number>();
   for (const row of dailyOrder(eligible, today)) {
@@ -98,8 +121,12 @@ export default async function HomePage() {
   }
   const pinned = data.courses.filter((c) => picks.has(c.id) || picks.has(c.slug));
   const managed = new Set(reviewedCalendar.filter((e) => e.kitId && e.ready).map((e) => e.kitId));
+  const focusPool = [...data.courses].sort((a, b) => focusScore(b) - focusScore(a));
   const curated = distinctExams(
-    data.featured.filter((c) => !managed.has(c.id)),
+    [
+      ...data.featured.filter((c) => !managed.has(c.id)),
+      ...focusPool.filter((c) => focusScore(c) >= 140),
+    ].sort((a, b) => focusScore(b) - focusScore(a)),
     10
   );
   const featuredIds = new Set([...curated.map((c) => c.id), ...managed]);
@@ -109,23 +136,32 @@ export default async function HomePage() {
   const uniqueNew = distinctExams(
     data.newArrivals
       .filter((c) => !featuredIds.has(c.id) && !featuredExams.has(String(c.exam_id)))
-      .sort((a, b) => priority(a.exam_id) - priority(b.exam_id)),
+      .sort((a, b) => focusScore(b) - focusScore(a) || priority(a.exam_id) - priority(b.exam_id)),
     10
   );
   const cards = distinctExams(
-    data.courses.filter((c) => !featuredIds.has(c.id)),
+    focusPool.filter((c) => !featuredIds.has(c.id)),
     8
   );
+  const examDays: Record<string, number> = {};
+  for (const entry of scheduleDates(reviewedCalendar, today)) {
+    const d = daysTo(entry.start, today);
+    if (d >= 0 && (!Object.hasOwn(examDays, entry.examId) || d < examDays[entry.examId])) {
+      examDays[entry.examId] = d;
+    }
+  }
+  const heroKits = pickDailyHeroSix(data.courses, readyIds, examDays, today, 6);
   return (
     <HomeClient
-      calendar={{ today, dates, candidates: candidates.map(({ kit }) => kit) }}
+      calendar={{ today, dates, candidates: withReady(candidates.map(({ kit }) => kit)) }}
+      heroKits={heroKits}
       practice={FREE_MOCKS.map(practiceInfo)}
-      courses={cards.length ? cards : data.courses.slice(0, 8)}
+      courses={withReady(cards.length ? cards : data.courses.slice(0, 8))}
       total={data.courses.length}
-      pinned={pinned}
+      pinned={withReady(pinned)}
       index={[...examNames].sort((a, b) => a[1].localeCompare(b[1]))}
-      featured={curated}
-      newArrivals={uniqueNew}
+      featured={withReady(curated)}
+      newArrivals={withReady(uniqueNew)}
       categories={data.categories}
       settings={data.settings}
     />

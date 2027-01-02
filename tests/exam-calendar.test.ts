@@ -74,7 +74,13 @@ describe("Exam calendar", () => {
   });
 });
 
-import { dailyOrder, monthEnd, scheduleDates } from "@/lib/exam-calendar";
+import {
+  dailyOrder,
+  monthEnd,
+  scheduleDates,
+  calendarFocusScore,
+  upcomingHomepageDates,
+} from "@/lib/exam-calendar";
 describe("Preparation schedule", () => {
   const pool = Array.from({ length: 8 }, (_, i) => ({
     ...row,
@@ -117,5 +123,56 @@ describe("Preparation schedule", () => {
     expect(scheduleDates(reviewedCalendar, "2027-01-16").some((e) => e.examId === "1002")).toBe(
       true
     );
+  });
+  it("falls back to planned upcoming exams with focus priority without mislabelling them confirmed", () => {
+    const today = "2027-01-02";
+    expect(publicDates(reviewedCalendar, today)).toHaveLength(0);
+    const picked = upcomingHomepageDates(reviewedCalendar, today, "", 6, 30);
+    expect(picked).toHaveLength(6);
+    expect(picked.every((e) => e.status === "planned")).toBe(true);
+    expect(picked.map((e) => e.name).slice(0, 4)).toEqual([
+      "RRB NTPC Undergraduate",
+      "SSC GD Constable",
+      "Rajasthan CET Graduation",
+      "IBPS RRB Office Assistant",
+    ]);
+    expect(
+      calendarFocusScore({
+        name: "CG Vyapam Patwari Recruitment Examination",
+        examId: "8133",
+        kitId: "cg-vyapam-patwari-omr-written-exam-5-full-mock-tests",
+      })
+    ).toBe(0);
+  });
+  it("keeps confirmed notices ahead of planned rows and prioritizes delivery-ready ties", () => {
+    const confirmedRow = { ...row, start: "2027-01-25", end: "2027-01-25", checked: "2027-01-01" };
+    const plannedReady = {
+      ...pool[0],
+      name: "UPSSSC Exam B",
+      examId: "902",
+      start: "2027-01-15",
+      end: "2027-01-15",
+      precision: "date" as const,
+      checked: "2027-01-01",
+      deliveryReady: true,
+    };
+    const plannedNotReady = {
+      ...pool[1],
+      name: "UPSSSC Exam A",
+      examId: "901",
+      start: "2027-01-10",
+      end: "2027-01-10",
+      precision: "date" as const,
+      checked: "2027-01-01",
+      deliveryReady: false,
+    };
+    const out = upcomingHomepageDates(
+      [plannedNotReady, plannedReady, confirmedRow],
+      "2027-01-02",
+      "",
+      3,
+      30
+    );
+    expect(out.map((e) => e.examId)).toEqual([confirmedRow.examId, "902", "901"]);
   });
 });

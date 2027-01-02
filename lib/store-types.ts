@@ -68,6 +68,8 @@ export interface StudyKit {
   cover_image: string;
   sample_pdf_url: string;
   drive_url: string;
+  /** Server-computed safe boolean; raw drive_url is never exposed publicly. */
+  delivery_ready?: boolean;
   cbt_paper_code?: string;
   demo_html_mock_enabled?: boolean;
   demo_html_mock_url?: string;

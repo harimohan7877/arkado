@@ -47,9 +47,10 @@ interface PageProps {
   initialSalePct?: number;
   parentExam?: { id: string; name: string; slug: string };
   reviewsEnabled?: boolean;
+  deliveryReady?: boolean;
 }
 
-export default function CourseDetailClient({ params, initialCourse, parentExam, reviewsEnabled, initialSalePct=0 }: PageProps) {
+export default function CourseDetailClient({ params, initialCourse, parentExam, reviewsEnabled, initialSalePct=0, deliveryReady }: PageProps) {
   const resolvedParams = "then" in params ? use(params) : params;
   const courseId = resolvedParams.id;
 
@@ -508,7 +509,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                 </div>
                 {campaignLive && bundleSavings > 0 && (
                   <p className="text-xs sm:text-sm font-bold text-[#F7E8C8]">
-                    ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath aadhi keemat par
+                    ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath {campaignPct}% kam keemat par
                   </p>
                 )}
                 {campaignEndsLabel && (
@@ -764,7 +765,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                   </div>
                   {campaignLive && bundleSavings > 0 && (
                     <p className="mt-2 text-xs font-bold text-amber-900">
-                      ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath aadhi keemat par
+                      ₹{bundleSavings.toLocaleString("en-IN")} ki bachat — saari kits ek saath {campaignPct}% kam keemat par
                     </p>
                   )}
                   {campaignEndsLabel && (
@@ -864,9 +865,21 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                     {saleLive ? `${salePct}% OFF` : `${course.discount_percent}% OFF`}
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-500 mt-1">
-                  {settings?.course_page?.instant_delivery_badge || "One-time payment • Delivery by email"}
-                </p>
+                {deliveryReady === true ? (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                    <span>⚡</span>
+                    <span>Instant Download after payment</span>
+                  </p>
+                ) : deliveryReady === false ? (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+                    <span>📩</span>
+                    <span>Prepared &amp; emailed within 1 hour</span>
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-neutral-500 mt-1">
+                    {settings?.course_page?.instant_delivery_badge || "One-time payment • Delivery by email"}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2.5">
@@ -879,7 +892,13 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                 {demo && <a href={practiceLaunch(demo)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-amber-800 text-sm font-bold text-amber-900">{resources.practice && !paper ? "Try exam practice · 50 questions" : paper || demo.startsWith("https:") ? "Try free mock test" : copy.try_demo} ↗</a>}
                 {paper && subject && <a href={practiceLaunch(subject)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center text-sm font-semibold text-amber-900 underline">Try subject preview ↗</a>}
               </div>}
-              <p className="text-sm leading-5 text-stone-600">{copy.delivery}</p>
+              <p className="text-sm leading-5 text-stone-600">
+                {deliveryReady === true
+                  ? "Available immediately on your order page and by email after PhonePe confirms payment."
+                  : deliveryReady === false
+                    ? "Our team prepares your files and emails the download link within 1 hour of payment."
+                    : copy.delivery}
+              </p>
               {!course.id.startsWith("bundle-") && <AddKit kit={course}/>}
               <button
                   onClick={() => handleBuyNow(course)}
@@ -901,7 +920,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                 </a>
               </div>
 
-              <div className="pt-4 border-t border-neutral-100 space-y-2 text-xs text-neutral-500">
+              <div className="pt-4 border-t border-neutral-100 space-y-2.5 text-xs text-neutral-600">
                 {(settings?.course_page?.guarantees && settings.course_page.guarantees.length > 0
                   ? settings.course_page.guarantees
                   : [
@@ -914,6 +933,18 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
                     <span>{g}</span>
                   </div>
                 ))}
+                <Link
+                  href="/about"
+                  prefetch={false}
+                  className="mt-3 block rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 transition hover:border-amber-300 hover:bg-amber-50/40"
+                >
+                  <p className="text-[11px] font-bold text-stone-900">
+                    Verified Indian Business · Udyam RJ-11-0091114
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-stone-600">
+                    Churu, Rajasthan · PhonePe Protected · WhatsApp Support
+                  </p>
+                </Link>
               </div>
             </div>
           </div>

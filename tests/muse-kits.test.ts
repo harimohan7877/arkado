@@ -8,7 +8,7 @@ vi.mock("@/lib/deliver-order", async (original) => ({
   deliverOrder: mocks.deliver,
 }));
 import { GET, PATCH, POST } from "@/app/api/muse/orders/[id]/route";
-import { alertMuse } from "@/lib/muse-kits";
+import { alertMuse, customerOf } from "@/lib/muse-kits";
 const id = "ARK-2026-ABCDEFGH",
   token = "a".repeat(64),
   link = "https://drive.google.com/file/d/ABCDefghij123456789/view?usp=sharing";
@@ -177,4 +177,16 @@ it("accepts review in place of GET without approval or delivery, with customer c
   expect((await call("POST",ack)).status).toBe(404);
   expect(mocks.deliver).not.toHaveBeenCalled();
   expect(mocks.send).not.toHaveBeenCalled();
+});
+
+it("normalizes 11-digit Indian mobile numbers starting with 0", () => {
+  expect(customerOf({ customer_name: "Test (09876543210)", customer_email: "a@b.co" }).whatsapp).toBe(
+    "+919876543210"
+  );
+  expect(customerOf({ customer_name: "Test (9876543210)", customer_email: "a@b.co" }).whatsapp).toBe(
+    "+919876543210"
+  );
+  expect(customerOf({ customer_name: "Test (+91 98765 43210)", customer_email: "a@b.co" }).whatsapp).toBe(
+    "+919876543210"
+  );
 });

@@ -269,9 +269,21 @@ export default function CourseCard({
 
           {style.button_layout !== "hidden" && !course.id.startsWith("bundle-") && <AddKit kit={course}/> }
           {style.show_instant_access && (
-            <div className="flex items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-800">
-              <ZapIcon size={10} className="shrink-0" />
-              <span className="truncate">{copy.digital}</span>
+            <div
+              className={`flex items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold ${
+                course.delivery_ready === false ? "text-amber-800" : "text-emerald-800"
+              }`}
+            >
+              {course.delivery_ready === false ? (
+                <span className="truncate">Emailed within 1 hr</span>
+              ) : (
+                <>
+                  <ZapIcon size={10} className="shrink-0" />
+                  <span className="truncate">
+                    {course.delivery_ready === true ? "Instant Download" : copy.digital}
+                  </span>
+                </>
+              )}
             </div>
           )}
         </div>

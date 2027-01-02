@@ -160,14 +160,16 @@ export function buildPublicCourses(
 // CBT links are rendered on the individual kit page.
 export function summarizeHomeCourse(course: any) {
   const {
-    id, is_active, exam_id, category_id, slug, title, short_description, subjects, badge,
+    id, is_active, exam_id, category, category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
     cover_image, sample_pdf_url, bundle_items, cbt_paper_code, demo_html_mock_enabled, demo_html_mock_url, verified_demo_html_mock_url, checked_practice_url,
+    delivery_ready,
   } = course;
   return {
-    id, is_active, exam_id: String(exam_id ?? ""), category_id, slug, title, short_description, subjects, badge,
+    id, is_active, exam_id: String(exam_id ?? ""), category: category || category_id || "", category_id, slug, title, short_description, subjects, badge,
     original_price, price, discount_percent, pages_count, format, language,
     cover_image, sample_pdf_url, bundle_items, cbt_paper_code,
+    ...(typeof delivery_ready === "boolean" ? { delivery_ready } : {}),
     ...(demo_html_mock_enabled ? {demo_html_mock_enabled,demo_html_mock_url,verified_demo_html_mock_url,checked_practice_url}:{}),
   };
 }

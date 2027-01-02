@@ -116,6 +116,7 @@ export default function OfferStrip() {
     { value: totalSec % 60, label: "SEC" },
   ];
   const showCountdown = Boolean(offer.sale_ends_at);
+  const countdownReady = remainingMs !== null;
 
   return (
     <div
@@ -191,7 +192,7 @@ export default function OfferStrip() {
                     className="w-11 rounded-lg border border-[#C99A45] bg-[rgba(28,11,4,0.82)] py-1.5 text-center sm:w-12"
                   >
                     <div className="text-lg font-extrabold leading-none text-[#F7E8C8] sm:text-xl">
-                      {String(t.value).padStart(2, "0")}
+                      {countdownReady ? String(t.value).padStart(2, "0") : "--"}
                     </div>
                     <div className="mt-0.5 text-[9px] font-semibold tracking-[0.12em] text-[#F7E8C8]/80">
                       {t.label}

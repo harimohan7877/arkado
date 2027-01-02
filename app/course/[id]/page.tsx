@@ -1,5 +1,6 @@
 import { catalogExamForRoute, kitExamId } from "@/lib/catalog-exam-route";
 import { getPublicExamDirectory } from "@/lib/exam-directory";
+import { getHeroReadyIds } from "@/lib/hero-delivery";
 import { kitMetadata } from "@/lib/kit-metadata";
 import { normalizeOfferPrice, syncDescriptionPrice } from "@/lib/product-schema";
 import { structuredJson } from "@/lib/structured-name";
@@ -109,8 +110,10 @@ export default async function CoursePage({ params }: PageProps) {
   const canonicalId = course.slug || course.id;
   if (id !== canonicalId) permanentRedirect(`${siteUrl}/course/${canonicalId}`);
 
-  const [initialSalePct, directory] = await Promise.all([
-    fetchSalePctServer(), course.exam_id ? fetchExamsServer() : Promise.resolve([]),
+  const [initialSalePct, directory, readyIds] = await Promise.all([
+    fetchSalePctServer(),
+    course.exam_id ? fetchExamsServer() : Promise.resolve([]),
+    getHeroReadyIds(),
   ]);
   const routeExamId = kitExamId(course);
   const parent = directory.find(e => e.id === routeExamId);
@@ -200,6 +203,7 @@ export default async function CoursePage({ params }: PageProps) {
         parentExam={parentExam}
         reviewsEnabled={process.env.ARKADO_REVIEWS_ENABLED === "true"}
         initialSalePct={initialSalePct}
+        deliveryReady={readyIds.has(course.id)}
       />
     </>
   );

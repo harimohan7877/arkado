@@ -10,7 +10,15 @@ import { clearClientStoreCache } from "@/lib/store-hooks";
 import { diffSettings } from "@/lib/settings-patch";
 import Link from "next/link";
 import { Settings } from "@/lib/store-types";
-import { getFestivalOffer, DEFAULT_SECTION_ORDER, SectionKey, getOrderedSectionKeys } from "@/lib/default-settings";
+import {
+  getFestivalOffer,
+  activeBundleDiscountPercent,
+  activeSalePercent,
+  isFestivalSaleLive,
+  DEFAULT_SECTION_ORDER,
+  SectionKey,
+  getOrderedSectionKeys,
+} from "@/lib/default-settings";
 import PaperCbtSettings from "@/components/admin/PaperCbtSettings";
 import BundleCardSettings from "@/components/admin/BundleCardSettings";
 
@@ -1454,35 +1462,54 @@ export default function SettingsTab({ getAuthHeaders }: SettingsTabProps) {
                 </div>
 
                 {/* Live preview of banner */}
-                <div>
-                  <label className={labelCls}>बैनर का प्रीव्यू</label>
-                  <div className="rounded-xl overflow-hidden border border-stone-200">
-                    <div
-                      className="px-4 py-3"
-                      style={{ background: "linear-gradient(100deg, #240E04 0%, #5E2809 52%, #7A350C 75%, #2B1205 100%)" }}
-                    >
-                      <span
-                        className="inline-block rounded-full px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-[#2B1205]"
-                        style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
-                      >
-                        {offer.badge_text || "NEW YEAR 2027"}
-                      </span>
-                      <div className="mt-1.5 flex items-center gap-2.5">
-                        <span
-                          className="bg-clip-text text-3xl font-extrabold leading-none tracking-tight text-transparent"
-                          style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
+                {(() => {
+                  const normalizedOffer = getFestivalOffer(settings);
+                  const previewPct =
+                    activeBundleDiscountPercent(normalizedOffer) ||
+                    activeSalePercent(normalizedOffer);
+                  const previewInactive =
+                    !normalizedOffer.enabled ||
+                    !isFestivalSaleLive(normalizedOffer) ||
+                    previewPct <= 0;
+                  return (
+                    <div>
+                      <label className={labelCls}>बैनर का प्रीव्यू</label>
+                      {previewInactive && (
+                        <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+                          यह ऑफ़र अभी लाइव नहीं है (बंद है, तारीख समाप्त है, या % 0 है) — लाइव होने पर छूट % यहाँ दिखेगा।
+                        </p>
+                      )}
+                      <div className={`rounded-xl overflow-hidden border border-stone-200 ${previewInactive ? "opacity-65" : ""}`}>
+                        <div
+                          className="px-4 py-3"
+                          style={{ background: "linear-gradient(100deg, #240E04 0%, #5E2809 52%, #7A350C 75%, #2B1205 100%)" }}
                         >
-                          {(offer.headline_big || "{pct}% OFF").replaceAll("{pct}", String(Math.round(offer.bundle_discount_percent || offer.discount_percent || 0)))}
-                        </span>
-                        <span className="text-sm font-extrabold uppercase leading-tight text-white">
-                          {offer.headline_small || "ON EVERY BUNDLE"}
-                        </span>
+                          <span
+                            className="inline-block rounded-full px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-[#2B1205]"
+                            style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
+                          >
+                            {(offer.badge_text || "NEW YEAR 2027").replaceAll("{pct}", String(previewPct))}
+                          </span>
+                          <div className="mt-1.5 flex items-center gap-2.5">
+                            <span
+                              className="bg-clip-text text-3xl font-extrabold leading-none tracking-tight text-transparent"
+                              style={{ backgroundImage: "linear-gradient(180deg, #FFF0A8 0%, #F5C55B 50%, #C98A2B 100%)" }}
+                            >
+                              {(offer.headline_big || "{pct}% OFF").replaceAll("{pct}", String(previewPct))}
+                            </span>
+                            <span className="text-sm font-extrabold uppercase leading-tight text-white">
+                              {(offer.headline_small || "ON EVERY BUNDLE").replaceAll("{pct}", String(previewPct))}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs font-semibold text-[#F7E8C8]">
+                            {(offer.subheadline || "Complete Selection Kits").replaceAll("{pct}", String(previewPct))}
+                          </p>
+                        </div>
                       </div>
-                      <p className="mt-1 text-xs font-semibold text-[#F7E8C8]">{offer.subheadline || "Complete Selection Kits"}</p>
+                      <p className={descCls}>काउंटडाउन और बटन साइट पर साथ दिखेंगे। सेल खत्म की तारीख डालने पर काउंटडाउन अपने आप चलेगा।</p>
                     </div>
-                  </div>
-                  <p className={descCls}>काउंटडाउन और बटन साइट पर साथ दिखेंगे। सेल खत्म की तारीख डालने पर काउंटडाउन अपने आप चलेगा।</p>
-                </div>
+                  );
+                })()}
               </div>
             );
           })()}

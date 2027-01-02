@@ -21,7 +21,13 @@ export function customerOf(row: { customer_name?: unknown; customer_email?: unkn
   const phone = rawName.match(/\((\+?[\d -]{8,18})\)\s*$/);
   const digits = phone ? phone[1].replace(/\D/g, "") : "";
   const whatsapp =
-    digits.length === 10 ? "+91" + digits : digits.length >= 11 ? "+" + digits : "";
+    digits.length === 10
+      ? "+91" + digits
+      : digits.length === 11 && digits.startsWith("0")
+        ? "+91" + digits.slice(1)
+        : digits.length >= 11
+          ? "+" + digits
+          : "";
   return {
     name: phone ? rawName.slice(0, phone.index).trim() : rawName,
     email: String(row.customer_email || ""),

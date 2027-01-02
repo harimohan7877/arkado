@@ -165,14 +165,22 @@ function buildShortTitle(id: string, title: string): string {
   if (preset) return preset;
   const clean = title
     .replace(/\s*\([^()]*\)\s*/g, " ")
+    .replace(/\s*[:：]\s*.*$/, "")
+    .replace(/\s+[—–-]\s+(?:Paper|Full|Complete|Tier|Mock|Current|General|Solved|Study).*$/i, "")
+    .replace(/\s+\d+\s*(?:Full[- ]Length\s*)?Mock(?:\s+Tests?)?(?:\s+Bundle)?.*$/i, "")
     .replace(/\s*Practice (?:Book|Kit)\s*$/i, "")
-    .replace(/\s*Complete Selection Kit\s*$/i, " Kit")
+    .replace(/\s*Complete Selection Kit\s*$/i, "")
     .replace(/\s*Solved MCQs?.*$/i, "")
-    .replace(/\s*Full[- ]Length.*$/i, " Mocks")
-    .replace(/\s*202[67]\s*[:：–-]\s*/g, " ")
+    .replace(/\s*Full[- ]Length.*$/i, "")
+    .replace(/\s*(?:Current Affairs|General English|General Knowledge).*$/i, "")
+    .replace(/\s*202[67]\b/g, "")
     .replace(/\s+/g, " ")
+    .replace(/\s*[—–:\-]+\s*$/, "")
     .trim();
-  return clean.length > 26 ? clean.slice(0, 25).trimEnd() + "…" : clean || "Study Kit";
+  if (clean.length <= 21) return clean || "Study Kit";
+  const cut = clean.slice(0, 21);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace >= 10 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
 }
 
 function istDayIndex(todayIST: string): number {

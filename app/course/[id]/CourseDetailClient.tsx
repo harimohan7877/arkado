@@ -12,6 +12,8 @@ import { preload } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {AddKit,SamplePreview} from "@/components/KitActions";
+import SamplePageGallery from "@/components/SamplePageGallery";
+import { getSamplePreviewImages } from "@/lib/sample-previews";
 import CartNavbar from "@/components/CartNavbar";
 import type { CourseBundle } from "@/lib/store-types";
 import Navbar from "@/components/Navbar";
@@ -292,6 +294,7 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
   const copy=studentCopy(settings);
   const sampleUrl = resources.sample || course.sample_pdf_url || routeGroupSample(course.id);
   const sample = validSample(sampleUrl);
+  const previewImages = sample ? getSamplePreviewImages(sampleUrl) : [];
   const price=applySale(course.price,salePct);
 
   const examId = String(isMultiKitExam ? matchedExam?.id ?? "" : course.exam_id ?? "");
@@ -883,6 +886,13 @@ export default function CourseDetailClient({ params, initialCourse, parentExam, 
               </div>
 
               <div className="space-y-2.5">
+                {previewImages.length > 0 && sampleUrl && (
+                  <SamplePageGallery
+                    images={previewImages}
+                    pdfUrl={sampleUrl}
+                    kitTitle={course.title}
+                  />
+                )}
                 {(sample || examSamplesHref || demo) && <div className="grid gap-2">
                 {sample && <SamplePreview url={sampleUrl!} shared={!!resources.sample}/>}
                 {examSamplesHref && <Link href={examSamplesHref} prefetch={false}

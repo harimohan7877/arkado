@@ -13,7 +13,9 @@ export async function GET(req: NextRequest) {
     .select("rating,body,created_at").eq("kit_id",kit).eq("status","published")
     .order("created_at",{ascending:false}).limit(10);
   if (error) return fail(503);
-  return NextResponse.json(data,{headers:{"Cache-Control":"public, max-age=30, s-maxage=300"}});
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" },
+  });
 }
 
 export async function POST(req: NextRequest) {

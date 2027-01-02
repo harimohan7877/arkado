@@ -125,3 +125,38 @@ it("rotates deterministically across IST dates", () => {
   expect(day1).not.toEqual(day2);
   expect(pickDailyHeroSix(samplePool, ready, { "5102": 26 }, "2027-01-02").map((k) => k.id)).toEqual(day1);
 });
+
+it("keeps focus pill short titles crisp without ugly mid-word clipping", () => {
+  const shortReady = new Set(["jee-main", "ibps-rrb", "bpsc-72"]);
+  const pool = [
+    {
+      id: "jee-main",
+      title: "JEE Main Paper 1 - Paper 1 5 Full Mock Tests",
+      category: "engineering",
+      price: 69,
+      cover_image: "https://example.org/1.webp",
+      is_active: true,
+    },
+    {
+      id: "ibps-rrb",
+      title: "IBPS RRB Clerk 20 Mock Tests Series",
+      category: "banking",
+      price: 99,
+      cover_image: "https://example.org/2.webp",
+      is_active: true,
+    },
+    {
+      id: "bpsc-72",
+      title: "BPSC 72nd CCE Current Affairs 2026",
+      category: "bihar",
+      price: 49,
+      cover_image: "https://example.org/3.webp",
+      is_active: true,
+    },
+  ];
+  const picked = pickDailyHeroSix(pool, shortReady, {}, "2027-01-02", 3);
+  const byId = Object.fromEntries(picked.map((k) => [k.id, k.shortTitle]));
+  expect(byId["jee-main"]).toBe("JEE Main Paper 1");
+  expect(byId["ibps-rrb"]).toBe("IBPS RRB Clerk");
+  expect(byId["bpsc-72"]).toBe("BPSC 72nd CCE");
+});
